@@ -1,0 +1,10 @@
+
+
+https://mast-benchmark.github.io/
+
+
+https://huggingface.co/datasets/mast-benchmark/multilingual-queries-2026
+
+https://huggingface.co/datasets/mast-benchmark/100k-corpus-2026
+
+https://huggingface.co/datasets/mast-benchmark/indic-queries-2026
