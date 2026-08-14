@@ -26,9 +26,8 @@ No candidate runs recorded.
 - Released datasets use string IDs such as `hi-798`; the organizer website
   example shows a numeric `query_id`. Preserve the released value and obtain
   organizer confirmation before adding coercion to a future validator.
-- Every JSONL record must preserve per-search-round retrieved document IDs,
-  tool-call information, and the final English answer required by the MAST
-  format.
+- Every JSONL record must preserve all four MAST-required components: reasoning steps,
+  tool-call information, per-search-round retrieved document IDs, and the final English answer.
 - Before submission, record the exact file path, SHA-256, row count, validation
   evidence, selected priority, and language/config.
 

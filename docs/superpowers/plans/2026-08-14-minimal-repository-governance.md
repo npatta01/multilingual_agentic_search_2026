@@ -286,9 +286,8 @@ No candidate runs recorded.
 - Released datasets use string IDs such as `hi-798`; the organizer website
   example shows a numeric `query_id`. Preserve the released value and obtain
   organizer confirmation before adding coercion to a future validator.
-- Every JSONL record must preserve per-search-round retrieved document IDs,
-  tool-call information, and the final English answer required by the MAST
-  format.
+- Every JSONL record must preserve all four MAST-required components: reasoning steps,
+  tool-call information, per-search-round retrieved document IDs, and the final English answer.
 - Before submission, record the exact file path, SHA-256, row count, validation
   evidence, selected priority, and language/config.
 
@@ -310,6 +309,10 @@ rg -q '^## Multilingual track$' submissions/mast-2026/SUBMISSION_LEDGER.md && \
 rg -q '^## Indic track$' submissions/mast-2026/SUBMISSION_LEDGER.md && \
 rg -q '`candidate`, `validated`, `submitted`, `accepted`, and' submissions/mast-2026/SUBMISSION_LEDGER.md && \
 rg -q 'string IDs such as `hi-798`' submissions/mast-2026/SUBMISSION_LEDGER.md && \
+rg -q 'reasoning steps' submissions/mast-2026/SUBMISSION_LEDGER.md && \
+rg -q 'tool-call information' submissions/mast-2026/SUBMISSION_LEDGER.md && \
+rg -q 'per-search-round retrieved document IDs' submissions/mast-2026/SUBMISSION_LEDGER.md && \
+rg -q 'final English answer' submissions/mast-2026/SUBMISSION_LEDGER.md && \
 rg -q "referenced file's bytes are immutable" submissions/mast-2026/SUBMISSION_LEDGER.md && \
 git diff --check
 ```
@@ -484,19 +487,29 @@ Never print decrypted values or commit `.env`/`.env.local`.
 Run:
 
 ```bash
-for path in \
-  .env .env.local data/sample.jsonl cache/index/file outputs/run/result.jsonl \
-  tmp/work traces/events.jsonl provider-responses/raw.json \
-  raw-documents/doc.json decrypted-queries.jsonl run.log; do
-  git check-ignore -q --no-index "$path"
-done
+(
+  set -euo pipefail
 
-for path in \
-  submissions/mast-2026/run.jsonl \
-  reports/experiments/example/manifest.yaml \
-  config/secrets.sops.env; do
-  ! git check-ignore -q --no-index "$path"
-done
+  for path in \
+    .env .env.local data/sample.jsonl cache/index/file outputs/run/result.jsonl \
+    tmp/work traces/events.jsonl provider-responses/raw.json \
+    raw-documents/doc.json decrypted-queries.jsonl run.log; do
+    git check-ignore -q --no-index "$path"
+  done
+
+  for path in \
+    submissions/mast-2026/run.jsonl \
+    reports/experiments/example/manifest.yaml \
+    config/secrets.sops.env; do
+    if git check-ignore -q --no-index "$path"; then
+      printf 'unexpectedly ignored trackable path: %s\n' "$path" >&2
+      exit 1
+    else
+      ignore_status=$?
+      test "$ignore_status" -eq 1
+    fi
+  done
+)
 ```
 
 Expected: exit 0. Private/local paths are ignored; submission, manifest, and encrypted-secret paths remain trackable.
@@ -506,43 +519,113 @@ Expected: exit 0. Private/local paths are ignored; submission, manifest, and enc
 Run:
 
 ```bash
-secret_check=$(mktemp /tmp/mast-sops-check.XXXXXX)
-chmod 600 "$secret_check"
-sops decrypt --output "$secret_check" config/secrets.sops.env
+(
+  set -euo pipefail
 
-test "$(sed -n -E 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$secret_check" | sort | tr '\n' ' ')" = \
-  'HF_TOKEN OPENROUTER_API_KEY RUNPOD_API_KEY '
-rg -q '^HF_TOKEN=replace-with-hf-token$' "$secret_check"
-rg -q '^OPENROUTER_API_KEY=replace-with-openrouter-key$' "$secret_check"
-rg -q '^RUNPOD_API_KEY=replace-with-runpod-key$' "$secret_check"
-! rg -q 'replace-with-(hf-token|openrouter-key|runpod-key)' config/secrets.sops.env
-rg -q 'projects/np-public-training/locations/global/keyRings/sops/cryptoKeys/sops-key' \
-  config/secrets.sops.env
-rm -f -- "$secret_check"
+  # Prove the cleanup control flow without invoking sops, KMS, or any decrypt.
+  control_file=$(mktemp /tmp/mast-sops-control.XXXXXX)
+  chmod 600 "$control_file"
+  if (
+    set -euo pipefail
+    cleanup_control() {
+      local exit_status=$?
+      unlink -- "$control_file" || exit_status=$?
+      return "$exit_status"
+    }
+    trap cleanup_control EXIT
+    printf '%s\n' control-marker > "$control_file"
+    false
+  ); then
+    printf 'injected early failure unexpectedly succeeded\n' >&2
+    exit 1
+  fi
+  test ! -e "$control_file"
+
+  secret_check=$(mktemp /tmp/mast-sops-check.XXXXXX)
+  cleanup_secret() {
+    local exit_status=$?
+    unlink -- "$secret_check" || exit_status=$?
+    return "$exit_status"
+  }
+  trap cleanup_secret EXIT
+  chmod 600 "$secret_check"
+  sops decrypt --output "$secret_check" config/secrets.sops.env
+
+  test "$(sed -n -E 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$secret_check" | sort | tr '\n' ' ')" = \
+    'HF_TOKEN OPENROUTER_API_KEY RUNPOD_API_KEY '
+  rg -q '^HF_TOKEN=replace-with-hf-token$' "$secret_check"
+  rg -q '^OPENROUTER_API_KEY=replace-with-openrouter-key$' "$secret_check"
+  rg -q '^RUNPOD_API_KEY=replace-with-runpod-key$' "$secret_check"
+  if rg -q 'replace-with-(hf-token|openrouter-key|runpod-key)' config/secrets.sops.env; then
+    printf 'plaintext replacement marker found in ciphertext\n' >&2
+    exit 1
+  else
+    marker_status=$?
+    test "$marker_status" -eq 1
+  fi
+  rg -q 'projects/np-public-training/locations/global/keyRings/sops/cryptoKeys/sops-key' \
+    config/secrets.sops.env
+)
 ```
 
-Expected: exit 0 with no decrypted values printed. The temporary plaintext is removed.
+Expected: exit 0 with no decrypted values printed. The injected control test
+must fail nonzero while its `EXIT` trap removes the temporary file; the real
+decrypt assertions must then pass and their `EXIT` trap must remove the
+temporary plaintext with `unlink`.
 
 - [ ] **Step 7: Run full repository verification**
 
 Run:
 
 ```bash
-git diff --check && \
-test -f research/trec-rag-2026-reference-findings.md && \
-test -f docs/superpowers/specs/2026-08-14-minimal-repository-governance-design.md && \
-test -f experiment.md && \
-test -f reports/experiments/_template/manifest.yaml && \
-test -f submissions/mast-2026/SUBMISSION_LEDGER.md && \
-test -f config/secrets.sops.env && \
-rg -q '2026-09-15' README.md && \
-rg -q 'three files per language' submissions/mast-2026/SUBMISSION_LEDGER.md && \
-! rg -n -I '=(gh[op]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|hf_[A-Za-z0-9]{20,})' \
-  README.md .env.example .gitignore .sops.yaml experiment.md \
-  reports/experiments submissions/mast-2026
+(
+  set -euo pipefail
+
+  git diff --check
+  test -f research/trec-rag-2026-reference-findings.md
+  test -f docs/superpowers/specs/2026-08-14-minimal-repository-governance-design.md
+  test -f experiment.md
+  test -f reports/experiments/_template/manifest.yaml
+  test -f submissions/mast-2026/SUBMISSION_LEDGER.md
+  test -f config/secrets.sops.env
+  rg -q '2026-09-15' README.md
+  rg -q 'three files per language' submissions/mast-2026/SUBMISSION_LEDGER.md
+
+  scan_roots=(
+    README.md .env.example .gitignore .sops.yaml experiment.md
+    research docs/superpowers/specs docs/superpowers/plans
+    reports/experiments submissions/mast-2026
+  )
+  token_pattern='(gh[op]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|hf_[A-Za-z0-9]{20,}|Bearer[[:space:]][A-Za-z0-9._-]{20,})'
+  if rg -n -I "$token_pattern" "${scan_roots[@]}"; then
+    printf 'concrete bearer-token signature found in scanned text roots\n' >&2
+    exit 1
+  else
+    token_scan_status=$?
+    test "$token_scan_status" -eq 1
+  fi
+  private_key_pattern='-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----'
+  if rg -n -I -- "$private_key_pattern" "${scan_roots[@]}"; then
+    printf 'private-key signature found in scanned text roots\n' >&2
+    exit 1
+  else
+    private_key_scan_status=$?
+    test "$private_key_scan_status" -eq 1
+  fi
+
+  for private_dir in data cache outputs traces provider-responses raw-documents; do
+    tracked_private_paths=$(git ls-files -- "$private_dir" "$private_dir/" "$private_dir/**")
+    test -z "$tracked_private_paths"
+  done
+)
 ```
 
-Expected: exit 0. No live benchmark/model/cloud operation is required beyond SOPS encrypt/decrypt against the existing KMS key.
+Expected: exit 0. The scan covers all changed text roots, including research,
+specification, and plan files, and rejects concrete bearer-token or private-key
+signatures. No tracked `data/`, `cache/`, `outputs/`, `traces/`,
+`provider-responses/`, or `raw-documents/` path may exist. No live
+benchmark/model/cloud operation is required beyond SOPS encrypt/decrypt against
+the existing KMS key.
 
 - [ ] **Step 8: Commit the environment, SOPS, and orientation files**
 
