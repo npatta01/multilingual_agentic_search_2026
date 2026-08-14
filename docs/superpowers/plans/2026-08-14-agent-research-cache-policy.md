@@ -169,7 +169,7 @@ Run:
   rg -q 'Prefer actively maintained libraries' AGENTS.md
 
   git diff --check
-  test -z "$(git diff --name-only -- .env.example .sops.yaml config/secrets.sops.env pyproject.toml uv.lock)"
+  test -z "$(git diff HEAD --name-only -- .env.example .sops.yaml config/secrets.sops.env pyproject.toml uv.lock)"
 )
 ```
 

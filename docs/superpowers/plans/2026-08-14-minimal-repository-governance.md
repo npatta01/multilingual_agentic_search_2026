@@ -362,6 +362,8 @@ Create `.gitignore`:
 ```gitignore
 .env
 .env.local
+config/*.env
+!config/*.sops.env
 .venv/
 .pytest_cache/
 __pycache__/
@@ -457,15 +459,23 @@ Important dates:
 
 Do not commit decrypted benchmark queries, prompt/event traces containing them,
 raw document text, provider responses, generated answers, caches, or debug
-bundles. Track only sanitized aggregate evidence and deliberately reviewed
-organizer files.
+bundles. Keep any temporarily decrypted query exports under the ignored
+`decrypted-queries/` directory. Filename rules are only a secondary backstop;
+they cannot identify plaintext stored under an arbitrary name. Directory names
+`data/`, `cache/`, `outputs/`, `tmp/`, `traces/`, `provider-responses/`, and
+`raw-documents/` are reserved for private artifacts and ignored at any depth.
+Store sanitized aggregate evidence directly in an experiment record under a
+descriptive name, not beneath those reserved directories. Track only sanitized
+aggregate evidence and deliberately reviewed organizer files.
 
 ## Environment and shared secrets
 
 `.env.example` lists supported variable names without credentials. Shared values
 are committed only as `config/secrets.sops.env`, encrypted by the GCP KMS key in
 `.sops.yaml`. Google Application Default Credentials must have access to that
-key; GCP credentials do not belong in this repository or dotenv file.
+key; GCP credentials do not belong in this repository or dotenv file. Plaintext
+dotenv files under `config/` are ignored; only `*.sops.env` ciphertext remains
+trackable there.
 
 Materialize an ignored local environment and verify its ignore rule:
 
@@ -474,8 +484,10 @@ sops decrypt --output .env config/secrets.sops.env
 git check-ignore .env
 ```
 
-The initial decrypted values are visibly non-operational replacement markers.
-Add or replace real shared values only through SOPS:
+At scaffold creation, the decrypted values were visibly non-operational
+replacement markers. Do not infer the current contents from that historical
+fact; treat every committed ciphertext file as sensitive. Add or replace real
+shared values only through SOPS:
 
 ```bash
 sops config/secrets.sops.env
@@ -483,6 +495,10 @@ sops decrypt --output .env config/secrets.sops.env
 ```
 
 Never print decrypted values or commit `.env`/`.env.local`.
+
+This scaffold intentionally uses one GCP KMS recipient. Before storing real
+shared credentials, confirm that its decrypt principals and key
+ownership/recovery policy meet the team's needs.
 ```
 
 - [ ] **Step 5: Verify ignore boundaries**
@@ -499,6 +515,7 @@ Run:
     raw-documents/doc.json decrypted-queries/ \
     decrypted-queries.csv decrypted-queries.parquet decrypted_queries.json \
     plaintext-queries.jsonl mast-multilingual-queries-decrypted.txt \
+    config/secrets.env config/decrypted.env config/local.env \
     run.log; do
     git check-ignore -q --no-index "$path"
   done
@@ -506,7 +523,7 @@ Run:
   for path in \
     submissions/mast-2026/run.jsonl \
     reports/experiments/example/manifest.yaml \
-    config/secrets.sops.env; do
+    config/secrets.sops.env config/new.sops.env; do
     if git check-ignore -q --no-index "$path"; then
       printf 'unexpectedly ignored trackable path: %s\n' "$path" >&2
       exit 1
@@ -579,6 +596,11 @@ must fail nonzero while its `EXIT` trap removes the temporary file; the real
 decrypt assertions must then pass and their `EXIT` trap must remove the
 temporary plaintext with `unlink`.
 
+This is a one-time scaffold-creation check for the initial placeholder
+ciphertext. After real values replace the markers, keep the variable-name,
+ciphertext, KMS-metadata, and cleanup checks, but do not use placeholder-value
+assertions as a current-state verifier.
+
 - [ ] **Step 7: Run full repository verification**
 
 Run:
@@ -598,7 +620,8 @@ Run:
   rg -q 'three files per language' submissions/mast-2026/SUBMISSION_LEDGER.md
 
   scan_roots=(
-    README.md .env.example .gitignore .sops.yaml experiment.md
+    README.md AGENTS.md CLAUDE.md .env.example .gitignore .sops.yaml experiment.md
+    config
     research docs/superpowers/specs docs/superpowers/plans
     reports/experiments submissions/mast-2026
   )
@@ -619,17 +642,29 @@ Run:
     test "$private_key_scan_status" -eq 1
   fi
 
-  for private_dir in data cache outputs traces provider-responses raw-documents; do
+  for private_dir in data cache outputs traces provider-responses raw-documents decrypted-queries; do
     tracked_private_paths=$(git ls-files -- "$private_dir" "$private_dir/" "$private_dir/**")
     test -z "$tracked_private_paths"
   done
+
+  while IFS= read -r dotenv_path; do
+    case "$dotenv_path" in
+      *.sops.env) ;;
+      *)
+        printf 'tracked plaintext config dotenv: %s\n' "$dotenv_path" >&2
+        exit 1
+        ;;
+    esac
+  done < <(git ls-files 'config/*.env')
 )
 ```
 
 Expected: exit 0. The scan covers all changed text roots, including research,
-specification, and plan files, and rejects concrete bearer-token or private-key
-signatures. No tracked `data/`, `cache/`, `outputs/`, `traces/`,
-`provider-responses/`, or `raw-documents/` path may exist. No live
+specification, plan, config, and agent-instruction files, and rejects concrete
+bearer-token or private-key signatures. No tracked `data/`, `cache/`,
+`outputs/`, `traces/`, `provider-responses/`, `raw-documents/`, or
+`decrypted-queries/` path may exist, and no plaintext `config/*.env` may be
+tracked. No live
 benchmark/model/cloud operation is required beyond SOPS encrypt/decrypt against
 the existing KMS key.
 

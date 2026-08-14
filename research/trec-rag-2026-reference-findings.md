@@ -12,11 +12,11 @@
   and [`links.mkd`](../links.mkd); `README.md` was only the project title, so
   there was no existing experiment, research-note, or submission-ledger
   convention to preserve.
-- [`links.mkd`](../links.mkd) is the only context index. It links to the MAST
-  benchmark site and three Hugging Face datasets: multilingual queries, the
-  100k corpus, and Indic queries. The links have no accompanying descriptions or
-  pinned revisions.
-- This file is therefore placed under a new local `research/` directory as the
+- At that initial inspection, [`links.mkd`](../links.mkd) was the only context
+  index. It linked to the MAST benchmark site and three Hugging Face datasets:
+  multilingual queries, the 100k corpus, and Indic queries. The links had no
+  accompanying descriptions or pinned revisions.
+- This file was therefore placed under a new local `research/` directory as the
   requested single findings artifact; no reference repository structures were
   copied into the project.
 

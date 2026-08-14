@@ -128,9 +128,12 @@ IDs and revisions belong in tracked manifests, not in the secret file.
 Create `.gitignore` entries for:
 
 - `.env` and `.env.local`;
+- plaintext `config/*.env` files, while keeping `config/*.sops.env` ciphertext
+  trackable;
 - `.venv/` and tool caches;
 - `data/`, `cache/`, `outputs/`, and temporary directories;
-- decrypted-query files;
+- the fixed `decrypted-queries/` directory plus secondary filename backstops
+  for decrypted-query files;
 - prompt/event traces, provider responses, and raw-document artifacts;
 - logs and Python cache files.
 
@@ -193,15 +196,17 @@ Before handoff:
 2. Confirm the research and local Markdown links resolve.
 3. Confirm `git check-ignore .env .env.local` succeeds.
 4. Confirm representative decrypted-query, cache, output, and trace paths are
-   ignored while submission and experiment-template paths are not.
+   ignored while submission, experiment-template, and SOPS ciphertext paths are
+   not. Confirm representative plaintext `config/*.env` files are ignored.
 5. Confirm `.env.example` contains names/placeholders only.
 6. Confirm `config/secrets.sops.env` contains SOPS metadata and no plaintext
    placeholder values.
 7. Decrypt the committed ciphertext to a temporary file, compare only its
    variable names and placeholder markers with `.env.example`, and remove the
    temporary plaintext immediately.
-8. Scan tracked changes for likely bearer tokens, private keys, plaintext query
-   payloads, raw document text, and provider responses.
+8. Scan tracked changes, including `config/` and agent instruction files, for
+   likely bearer tokens, private keys, plaintext query payloads, raw document
+   text, and provider responses.
 9. Confirm the ledger records the three-files-per-language cap, accepted-file
    immutability, and the unresolved query-ID contract.
 

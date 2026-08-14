@@ -72,11 +72,20 @@ linked here instead of duplicating guidance.
 
 ## Repository boundaries
 
-- Follow `README.md`, `experiment.md`, `reports/experiments/README.md`, and
-  `submissions/mast-2026/SUBMISSION_LEDGER.md` for the current research,
-  privacy, experiment, and submission contracts.
+- Follow `research/trec-rag-2026-reference-findings.md`, `README.md`,
+  `experiment.md`, `reports/experiments/README.md`, and
+  `submissions/mast-2026/SUBMISSION_LEDGER.md` for the pinned facts and current
+  research, privacy, experiment, and submission contracts.
 - Keep plaintext queries, raw documents, provider responses, generated answers,
   traces, local caches, and credentials out of Git. Commit only sanitized
   aggregate evidence, reviewed submission candidates, and SOPS ciphertext.
+- Write temporarily decrypted queries only under `decrypted-queries/`; filename
+  patterns are a secondary backstop and cannot identify arbitrary plaintext.
+  Treat `data/`, `cache/`, `outputs/`, `tmp/`, `traces/`,
+  `provider-responses/`, and `raw-documents/` as reserved private-artifact
+  directory names at any depth.
+- Before replacing SOPS placeholders with real credentials, confirm that the
+  configured GCP KMS key's decrypt principals and recovery ownership are
+  appropriate. Do not assume committed ciphertext still contains placeholders.
 - Preserve unrelated user work. Do not publish, deploy, expose services, or
   make a private bucket public without explicit authorization.
