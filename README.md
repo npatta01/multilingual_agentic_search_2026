@@ -26,8 +26,10 @@ Important dates:
 
 Do not commit decrypted benchmark queries, prompt/event traces containing them,
 raw document text, provider responses, generated answers, caches, or debug
-bundles. Track only sanitized aggregate evidence and deliberately reviewed
-organizer files.
+bundles. Keep any temporarily decrypted query exports under the ignored
+`decrypted-queries/` directory; extension-independent filename rules provide a
+fail-safe for query exports elsewhere. Track only sanitized aggregate evidence
+and deliberately reviewed organizer files.
 
 ## Environment and shared secrets
 

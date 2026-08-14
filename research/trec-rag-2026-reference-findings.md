@@ -6,10 +6,12 @@
 
 ## Local repository state
 
-- The local tracked tree currently contains only [`README.md`](../README.md) and
-  [`links.mkd`](../links.mkd); `README.md` is only the project title, so there is
-  no existing experiment, research-note, or submission-ledger convention to
-  preserve.
+- At the initial inspection of parent commit
+  `af17fdafd73365442d6a38a565d5a7bc26847510`, before the governance scaffold
+  was added, the local tracked tree contained only [`README.md`](../README.md)
+  and [`links.mkd`](../links.mkd); `README.md` was only the project title, so
+  there was no existing experiment, research-note, or submission-ledger
+  convention to preserve.
 - [`links.mkd`](../links.mkd) is the only context index. It links to the MAST
   benchmark site and three Hugging Face datasets: multilingual queries, the
   100k corpus, and Indic queries. The links have no accompanying descriptions or

@@ -12,7 +12,10 @@ tmp/
 traces/
 provider-responses/
 raw-documents/
-decrypted*.jsonl
-*decrypted-queries*.jsonl
+decrypted-queries/
+*decrypted*quer*
+*quer*decrypted*
+*plaintext*quer*
+*quer*plaintext*
 *.log
 *.pid

@@ -374,8 +374,11 @@ tmp/
 traces/
 provider-responses/
 raw-documents/
-decrypted*.jsonl
-*decrypted-queries*.jsonl
+decrypted-queries/
+*decrypted*quer*
+*quer*decrypted*
+*plaintext*quer*
+*quer*plaintext*
 *.log
 *.pid
 ```
@@ -493,7 +496,10 @@ Run:
   for path in \
     .env .env.local data/sample.jsonl cache/index/file outputs/run/result.jsonl \
     tmp/work traces/events.jsonl provider-responses/raw.json \
-    raw-documents/doc.json decrypted-queries.jsonl run.log; do
+    raw-documents/doc.json decrypted-queries/ \
+    decrypted-queries.csv decrypted-queries.parquet decrypted_queries.json \
+    plaintext-queries.jsonl mast-multilingual-queries-decrypted.txt \
+    run.log; do
     git check-ignore -q --no-index "$path"
   done
 
