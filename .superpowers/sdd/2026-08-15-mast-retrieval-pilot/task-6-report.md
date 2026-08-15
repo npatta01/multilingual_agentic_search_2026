@@ -34,3 +34,15 @@ Status: implemented.
 - Registry commit hashes were resolved from Hub metadata on 2026-08-15; they are
   immutable pins but should still be checked against the locked runtime before
   a paid run.
+
+## Round 1 P1 fixes
+
+- `embed_shards` now validates every passage's `text_sha256`, recomputes the
+  canonical passage metadata hash, and rejects caller-supplied stale hashes
+  before consulting/resuming an existing artifact.
+- Added typed `search_query_record`, which sends an in-memory `QueryRecord`
+  through `EmbeddingModel.embed_queries` and then exact search without writing
+  or logging query plaintext.
+
+Round 1 verification: `uv run pytest -q` — 73 passed; focused Ruff and MyPy
+checks also pass.
