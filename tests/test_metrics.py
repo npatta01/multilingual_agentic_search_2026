@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from math import isclose, log2
 
+import pytest
+
 from mast_retrieval.metrics import cluster_bootstrap, ndcg_at_k, recall_at_k
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
@@ -56,6 +58,36 @@ def test_evidence_and_gold_qrels_are_scored_separately() -> None:
 
     assert evidence == 1.0
     assert gold == 0.0
+
+
+def test_language_prefixed_ranking_qid_matches_bare_qrel_qid() -> None:
+    result = recall_at_k(
+        {"de-1": ranked("relevant-doc")},
+        {"1": {"relevant-doc"}},
+        1,
+    )
+
+    assert result == 1.0
+
+
+def test_conflicting_qrel_aliases_are_rejected() -> None:
+    with pytest.raises(ValueError, match="ambiguous qid aliases"):
+        recall_at_k(
+            {"de-1": ranked("d1")},
+            {"1": {"d1"}, "hi-1": {"d2"}},
+            1,
+        )
+
+
+def test_language_ranking_rows_remain_separate_after_qrel_lookup() -> None:
+    result = recall_at_k(
+        {"de-1": ranked("d1"), "hi-1": ranked("d2")},
+        {"1": {"d1"}},
+        1,
+    )
+
+    assert result == 0.5
+    assert result.total_queries == 2
 
 
 def test_cluster_bootstrap_resamples_qids_with_all_language_rows() -> None:

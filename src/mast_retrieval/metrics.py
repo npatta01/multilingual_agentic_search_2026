@@ -94,6 +94,63 @@ def _docids(ranking: Any, k: int) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _canonical_qid(qid: Any) -> str:
+    """Return one source-qid spelling for bare and language-prefixed IDs."""
+
+    if isinstance(qid, bool):
+        raise ValueError("qid must not be boolean")
+    if isinstance(qid, int):
+        return str(qid)
+    if isinstance(qid, str):
+        value = qid.strip()
+        suffix = value.rsplit("-", 1)[-1]
+        if suffix.isdecimal():
+            return str(int(suffix))
+        return value
+    return str(qid)
+
+
+def _qrel_signature(labels: Any) -> tuple[str, tuple[Any, ...]]:
+    """Build a deterministic signature for alias-collision validation."""
+
+    if isinstance(labels, Mapping):
+        return (
+            "mapping",
+            tuple(
+                sorted(
+                    (str(docid), repr(relevance))
+                    for docid, relevance in labels.items()
+                )
+            ),
+        )
+    if isinstance(labels, (str, bytes)):
+        return ("sequence", (str(labels),))
+    return ("sequence", tuple(sorted(str(docid) for docid in labels)))
+
+
+def _canonicalize_qrels(qrels: Mapping[Any, Any]) -> dict[str, Any]:
+    """Canonicalize qrel keys while rejecting conflicting aliases."""
+
+    canonical: dict[str, Any] = {}
+    signatures: dict[str, tuple[str, tuple[Any, ...]]] = {}
+    original_keys: dict[str, Any] = {}
+    for qid, labels in qrels.items():
+        source_qid = _canonical_qid(qid)
+        signature = _qrel_signature(labels)
+        previous = signatures.get(source_qid)
+        if previous is not None:
+            if previous != signature:
+                raise ValueError(
+                    "ambiguous qid aliases with conflicting qrel content: "
+                    f"{original_keys[source_qid]!r} and {qid!r}"
+                )
+            continue
+        canonical[source_qid] = labels
+        signatures[source_qid] = signature
+        original_keys[source_qid] = qid
+    return canonical
+
+
 def _query_inputs(
     rankings: Any, qrels: Any
 ) -> tuple[tuple[Any, Any], ...]:
@@ -102,8 +159,15 @@ def _query_inputs(
     if isinstance(rankings, Mapping):
         if not isinstance(qrels, Mapping):
             raise TypeError("qid-to-ranking input requires qid-to-qrels input")
+        canonical_qrels = _canonicalize_qrels(qrels)
         qids = list(rankings)
-        return tuple((qid, qrels.get(qid, frozenset())) for qid in qids)
+        return tuple(
+            (
+                qid,
+                canonical_qrels.get(_canonical_qid(qid), frozenset()),
+            )
+            for qid in qids
+        )
 
     return ((None, qrels),)
 
@@ -222,11 +286,7 @@ class BootstrapResult:
 def _normalize_qid(qid: Any) -> Any:
     """Map language-prefixed qids to their shared numeric cluster."""
 
-    if isinstance(qid, str) and "-" in qid:
-        suffix = qid.rsplit("-", 1)[-1]
-        if suffix.isdecimal():
-            return int(suffix)
-    return qid
+    return _canonical_qid(qid)
 
 
 def _row_qid(row: Any) -> Any:
