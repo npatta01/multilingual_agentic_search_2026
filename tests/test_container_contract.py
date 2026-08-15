@@ -14,6 +14,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "containers" / "Dockerfile.gpu"
 JOB = ROOT / "scripts" / "runpod_job.sh"
+RUNBOOK = ROOT / "docs" / "runbooks" / "runpod-retrieval.md"
+REPORT = (
+    ROOT
+    / ".superpowers"
+    / "sdd"
+    / "2026-08-15-mast-retrieval-pilot"
+    / "task-10-report.md"
+)
 
 
 def _read(path: Path) -> str:
@@ -60,6 +68,33 @@ def test_batch_job_does_not_start_a_listener() -> None:
         assert "--listen" not in content
         assert "--host 0.0.0.0" not in content
         assert "http.server" not in content
+
+
+def test_runpod_smoke_command_declares_ssh_port_and_termination_at_create() -> None:
+    runbook = _read(RUNBOOK)
+    smoke_start = runbook.index("## Verified public-image acceptance smoke")
+    private_start = runbook.index("## Planned private-image path")
+    smoke = runbook[smoke_start:private_start]
+
+    create_start = smoke.index("runpodctl pod create")
+    create_end = smoke.index("```", create_start)
+    create_command = smoke[create_start:create_end]
+    assert "--ports '22/tcp'" in create_command
+    assert "--terminate-after" in create_command
+    assert "--wait --wait-timeout 180s" in create_command
+    assert "runpodctl pod update" not in smoke
+
+
+def test_runpod_evidence_labels_public_smoke_and_unexecuted_project_image() -> None:
+    runbook = _read(RUNBOOK)
+    report = _read(REPORT)
+
+    assert "## Planned private-image path — UNVERIFIED / NOT EXECUTED" in runbook
+    assert "local project OCI image was not executed remotely" in runbook
+    assert "public smoke image is tag-based and unpinned" in runbook
+    assert "stockStatus: Medium" in runbook
+    assert "public-base probe did not verify the project OCI image" in report
+    assert "exact project image remote run: NOT EXECUTED" in report
 
 
 def test_batch_job_marks_a_failed_non_fixture_launch(tmp_path: Path) -> None:

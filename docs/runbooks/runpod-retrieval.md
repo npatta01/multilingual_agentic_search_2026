@@ -7,7 +7,9 @@ metadata-only manifests and private run artifacts, then exits.
 ## Verified image
 
 The base was selected from the live Runpod GPU catalog on 2026-08-15. The
-secure-cloud A40 (48 GB) was available with high stock at `$0.44/hour`.
+captured smoke-time A40 row reported secure-cloud stock `Medium` at
+`$0.44/hour` for 48 GB. Stock is a time-varying availability snapshot; the
+recorded price is the value used for the cost gate.
 The image uses the CUDA/PyTorch runtime below, pinned by its registry digest:
 
 ```text
@@ -125,8 +127,8 @@ published and no private benchmark artifact or credential was uploaded.
 
 ## Verified public-image acceptance smoke (2026-08-15)
 
-The local image was not published. One public PyTorch pod was created with a
-15-minute terminate deadline. The command used was:
+The local image was not published. The corrected repeatable public PyTorch
+procedure creates one pod with a 15-minute terminate deadline:
 
 ```bash
 TERMINATE_AFTER=$(date -u -d '+15 minutes' '+%Y-%m-%dT%H:%M:%SZ')
@@ -135,19 +137,22 @@ runpodctl pod create \
   --image 'runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404' \
   --gpu-id 'NVIDIA A40' \
   --container-disk-in-gb 40 \
+  --ports '22/tcp' \
   --terminate-after "${TERMINATE_AFTER}" \
   --wait --wait-timeout 180s
 ```
 
-The public image initially had no published SSH mapping. Live CLI help
-reported that `ssh info` cannot connect until management SSH is declared, so
-the existing pod was updated with `--ports '22/tcp'`. This was the only port;
-no application port or service was exposed:
+The `22/tcp` mapping is management SSH only; no application port or service
+was exposed. Declaring it at creation is required when using `--wait`.
 
-```bash
-runpodctl pod update 1jro95yvl1nidt --ports '22/tcp'
-runpodctl ssh info 1jro95yvl1nidt
-```
+The local project OCI image was not executed remotely: it was not published
+to an authorized registry. The public smoke image below is a
+separate tag-based image and is not evidence that the project OCI image runs
+on Runpod.
+
+The public smoke base is `runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404`.
+The public smoke image is tag-based and unpinned; no registry digest was
+captured, so this remote base-image smoke has a reproducibility limitation.
 
 The one-time probe code and dependency setup were sent over the encrypted SSH
 channel. The probe loaded and ran
@@ -208,7 +213,9 @@ runpodctl pod create \
   --image 'REGISTRY/mast-retrieval-gpu@sha256:IMAGE_DIGEST' \
   --gpu-id 'NVIDIA A40' \
   --container-disk-in-gb 50 \
+  --ports '22/tcp' \
   --terminate-after "${TERMINATE_AFTER}" \
+  --wait --wait-timeout 180s \
   --env '{"PILOT_CONFIG":"/opt/mast-retrieval/configs/pilot.toml","PILOT_STAGE":"fixture","PILOT_RUN_ID":"task10-runpod-smoke","RUN_ARTIFACT_DIR":"/opt/mast-retrieval/artifacts/private/runs/task10-runpod-smoke"}'
 ```
 

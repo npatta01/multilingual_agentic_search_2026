@@ -2,12 +2,15 @@
 
 ## Status
 
-`DONE`
+`DONE_WITH_LIMITATION`
 
-The local image, hardened wrapper contract, and one-time public-image
-acceptance smoke are complete. The private image was not published. The only
-Runpod resource was one automatically terminating A40 smoke pod; it was
-deleted explicitly and the final pod list was empty.
+Local exact project-image packaging and the hardened wrapper contract are
+verified. The exact project image remote run is **NOT EXECUTED** because
+publishing it to an authorized registry was not in scope. A separate public
+tag-based PyTorch image completed the pinned-model/runtime acceptance smoke;
+that public-base probe did not verify the project OCI image. The only Runpod
+resource was one automatically terminating A40 smoke pod; it was deleted
+explicitly and the final pod list was empty.
 
 ## Changes
 
@@ -29,6 +32,14 @@ deleted explicitly and the final pod list was empty.
   symlink-free `--artifact-dir` enforcement for the wrapper. The
   content-addressed manifest ID remains authoritative; the explicit ID only
   names its private run directory.
+
+Evidence boundary:
+
+```text
+local exact packaged project OCI image + wrapper: VERIFIED
+exact project image remote run: NOT EXECUTED
+public-base pinned-model/runtime probe: VERIFIED, but did not verify the project OCI image
+```
 
 ## TDD and verification evidence
 
@@ -89,6 +100,23 @@ The rebuilt local image (`mast-retrieval-gpu:task10-r1`) completed its fixture
 under `podman run --rm --network none`; image ID:
 `sha256:4407b26d8b92b99128d9f5dca21af31cd08ac72962ab23ed91c6c9e7fdece796`.
 
+### Round-2/5 documentation-procedure TDD
+
+RED before the documentation correction:
+
+```text
+uv run pytest tests/test_container_contract.py -v
+2 failed: the smoke create command omitted --ports '22/tcp', and the evidence
+record lacked explicit public-base/project-image separation and tag pinning
+limitation labels.
+```
+
+GREEN after the correction:
+
+```text
+uv run pytest tests/test_container_contract.py -v  -> 12 passed
+```
+
 ## Image evidence
 
 ```text
@@ -111,11 +139,12 @@ batch container.
 - `runpodctl version`: `2.9.0-c094cac`.
 - `runpodctl user`: authenticated successfully; account identifiers were not
   written to the repository.
-- `runpodctl gpu list --include-unavailable`: secure A40, 48 GB, high stock,
-  `$0.44/hour`.
+- `runpodctl gpu list --include-unavailable`: captured smoke-time secure A40,
+  48 GB, `Medium` stock, `$0.44/hour`. Stock is a time-varying snapshot.
 - Cost projection with the required 15-minute terminate-after cap: `0.25 ×
   $0.44 = $0.11`, below the `$12` ceiling.
-- Public smoke image: `runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404`.
+- Public smoke image: `runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404` (tag-based,
+  unpinned; no registry digest captured).
 - Pod GPU: NVIDIA A40, 46,068 MiB reported by `nvidia-smi`; Torch 2.9.1+cu128;
   CUDA 12.8 available.
 - Actual measured runtime: 162 seconds (`0.045` hours) at the catalog rate;
@@ -123,22 +152,24 @@ batch container.
 - Resources created: one pod (`1jro95yv…`, full ID retained only in command
   logs); explicit delete succeeded and `runpodctl pod list` returned `[]`.
 
-The exact public pod command used the required terminate guard:
+The corrected repeatable public pod command includes the required terminate
+guard and management SSH mapping at creation:
 
 ```text
 runpodctl pod create --name mast-task10-acceptance-r1 \
   --image runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404 \
   --gpu-id 'NVIDIA A40' --container-disk-in-gb 40 \
+  --ports '22/tcp' \
   --terminate-after '<UTC + 15 minutes>' --wait --wait-timeout 180s
-runpodctl pod update 1jro95yvl1nidt --ports '22/tcp'
 runpodctl pod delete 1jro95yvl1nidt
 runpodctl pod list  # []
 ```
 
-The only published port was management SSH `22/tcp`, added after live help
-reported that `ssh info` cannot connect without it; no application/service
+The only published port was management SSH `22/tcp`; no application/service
 port was exposed. The one-time probe script was sent over SSH, and only the
-synthetic metadata manifest plus `VERIFIED.sha256` returned over SCP.
+synthetic metadata manifest plus `VERIFIED.sha256` returned over SCP. The
+public-base probe did not verify the project OCI image; its tag-based base also
+leaves a reproducibility limitation because no digest was captured.
 
 The smoke model was the public pinned
 `google-bert/bert-base-multilingual-cased` revision
