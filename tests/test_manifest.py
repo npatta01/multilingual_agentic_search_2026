@@ -64,3 +64,20 @@ def test_recursive_plaintext_field_denylist() -> None:
         manifest(extra={"nested": {"query_text": "secret"}})
     with pytest.raises(ValueError, match="plaintext field"):
         manifest(extra={"nested": {"queries": ["secret"]}})
+
+
+def test_nested_manifest_values_are_deeply_frozen_and_hash_is_rechecked(
+    tmp_path: Path,
+) -> None:
+    run = manifest(extra={"nested": {"items": [1, 2]}})
+    with pytest.raises(TypeError):
+        run.extra["nested"]["items"] += (3,)  # type: ignore[index]
+
+    object.__setattr__(run, "run_id", "0" * 64)
+    with pytest.raises(ValueError, match="content hash"):
+        write_manifest(tmp_path / "stale.json", run)
+
+
+def test_unresolved_runtime_provenance_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unresolved"):
+        manifest(model_revisions={"encoder": "unresolved"})

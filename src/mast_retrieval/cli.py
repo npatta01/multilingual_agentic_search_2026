@@ -3,6 +3,7 @@
 import hashlib
 import json
 import platform
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -28,8 +29,13 @@ from mast_retrieval.embedding import embed_shards
 from mast_retrieval.experiment import (
     acquire_holdout_lock,
     assert_stage_ready,
+    claim_holdout_result,
+    finalize_holdout_result,
+    read_selection_artifact,
+    read_stage_record,
     require_holdout_lock,
     validate_final_holdout,
+    write_stage_record,
 )
 from mast_retrieval.lexical import BM25Index, bm25_documents
 from mast_retrieval.manifest import RunManifest, write_manifest
@@ -44,6 +50,7 @@ from mast_retrieval.reporting import (
     aggregate_rows,
     render_markdown,
     write_aggregate_artifacts,
+    write_markdown_artifact,
 )
 from mast_retrieval.reranking import rerank_documents
 from mast_retrieval.translation import (
@@ -116,24 +123,85 @@ def _private_stage_status(config: Any) -> Path:
 
 
 def _read_stage_status(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
+    if path.exists():
+        raise ValueError(
+            "mutable stage status artifact is stale; immutable records required"
+        )
+    root = path.parent
+    records: list[dict[str, Any]] = []
+    for candidate in sorted(root.glob("*/stage-record.json")):
+        records.append(read_stage_record(candidate))
+    return records
+
+
+def _file_sha256(path: Path, *, required: bool = False) -> str:
+    if not path.is_file():
+        if required:
+            raise ValueError(f"required provenance artifact is missing: {path.name}")
+        return "not-applicable"
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _load_split_provenance(
+    root: Path, *, required: bool
+) -> tuple[list[str], list[str], str]:
+    path = root / "qid-partition.json"
+    if not path.is_file():
+        if required:
+            raise ValueError("qid partition artifact is required for this stage")
+        return [], [], "not-applicable"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError("stage status artifact is malformed") from exc
-    if not isinstance(payload, list) or not all(
-        isinstance(item, dict) for item in payload
+        raise ValueError("qid partition artifact is malformed") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("qid partition artifact is malformed")
+    development = payload.get("development")
+    holdout = payload.get("holdout")
+    if (
+        not isinstance(development, list)
+        or not isinstance(holdout, list)
+        or any(not isinstance(qid, int) for qid in development + holdout)
+        or set(development) & set(holdout)
     ):
-        raise ValueError("stage status artifact is malformed")
-    return list(payload)
+        raise ValueError("qid partition lists are malformed")
+    return (
+        [str(qid) for qid in sorted(development)],
+        [str(qid) for qid in sorted(holdout)],
+        _file_sha256(path, required=True),
+    )
 
 
-def _append_stage_status(path: Path, record: dict[str, Any]) -> None:
-    values = _read_stage_status(path)
-    values.append(record)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(values, sort_keys=True), encoding="utf-8")
+def _require_runtime_provenance(
+    stage: str,
+    model_revision: str | None,
+    tokenizer_revision: str | None,
+    container_digest: str | None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    if stage == "fixture":
+        return (
+            {"model": "not-applicable", "tokenizer": "not-applicable"},
+            {"image_digest": "not-applicable", "runtime": "fixture"},
+        )
+    if (
+        model_revision is None
+        or tokenizer_revision is None
+        or container_digest is None
+    ):
+        raise ValueError(
+            "resolved model, tokenizer, and container provenance are required"
+        )
+    revision_pattern = r"^[0-9a-f]{40}$"
+    if not re.fullmatch(revision_pattern, model_revision) or not re.fullmatch(
+        revision_pattern, tokenizer_revision
+    ):
+        raise ValueError("model and tokenizer revisions must be resolved commits")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", container_digest):
+        raise ValueError("container digest must be an immutable sha256 digest")
+    return (
+        {"model": model_revision, "tokenizer": tokenizer_revision},
+        {"image_digest": container_digest, "runtime": "container"},
+    )
 
 
 @app.command("run-stage")
@@ -143,31 +211,91 @@ def run_stage_command(
         str,
         typer.Option(..., "--stage", help="Stage to execute and record."),
     ],
-    selected_config: Annotated[
+    selection_artifact: Annotated[
+        Path | None,
+        typer.Option(
+            "--selection-artifact",
+            readable=True,
+            help="Content-addressed full-development selection for holdout.",
+        ),
+    ] = None,
+    model_revision: Annotated[
         str | None,
-        typer.Option("--selected-config", help="One final config ID for holdout."),
+        typer.Option("--model-revision", help="Resolved model commit."),
+    ] = None,
+    tokenizer_revision: Annotated[
+        str | None,
+        typer.Option("--tokenizer-revision", help="Resolved tokenizer commit."),
+    ] = None,
+    container_digest: Annotated[
+        str | None,
+        typer.Option("--container-digest", help="Immutable container digest."),
     ] = None,
 ) -> None:
     """Run orchestration gates and write a provenance-only stage manifest."""
 
     loaded = load_config(config)
+    root = secure_artifact_root(loaded)
+    config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
     statuses_path = _private_stage_status(loaded)
     completed = _read_stage_status(statuses_path)
-    assert_stage_ready(stage, completed)
+    assert_stage_ready(stage, completed, config_sha256=config_hash)
+    development_qids, holdout_qids, split_hash = _load_split_provenance(
+        root, required=stage != "fixture"
+    )
+    selection: dict[str, Any] | None = None
     if stage == "final_holdout":
         if not getattr(loaded, "allow_holdout", False):
             raise ValueError("holdout is locked outside final_holdout stage")
-        validate_final_holdout(stage, [selected_config] if selected_config else [])
+        if selection_artifact is None:
+            raise ValueError(
+                "final holdout requires a content-addressed full_dev selection artifact"
+            )
+        try:
+            selection_artifact.resolve().relative_to(root.resolve())
+        except ValueError as exc:
+            raise ValueError(
+                "selection artifact must be under the approved private root"
+            ) from exc
+        selection = read_selection_artifact(
+            selection_artifact, config_sha256=config_hash
+        )
+        selected = selection.get("selected", [])
+        validate_final_holdout(stage, selected)
+
+    model_revisions, container = _require_runtime_provenance(
+        stage, model_revision, tokenizer_revision, container_digest
+    )
 
     started = time.monotonic()
     git_commit, git_dirty = _git_metadata()
-    config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
     lock_path = Path("uv.lock")
-    lock_hash = (
-        hashlib.sha256(lock_path.read_bytes()).hexdigest()
-        if lock_path.is_file()
-        else "0" * 64
+    lock_hash = _file_sha256(lock_path, required=True)
+    source_manifest_hash = _file_sha256(
+        root / "sources" / "source-manifest.json", required=stage != "fixture"
     )
+    upstream_ids = tuple(
+        str(record["run_id"])
+        for record in completed
+        if str(record.get("stage", ""))
+        in {"fixture", "performance_sample", "shard_screen", "full_dev"}
+    )
+    extra: dict[str, Any] = {
+        "upstream_manifest_ids": list(upstream_ids),
+        "source_manifest_sha256": source_manifest_hash,
+        "qid_partition_sha256": split_hash,
+        "index_sha256": _file_sha256(root / "index" / "index.manifest.json"),
+        "candidate_sha256": _file_sha256(root / "candidates" / "candidates.json"),
+        "report_sha256": _file_sha256(root / "reports" / stage / "aggregate.json"),
+    }
+    if selection is not None:
+        extra.update(
+            {
+                "selection_id": selection.get("selection_id"),
+                "selected_run_id": selection["selected_run_id"],
+                "selected_config_id": selection["selected_config_id"],
+            }
+        )
     manifest = RunManifest.create(
         stage=stage,
         command=f"mast-retrieval run-stage --stage {stage}",
@@ -176,27 +304,42 @@ def run_stage_command(
         config_sha256=config_hash,
         dependency_lock_sha256=lock_hash,
         source_revisions=dict(loaded.source_revisions),
-        model_revisions={"configured": "unresolved"},
+        model_revisions=model_revisions,
         seeds={"split": loaded.split_seed},
         timings={"elapsed_seconds": time.monotonic() - started},
         gpu_hours=0.0,
         cost_usd=0.0,
         hardware={"host": platform.node(), "platform": platform.platform()},
-        container={"runtime": "local", "image_digest": "unresolved"},
-        upstream_hashes={"config": config_hash, "dependency_lock": lock_hash},
-        extra={"selected_config": selected_config} if selected_config else {},
+        container=container,
+        upstream_hashes={
+            "config": config_hash,
+            "dependency_lock": lock_hash,
+            "source_manifest": source_manifest_hash,
+            "qid_partition": split_hash,
+            "index": extra["index_sha256"],
+            "candidates": extra["candidate_sha256"],
+            "report": extra["report_sha256"],
+        },
+        extra=extra,
     )
-    root = secure_artifact_root(loaded) / "runs" / manifest.run_id
-    manifest_path = write_manifest(root / "run-manifest.json", manifest)
+    run_root = root / "runs" / manifest.run_id
+    manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
     if stage == "final_holdout":
+        assert selection is not None
         acquire_holdout_lock(
-            secure_artifact_root(loaded) / "holdout.lock",
+            root / "holdout.lock",
             manifest.run_id,
-            result_path=root / "aggregate.json",
+            selected_config_id=str(selection["selected_config_id"]),
         )
-    _append_stage_status(
-        statuses_path,
-        {"stage": stage, "status": "passed", "run_id": manifest.run_id},
+    write_stage_record(
+        run_root / "stage-record.json",
+        stage=stage,
+        status="passed",
+        config_sha256=config_hash,
+        run_id=manifest.run_id,
+        development_qids=development_qids,
+        holdout_qids=holdout_qids,
+        upstream_manifest_ids=upstream_ids,
     )
     typer.echo(
         f"stage complete: stage={stage} run_id={manifest.run_id} "
@@ -219,16 +362,41 @@ def report_command(
         Path | None,
         typer.Option("--output-dir", help="Private report artifact directory."),
     ] = None,
+    selection_artifact: Annotated[
+        Path | None,
+        typer.Option("--selection-artifact", readable=True),
+    ] = None,
 ) -> None:
-    """Aggregate private metric rows into sanitized JSON, Parquet, and Markdown."""
+    """Aggregate private metric rows into immutable sanitized artifacts."""
 
     loaded = load_config(config)
+    config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
+    root = secure_artifact_root(loaded)
     if stage == "final_holdout" and not getattr(loaded, "allow_holdout", False):
         raise ValueError("holdout is locked outside final_holdout stage")
-    root = secure_artifact_root(loaded)
+    selection: dict[str, Any] | None = None
+    locked_run_id: str | None = None
     if stage == "final_holdout":
-        require_holdout_lock(root / "holdout.lock")
+        locked_run_id = require_holdout_lock(root / "holdout.lock")
+        if selection_artifact is None:
+            raise ValueError("final holdout report requires its selection artifact")
+        try:
+            selection_artifact.resolve().relative_to(root.resolve())
+        except ValueError as exc:
+            raise ValueError(
+                "selection artifact must be under the approved private root"
+            ) from exc
+        selection = read_selection_artifact(
+            selection_artifact, config_sha256=config_hash
+        )
+        validate_final_holdout(stage, selection.get("selected", []))
     input_path = rows or (root / "runs" / stage / "rows.json")
+    try:
+        input_path.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "report input must be under the approved private root"
+        ) from exc
     try:
         payload = json.loads(input_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -239,9 +407,35 @@ def report_command(
         raise ValueError("private metric rows artifact is malformed")
     report = aggregate_rows(payload, stage=stage)
     destination = output_dir or (root / "reports" / stage)
-    paths = write_aggregate_artifacts(report, destination)
-    markdown_path = destination / "report.md"
-    markdown_path.write_text(render_markdown(report), encoding="utf-8")
+    try:
+        destination.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "report output must be under the approved private root"
+        ) from exc
+    claim: Path | None = None
+    if stage == "final_holdout":
+        assert selection is not None and locked_run_id is not None
+        claim = claim_holdout_result(
+            root / "holdout.lock",
+            destination,
+            selected_run_id=locked_run_id,
+            selected_config_id=str(selection["selected_config_id"]),
+        )
+    paths = write_aggregate_artifacts(report, destination, approved_root=root)
+    markdown_path = write_markdown_artifact(
+        destination / "report.md", render_markdown(report), approved_root=root
+    )
+    if stage == "final_holdout":
+        assert claim is not None
+        finalize_holdout_result(
+            claim,
+            {
+                "json": paths["json"],
+                "parquet": paths["parquet"],
+                "markdown": markdown_path,
+            },
+        )
     typer.echo(
         f"report complete: stage={stage} json={paths['json']} "
         f"parquet={paths['parquet']} markdown={markdown_path}"

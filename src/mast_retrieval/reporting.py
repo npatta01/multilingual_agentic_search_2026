@@ -8,6 +8,8 @@ are intentionally not part of the output schema.
 from __future__ import annotations
 
 import math
+import os
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -18,6 +20,47 @@ from mast_retrieval.metrics import cluster_bootstrap
 
 _CONDITIONS = frozenset({"native", "mt_en", "oracle_en"})
 _SCOPES = frozenset({"shard_screen", "full_corpus"})
+_LANGUAGES = frozenset(
+    {
+        "ar",
+        "bn",
+        "cy",
+        "de",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "or",
+        "pa",
+        "ru",
+        "sw",
+        "ta",
+        "te",
+        "th",
+        "ur",
+        "zh",
+    }
+)
+_IDENTIFIER = re.compile(r"^[A-Za-z0-9_.:/-]{1,128}$")
+_STAGES = frozenset(
+    {"fixture", "performance_sample", "shard_screen", "full_dev", "final_holdout"}
+)
+_TIERS = frozenset(
+    {"cpu", "gpu", "unknown", "all", "cpu-small", "gpu-small", "gpu-large"}
+)
+_LIMITATIONS = frozenset(
+    {
+        "Shard-screen metrics are watermarked and do not represent "
+        "full-corpus performance.",
+        "Full-corpus result is reported separately from shard screening.",
+        "Intervals resample source-qid clusters so language variants "
+        "are not independent.",
+    }
+)
 
 
 def _get(row: Any, key: str, default: Any = None) -> Any:
@@ -28,8 +71,22 @@ def _get(row: Any, key: str, default: Any = None) -> Any:
 
 def _source_qid(value: Any) -> str:
     raw = str(value)
-    suffix = raw.rsplit("-", 1)[-1]
-    return str(int(suffix)) if suffix.isdecimal() else raw
+    pieces = raw.rsplit("-", 1)
+    if len(pieces) == 2 and pieces[0] not in _LANGUAGES:
+        raise ValueError("qid prefix is not approved")
+    suffix = pieces[-1]
+    if not suffix.isdecimal():
+        raise ValueError("qid must be a numeric source identifier")
+    return str(int(suffix))
+
+
+def _bounded_identifier(value: Any, field: str, *, allow_all: bool = False) -> str:
+    result = str(value)
+    if allow_all and result == "all":
+        return result
+    if not _IDENTIFIER.fullmatch(result) or ".." in result:
+        raise ValueError(f"{field} is not a safe bounded identifier")
+    return result
 
 
 def _metric(row: Any) -> float:
@@ -48,11 +105,22 @@ def _normalized_row(row: Any) -> dict[str, Any]:
     if qid is None:
         raise ValueError("report rows must contain qid")
     language = str(_get(row, "language", "all"))
+    if language != "all" and language not in _LANGUAGES:
+        raise ValueError("language is not in the approved language set")
     condition = str(_get(row, "condition", "native"))
     if condition not in _CONDITIONS:
         raise ValueError(f"unknown report condition: {condition}")
-    tier = str(_get(row, "resource_tier", _get(row, "tier", "unknown")))
-    model = str(_get(row, "model", _get(row, "model_id", "all")))
+    tier = _bounded_identifier(
+        _get(row, "resource_tier", _get(row, "tier", "unknown")),
+        "resource_tier",
+    )
+    if tier not in _TIERS:
+        raise ValueError("resource_tier is not in the approved tier set")
+    model = _bounded_identifier(
+        _get(row, "model", _get(row, "model_id", "all")),
+        "model",
+        allow_all=True,
+    )
     chunk_value = _get(row, "chunk_size", _get(row, "chunk_tokens", "all"))
     chunk_size: int | str
     if chunk_value == "all":
@@ -226,23 +294,114 @@ def _parquet_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         "query_count",
     )
     return [
-        {key: row[key] for key in allowed if key in row}
+        {
+            key: (
+                None
+                if key == "chunk_size" and row.get(key) == "all"
+                else row[key]
+            )
+            for key in allowed
+            if key in row
+        }
         for row in values
         if isinstance(row, Mapping)
     ]
 
 
+def _validate_report_payload(report: Mapping[str, Any]) -> None:
+    stage = report.get("stage")
+    if stage not in _STAGES:
+        raise ValueError("report stage is not approved")
+    watermark = report.get("watermark")
+    if watermark not in {"shard-0000", "full-corpus", stage}:
+        raise ValueError("report watermark is not approved")
+    if not isinstance(report.get("full_corpus"), bool):
+        raise ValueError("report full_corpus flag is malformed")
+    expected_full = stage in {"full_dev", "final_holdout"}
+    for collection_name in (
+        "query_aggregates",
+        "language_aggregates",
+        "tier_aggregates",
+    ):
+        values = report.get(collection_name)
+        if not isinstance(values, list):
+            raise ValueError("report aggregate table is malformed")
+        for row in values:
+            if not isinstance(row, Mapping):
+                raise ValueError("report aggregate row is malformed")
+            _source_qid(row.get("qid", "1"))
+            language = row.get("language", "all")
+            if language != "all" and language not in _LANGUAGES:
+                raise ValueError("report language is not approved")
+            condition = row.get("condition", "native")
+            if condition not in _CONDITIONS:
+                raise ValueError("report condition is not approved")
+            _bounded_identifier(row.get("model", "all"), "report model", allow_all=True)
+            tier = _bounded_identifier(
+                row.get("resource_tier", "unknown"), "report tier"
+            )
+            if tier not in _TIERS:
+                raise ValueError("report tier is not approved")
+            chunk = row.get("chunk_size", "all")
+            if chunk != "all" or collection_name == "query_aggregates":
+                if chunk != "all" and chunk not in {512, 1024, 2048, 4096}:
+                    raise ValueError("report chunk size is not approved")
+    limitations = report.get("limitations", [])
+    if not isinstance(limitations, list) or any(
+        not isinstance(item, str) for item in limitations
+    ):
+        raise ValueError("report limitations are malformed")
+    if any(item not in _LIMITATIONS for item in limitations):
+        raise ValueError("report limitation is not approved")
+    if report["full_corpus"] != expected_full and stage not in {
+        "shard_screen",
+        "fixture",
+        "performance_sample",
+    }:
+        raise ValueError("report corpus scope is inconsistent with stage")
+
+
 def write_aggregate_artifacts(
-    report: Mapping[str, Any], output_dir: Path
+    report: Mapping[str, Any],
+    output_dir: Path,
+    *,
+    approved_root: Path | None = None,
 ) -> dict[str, Path]:
     """Write sanitized JSON and aggregate Parquet artifacts."""
 
     payload = dict(report)
+    _validate_report_payload(payload)
     canonical = canonical_json(payload)
     destination = Path(output_dir)
+    if approved_root is not None:
+        root = Path(approved_root).resolve()
+        try:
+            destination.resolve().relative_to(root)
+        except ValueError as exc:
+            raise ValueError(
+                "report output must be under the approved private root"
+            ) from exc
     destination.mkdir(parents=True, exist_ok=True)
+    if any(
+        (destination / name).exists()
+        for name in ("aggregate.json", "aggregate.parquet")
+    ):
+        raise FileExistsError("aggregate artifacts already exist and are immutable")
+    claim = destination / ".aggregate.lock"
+    try:
+        descriptor = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as exc:
+        raise FileExistsError("aggregate artifacts already claimed") from exc
+    os.close(descriptor)
     json_path = destination / "aggregate.json"
-    json_path.write_bytes(canonical)
+    try:
+        descriptor = os.open(json_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(canonical)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        raise
     parquet_path = destination / "aggregate.parquet"
     try:
         import pyarrow as pa  # type: ignore[import-untyped]
@@ -250,13 +409,38 @@ def write_aggregate_artifacts(
     except ImportError as exc:  # pragma: no cover - dependency is pinned.
         raise RuntimeError("pyarrow is required to write aggregate Parquet") from exc
     table = pa.Table.from_pylist(_parquet_rows(payload))
-    pq.write_table(table, parquet_path)
+    temporary = destination / ".aggregate.parquet.tmp"
+    pq.write_table(table, temporary)
+    os.link(temporary, parquet_path)
+    temporary.unlink()
     return {"json": json_path, "parquet": parquet_path}
+
+
+def write_markdown_artifact(
+    path: Path, markdown: str, *, approved_root: Path | None = None
+) -> Path:
+    destination = Path(path)
+    if approved_root is not None:
+        try:
+            destination.resolve().relative_to(Path(approved_root).resolve())
+        except ValueError as exc:
+            raise ValueError(
+                "report output must be under the approved private root"
+            ) from exc
+    try:
+        with destination.open("x", encoding="utf-8") as handle:
+            handle.write(markdown)
+    except FileExistsError as exc:
+        raise FileExistsError(
+            "Markdown report already exists and is immutable"
+        ) from exc
+    return destination
 
 
 def render_markdown(report: Mapping[str, Any]) -> str:
     """Render a short aggregate-only Markdown report."""
 
+    _validate_report_payload(report)
     stage = str(report.get("stage", "unknown"))
     watermark = str(report.get("watermark", "unknown"))
     coverage = report.get("coverage", {})

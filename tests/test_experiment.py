@@ -1,3 +1,5 @@
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -5,10 +7,15 @@ import pytest
 from mast_retrieval.experiment import (
     acquire_holdout_lock,
     assert_stage_ready,
+    claim_holdout_result,
+    read_selection_artifact,
     require_holdout_lock,
     select_non_dominated,
     validate_final_holdout,
+    write_selection_artifact,
+    write_stage_record,
 )
+from mast_retrieval.manifest import canonical_json
 
 
 def test_shard_screen_requires_fixture_and_performance_success() -> None:
@@ -25,10 +32,35 @@ def test_shard_screen_requires_fixture_and_performance_success() -> None:
 
 def test_holdout_lock_is_exclusive_and_stores_selected_run(tmp_path: Path) -> None:
     lock = tmp_path / "holdout.lock"
-    acquire_holdout_lock(lock, "run-final-1")
+    acquire_holdout_lock(lock, "run-final-1", selected_config_id="cfg-a")
     assert "run-final-1" in lock.read_text(encoding="utf-8")
     with pytest.raises(FileExistsError):
         acquire_holdout_lock(lock, "run-final-2")
+
+
+def test_holdout_result_claim_rejects_replay_and_wrong_config(tmp_path: Path) -> None:
+    lock = tmp_path / "holdout.lock"
+    acquire_holdout_lock(lock, "run-final-1", selected_config_id="cfg-a")
+    with pytest.raises(ValueError, match="selected config"):
+        claim_holdout_result(
+            lock,
+            tmp_path / "result",
+            selected_run_id="run-final-1",
+            selected_config_id="cfg-b",
+        )
+    claim_holdout_result(
+        lock,
+        tmp_path / "result",
+        selected_run_id="run-final-1",
+        selected_config_id="cfg-a",
+    )
+    with pytest.raises(FileExistsError, match="already claimed"):
+        claim_holdout_result(
+            lock,
+            tmp_path / "result",
+            selected_run_id="run-final-1",
+            selected_config_id="cfg-a",
+        )
 
 
 def test_holdout_lock_is_required_before_reading_holdout(tmp_path: Path) -> None:
@@ -102,3 +134,95 @@ def test_selection_uses_query_condition_alias_and_stage_success_flag() -> None:
         },
     ]
     assert [run["run_id"] for run in select_non_dominated(runs)] == ["native"]
+
+
+def test_selection_artifact_is_content_addressed_and_config_bound(
+    tmp_path: Path,
+) -> None:
+    runs = [
+        {
+            "run_id": "native",
+            "condition": "native",
+            "recall": 0.8,
+            "cost_usd": 1.0,
+            "latency_ms": 10.0,
+        }
+    ]
+    artifact = write_selection_artifact(
+        tmp_path / "selection.json", runs, config_sha256="a" * 64
+    )
+    with pytest.raises(ValueError, match="config hash"):
+        read_selection_artifact(artifact, config_sha256="b" * 64)
+    selected = read_selection_artifact(artifact, config_sha256="a" * 64)
+    assert selected["selected_config_id"] == "native"
+
+
+def test_stage_record_rejects_stale_config_chain(tmp_path: Path) -> None:
+    path = write_stage_record(
+        tmp_path / "stage.json",
+        stage="fixture",
+        status="passed",
+        config_sha256="a" * 64,
+        run_id="run-a",
+        development_qids=["1"],
+        holdout_qids=["2"],
+        upstream_manifest_ids=(),
+    )
+    with pytest.raises(ValueError, match="config hash"):
+        assert_stage_ready(
+            "shard_screen",
+            [
+                {"stage": "fixture", "status": "passed", "config_sha256": "b" * 64},
+                {
+                    "stage": "performance_sample",
+                    "status": "passed",
+                    "config_sha256": "b" * 64,
+                },
+            ],
+            config_sha256="a" * 64,
+        )
+    assert path.exists()
+
+
+def test_stage_record_revalidates_qid_hashes(tmp_path: Path) -> None:
+    path = write_stage_record(
+        tmp_path / "stage.json",
+        stage="fixture",
+        status="passed",
+        config_sha256="a" * 64,
+        run_id="run-a",
+        development_qids=["1"],
+        holdout_qids=["2"],
+        upstream_manifest_ids=(),
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["development_qids"] = ["9"]
+    body = dict(payload)
+    body.pop("record_id")
+    payload["record_id"] = hashlib.sha256(canonical_json(body)).hexdigest()
+    path.write_bytes(canonical_json(payload))
+    with pytest.raises(ValueError, match="qid hash"):
+        from mast_retrieval.experiment import read_stage_record
+
+        read_stage_record(path)
+
+
+def test_stage_gate_rejects_a_disconnected_upstream_chain() -> None:
+    records = [
+        {
+            "stage": "fixture",
+            "status": "passed",
+            "run_id": "fixture-a",
+            "config_sha256": "a" * 64,
+            "upstream_manifest_ids": [],
+        },
+        {
+            "stage": "performance_sample",
+            "status": "passed",
+            "run_id": "perf-a",
+            "config_sha256": "a" * 64,
+            "upstream_manifest_ids": ["fixture-other"],
+        },
+    ]
+    with pytest.raises(ValueError, match="upstream chain"):
+        assert_stage_ready("shard_screen", records, config_sha256="a" * 64)

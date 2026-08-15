@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from mast_retrieval.reporting import (
     aggregate_rows,
     render_markdown,
@@ -63,3 +65,27 @@ def test_full_corpus_report_is_distinguished_and_sanitized(tmp_path: Path) -> No
     assert "en" in markdown and "cpu" in markdown
     assert report["query_aggregates"][0]["model"] == "encoder-a"
     assert report["query_aggregates"][0]["chunk_size"] == 512
+
+
+def test_report_rejects_unsafe_values_and_unapproved_output_location(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="language"):
+        aggregate_rows(
+            [{"qid": "1", "language": "secret query", "metric": 1.0}],
+            stage="shard_screen",
+        )
+    with pytest.raises(ValueError, match="qid"):
+        aggregate_rows(
+            [{"qid": "secret-1", "language": "en", "metric": 1.0}],
+            stage="shard_screen",
+        )
+    report = aggregate_rows(rows(), stage="shard_screen", bootstrap_replicates=8)
+    approved = tmp_path / "private"
+    outside = tmp_path / "outside"
+    with pytest.raises(ValueError, match="private root"):
+        write_aggregate_artifacts(report, outside, approved_root=approved)
+    unsafe = dict(report)
+    unsafe["limitations"] = ["secret query text"]
+    with pytest.raises(ValueError, match="limitation"):
+        write_aggregate_artifacts(unsafe, approved)

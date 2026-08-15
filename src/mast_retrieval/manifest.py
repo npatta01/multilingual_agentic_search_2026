@@ -14,6 +14,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 _SCHEMA = "mast-run-manifest-v1"
@@ -112,6 +113,31 @@ def _as_mapping(value: Mapping[str, Any] | None) -> dict[str, Any]:
     return {str(key): _jsonable(item) for key, item in (value or {}).items()}
 
 
+def _freeze(value: Any) -> Any:
+    """Recursively freeze mappings and collection values."""
+
+    if isinstance(value, Mapping):
+        return MappingProxyType(
+            {str(key): _freeze(item) for key, item in value.items()}
+        )
+    if isinstance(value, (tuple, list)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, set):
+        return frozenset(_freeze(item) for item in value)
+    return value
+
+
+def _reject_unresolved(value: Any, field_name: str) -> None:
+    if isinstance(value, Mapping):
+        for _key, item in value.items():
+            _reject_unresolved(item, field_name)
+    elif isinstance(value, (tuple, list, set)):
+        for item in value:
+            _reject_unresolved(item, field_name)
+    elif isinstance(value, str) and "unresolved" in value.casefold():
+        raise ValueError(f"{field_name} provenance cannot be unresolved")
+
+
 @dataclass(frozen=True, slots=True)
 class RunManifest:
     """The immutable provenance record for one stage execution."""
@@ -134,6 +160,19 @@ class RunManifest:
     container: Mapping[str, Any]
     upstream_hashes: Mapping[str, str]
     extra: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        for name in (
+            "source_revisions",
+            "model_revisions",
+            "seeds",
+            "timings",
+            "hardware",
+            "container",
+            "upstream_hashes",
+            "extra",
+        ):
+            object.__setattr__(self, name, _freeze(getattr(self, name)))
 
     @classmethod
     def create(
@@ -170,10 +209,12 @@ class RunManifest:
             raise ValueError("source revisions are required")
         if not model_revisions:
             raise ValueError("model revisions are required")
+        _reject_unresolved(model_revisions, "model")
         if not hardware:
             raise ValueError("hardware metadata is required")
         if not container:
             raise ValueError("container metadata is required")
+        _reject_unresolved(container, "container")
         if type(git_dirty) is not bool:
             raise ValueError("git_dirty must be a boolean")
         if float(gpu_hours) < 0 or float(cost_usd) < 0:
@@ -261,6 +302,10 @@ class RunManifest:
         if actual != expected:
             raise ValueError("upstream hash mismatch; refusing to resume run")
 
+    def assert_integrity(self) -> None:
+        if sha256_json(self.payload) != self.run_id:
+            raise ValueError("manifest content hash does not match run_id")
+
 
 def _manifest_from_dict(payload: Mapping[str, Any]) -> RunManifest:
     required = {
@@ -314,6 +359,7 @@ def _manifest_from_dict(payload: Mapping[str, Any]) -> RunManifest:
 def write_manifest(path: Path, manifest: RunManifest) -> Path:
     """Write one canonical manifest without permitting mutation in place."""
 
+    manifest.assert_integrity()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     data = canonical_json(manifest.to_dict())
