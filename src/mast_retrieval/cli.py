@@ -211,6 +211,13 @@ def run_stage_command(
         str,
         typer.Option(..., "--stage", help="Stage to execute and record."),
     ],
+    run_id: Annotated[
+        str | None,
+        typer.Option(
+            "--run-id",
+            help="Path-safe execution label used for the private run directory.",
+        ),
+    ] = None,
     selection_artifact: Annotated[
         Path | None,
         typer.Option(
@@ -236,6 +243,10 @@ def run_stage_command(
 
     loaded = load_config(config)
     root = secure_artifact_root(loaded)
+    if run_id is not None and (
+        not run_id or run_id in {".", ".."} or Path(run_id).name != run_id
+    ):
+        raise ValueError("run-id must be a non-empty path-safe identifier")
     config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
     statuses_path = _private_stage_status(loaded)
     completed = _read_stage_status(statuses_path)
@@ -303,6 +314,8 @@ def run_stage_command(
                 "selected_config_id": selection["selected_config_id"],
             }
         )
+    if run_id is not None:
+        extra["requested_run_id"] = run_id
     manifest = RunManifest.create(
         stage=stage,
         command=f"mast-retrieval run-stage --stage {stage}",
@@ -329,7 +342,10 @@ def run_stage_command(
         },
         extra=extra,
     )
-    run_root = root / "runs" / manifest.run_id
+    # The manifest remains content-addressed by ``manifest.run_id``.  The
+    # explicit execution label only chooses the stable private directory used
+    # by terminal jobs and does not replace the integrity identifier.
+    run_root = root / "runs" / (run_id or manifest.run_id)
     manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
     if stage == "final_holdout":
         assert selection is not None
