@@ -1,6 +1,10 @@
 """Command-line entry point for the retrieval pilot."""
 
+import hashlib
 import json
+import platform
+import subprocess
+import time
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -21,7 +25,14 @@ from mast_retrieval.data import (
     secure_artifact_root,
 )
 from mast_retrieval.embedding import embed_shards
+from mast_retrieval.experiment import (
+    acquire_holdout_lock,
+    assert_stage_ready,
+    require_holdout_lock,
+    validate_final_holdout,
+)
 from mast_retrieval.lexical import BM25Index, bm25_documents
+from mast_retrieval.manifest import RunManifest, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
     load_model_registry,
@@ -29,6 +40,11 @@ from mast_retrieval.models.hf_embedding import (
 )
 from mast_retrieval.models.qwen_reranker import QwenReranker
 from mast_retrieval.queries import QueryPartition, build_query_catalog, qid_partition
+from mast_retrieval.reporting import (
+    aggregate_rows,
+    render_markdown,
+    write_aggregate_artifacts,
+)
 from mast_retrieval.reranking import rerank_documents
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
@@ -66,6 +82,169 @@ def validate_config(
         f"valid configuration: stage={loaded.stage} "
         f"retrieved_unique_docs={loaded.retrieved_unique_docs} "
         f"rerank_unique_docs={loaded.rerank_unique_docs}"
+    )
+
+
+def _git_metadata() -> tuple[str, bool]:
+    """Collect revision metadata without exposing repository contents."""
+
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        dirty = bool(
+            subprocess.run(
+                ["git", "status", "--porcelain"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        )
+    except (OSError, subprocess.CalledProcessError):
+        commit = "0" * 40
+        dirty = True
+    if len(commit) != 40:
+        commit = "0" * 40
+    return commit, dirty
+
+
+def _private_stage_status(config: Any) -> Path:
+    return secure_artifact_root(config) / "runs" / "stage-status.json"
+
+
+def _read_stage_status(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("stage status artifact is malformed") from exc
+    if not isinstance(payload, list) or not all(
+        isinstance(item, dict) for item in payload
+    ):
+        raise ValueError("stage status artifact is malformed")
+    return list(payload)
+
+
+def _append_stage_status(path: Path, record: dict[str, Any]) -> None:
+    values = _read_stage_status(path)
+    values.append(record)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(values, sort_keys=True), encoding="utf-8")
+
+
+@app.command("run-stage")
+def run_stage_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    stage: Annotated[
+        str,
+        typer.Option(..., "--stage", help="Stage to execute and record."),
+    ],
+    selected_config: Annotated[
+        str | None,
+        typer.Option("--selected-config", help="One final config ID for holdout."),
+    ] = None,
+) -> None:
+    """Run orchestration gates and write a provenance-only stage manifest."""
+
+    loaded = load_config(config)
+    statuses_path = _private_stage_status(loaded)
+    completed = _read_stage_status(statuses_path)
+    assert_stage_ready(stage, completed)
+    if stage == "final_holdout":
+        if not getattr(loaded, "allow_holdout", False):
+            raise ValueError("holdout is locked outside final_holdout stage")
+        validate_final_holdout(stage, [selected_config] if selected_config else [])
+
+    started = time.monotonic()
+    git_commit, git_dirty = _git_metadata()
+    config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
+    lock_path = Path("uv.lock")
+    lock_hash = (
+        hashlib.sha256(lock_path.read_bytes()).hexdigest()
+        if lock_path.is_file()
+        else "0" * 64
+    )
+    manifest = RunManifest.create(
+        stage=stage,
+        command=f"mast-retrieval run-stage --stage {stage}",
+        git_commit=git_commit,
+        git_dirty=git_dirty,
+        config_sha256=config_hash,
+        dependency_lock_sha256=lock_hash,
+        source_revisions=dict(loaded.source_revisions),
+        model_revisions={"configured": "unresolved"},
+        seeds={"split": loaded.split_seed},
+        timings={"elapsed_seconds": time.monotonic() - started},
+        gpu_hours=0.0,
+        cost_usd=0.0,
+        hardware={"host": platform.node(), "platform": platform.platform()},
+        container={"runtime": "local", "image_digest": "unresolved"},
+        upstream_hashes={"config": config_hash, "dependency_lock": lock_hash},
+        extra={"selected_config": selected_config} if selected_config else {},
+    )
+    root = secure_artifact_root(loaded) / "runs" / manifest.run_id
+    manifest_path = write_manifest(root / "run-manifest.json", manifest)
+    if stage == "final_holdout":
+        acquire_holdout_lock(
+            secure_artifact_root(loaded) / "holdout.lock",
+            manifest.run_id,
+            result_path=root / "aggregate.json",
+        )
+    _append_stage_status(
+        statuses_path,
+        {"stage": stage, "status": "passed", "run_id": manifest.run_id},
+    )
+    typer.echo(
+        f"stage complete: stage={stage} run_id={manifest.run_id} "
+        f"manifest={manifest_path}"
+    )
+
+
+@app.command("report")
+def report_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    stage: Annotated[
+        str,
+        typer.Option(..., "--stage", help="Stage represented by the report."),
+    ],
+    rows: Annotated[
+        Path | None,
+        typer.Option("--rows", readable=True, help="Private JSON rows artifact."),
+    ] = None,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", help="Private report artifact directory."),
+    ] = None,
+) -> None:
+    """Aggregate private metric rows into sanitized JSON, Parquet, and Markdown."""
+
+    loaded = load_config(config)
+    if stage == "final_holdout" and not getattr(loaded, "allow_holdout", False):
+        raise ValueError("holdout is locked outside final_holdout stage")
+    root = secure_artifact_root(loaded)
+    if stage == "final_holdout":
+        require_holdout_lock(root / "holdout.lock")
+    input_path = rows or (root / "runs" / stage / "rows.json")
+    try:
+        payload = json.loads(input_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("private metric rows artifact is required") from exc
+    if isinstance(payload, dict):
+        payload = payload.get("rows")
+    if not isinstance(payload, list):
+        raise ValueError("private metric rows artifact is malformed")
+    report = aggregate_rows(payload, stage=stage)
+    destination = output_dir or (root / "reports" / stage)
+    paths = write_aggregate_artifacts(report, destination)
+    markdown_path = destination / "report.md"
+    markdown_path.write_text(render_markdown(report), encoding="utf-8")
+    typer.echo(
+        f"report complete: stage={stage} json={paths['json']} "
+        f"parquet={paths['parquet']} markdown={markdown_path}"
     )
 
 
