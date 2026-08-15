@@ -1,6 +1,12 @@
 # Model registry consumed by later adapter tasks. Revisions are resolved and
 # recorded in run manifests before model weights are downloaded.
 
+[translations.nllb_200_3_3b]
+model_id = "facebook/nllb-200-3.3B"
+# Current immutable Hub commit for both model and tokenizer metadata.
+revision = "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+tokenizer_revision = "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+
 [embeddings.qwen3_8b]
 model_id = "Qwen/Qwen3-Embedding-8B"
 revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"

@@ -13,6 +13,7 @@ import hashlib
 import json
 import platform
 import sys
+import tomllib
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,12 +57,67 @@ NLLB_LANGUAGE_CODES = LANGUAGE_CODES
 SUPPORTED_LANGUAGES = frozenset(LANGUAGE_CODES)
 TARGET_LANGUAGE = "eng_Latn"
 DEFAULT_MODEL_ID = "facebook/nllb-200-3.3B"
+_DEFAULT_REGISTRY = Path("configs/models.toml")
+DEFAULT_TRANSLATION_NAME = "nllb_200_3_3b"
 _COMMIT = set("0123456789abcdef")
 _SCHEMA = "mast-translation-manifest-v1"
 
 
 class TranslationError(RuntimeError):
     """Raised when a translation cannot be produced safely."""
+
+
+@dataclass(frozen=True, slots=True)
+class TranslationSpec:
+    """One strictly pinned translation model registry entry."""
+
+    name: str
+    model_id: str
+    revision: str
+    tokenizer_revision: str
+
+
+def load_translation_registry(
+    path: Path = _DEFAULT_REGISTRY,
+    name: str = DEFAULT_TRANSLATION_NAME,
+) -> TranslationSpec:
+    """Load one translation entry without downloading model weights."""
+
+    try:
+        with Path(path).open("rb") as handle:
+            raw = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise TranslationError(f"could not read model registry: {path}") from exc
+    translations = raw.get("translations")
+    if not isinstance(translations, dict) or not translations:
+        raise TranslationError("model registry has no translations table")
+    value = translations.get(name)
+    if not isinstance(value, dict):
+        raise TranslationError(f"translation model is not registered: {name}")
+    required = {"model_id", "revision", "tokenizer_revision"}
+    unknown = set(value) - required
+    missing = required - set(value)
+    if unknown:
+        raise TranslationError(
+            f"translation model has unknown fields: {', '.join(sorted(unknown))}"
+        )
+    if missing:
+        raise TranslationError(
+            f"translation model is missing fields: {', '.join(sorted(missing))}"
+        )
+    model_id = value["model_id"]
+    revision = value["revision"]
+    tokenizer_revision = value["tokenizer_revision"]
+    if not isinstance(model_id, str) or not model_id.strip():
+        raise TranslationError("translation model_id must be non-empty")
+    _require_commit(revision, "model revision")
+    _require_commit(tokenizer_revision, "tokenizer revision")
+    return TranslationSpec(
+        name=name,
+        model_id=model_id,
+        revision=revision,
+        tokenizer_revision=tokenizer_revision,
+    )
 
 
 class Translator(Protocol):
@@ -213,6 +269,24 @@ class NLLBTranslator:
                 "max_new_tokens": max_new_tokens,
                 "early_stopping": True,
             }
+        )
+
+    @classmethod
+    def from_registry(
+        cls,
+        name: str = DEFAULT_TRANSLATION_NAME,
+        *,
+        registry_path: Path = _DEFAULT_REGISTRY,
+        **kwargs: Any,
+    ) -> NLLBTranslator:
+        """Construct the adapter from a pinned registry entry."""
+
+        spec = load_translation_registry(registry_path, name)
+        return cls(
+            spec.revision,
+            model_id=spec.model_id,
+            tokenizer_revision=spec.tokenizer_revision,
+            **kwargs,
         )
 
     def _load(self) -> None:
@@ -639,7 +713,10 @@ def _write_text(path: Path, value: str) -> None:
 
 __all__ = [
     "DEFAULT_MODEL_ID",
+    "DEFAULT_TRANSLATION_NAME",
     "LANGUAGE_CODES",
+    "TranslationSpec",
+    "load_translation_registry",
     "NLLB_LANGUAGE_CODES",
     "NLLBTranslator",
     "SUPPORTED_LANGUAGES",

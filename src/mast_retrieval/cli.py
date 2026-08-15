@@ -29,8 +29,10 @@ from mast_retrieval.models.hf_embedding import (
 )
 from mast_retrieval.queries import QueryPartition, build_query_catalog, qid_partition
 from mast_retrieval.translation import (
+    DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
     iter_mt_queries,
+    load_translation_registry,
     read_translation_manifest,
     translate_catalog,
 )
@@ -418,11 +420,13 @@ def translate_command(
     source_manifest = _load_query_source_manifest(loaded)
     catalog = build_query_catalog(source_manifest, canary=canary)
     selected = _select_partition(catalog, loaded, partition)
-    if not model_revision:
-        raise ValueError("an immutable NLLB model revision is required")
+    spec = load_translation_registry(name=DEFAULT_TRANSLATION_NAME)
+    resolved_model_revision = model_revision or spec.revision
+    resolved_tokenizer_revision = tokenizer_revision or spec.tokenizer_revision
     translator = NLLBTranslator(
-        model_revision=model_revision,
-        tokenizer_revision=tokenizer_revision,
+        model_revision=resolved_model_revision,
+        model_id=spec.model_id,
+        tokenizer_revision=resolved_tokenizer_revision,
     )
     output = secure_artifact_root(loaded) / "translations" / partition
     manifest = translate_catalog(

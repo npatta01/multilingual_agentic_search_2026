@@ -44,8 +44,14 @@ No model weights or benchmark data were downloaded.
 
 ## Concern / follow-up
 
-The existing registry has immutable embedding/reranker entries but no NLLB
-translation entry. The CLI therefore requires an immutable NLLB model commit
-through `--model-revision` or `MAST_NLLB_MODEL_REVISION`; adding a concrete
-NLLB pin should be a deliberate registry/config change rather than inventing a
-revision in this task.
+Round-1 follow-up resolved the missing NLLB pin. The model registry now records
+`facebook/nllb-200-3.3B` at immutable Hub commit
+`1a07f7d195896b2114afcb79b7b57ab512e7b43e` for both model and tokenizer
+metadata. The documented `translate --config ... --partition development`
+command uses this pin automatically; `--model-revision` and
+`--tokenizer-revision` remain optional, validated immutable overrides and are
+recorded through the translator provenance fields. No weights are downloaded
+by registry loading or CLI argument resolution.
+
+The Hub commit was verified from the model's current Hugging Face commit page:
+https://huggingface.co/facebook/nllb-200-3.3B/commit/1a07f7d195896b2114afcb79b7b57ab512e7b43e

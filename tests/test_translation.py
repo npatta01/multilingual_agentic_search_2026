@@ -3,13 +3,19 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from typer.testing import CliRunner
 
+import mast_retrieval.cli as cli_module
 from mast_retrieval.translation import (
+    DEFAULT_MODEL_ID,
     LANGUAGE_CODES,
+    NLLBTranslator,
     TranslationError,
     iter_mt_queries,
+    load_translation_registry,
     translate_catalog,
 )
 from mast_retrieval.types import QueryRecord
@@ -159,3 +165,74 @@ def test_unknown_source_language_fails_before_backend_call(tmp_path: Path) -> No
             canary="test-canary",
         )
     assert backend.calls == []
+
+
+def test_translate_cli_uses_registry_pins_without_model_flags(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "pilot.toml"
+    config_path.write_text("# synthetic\n", encoding="utf-8")
+    config = SimpleNamespace(
+        split_seed="seed",
+        artifact_root=tmp_path,
+        allow_holdout=False,
+    )
+    catalog = SimpleNamespace(qids=frozenset({1}))
+    seen: dict[str, str] = {}
+
+    class FakeTranslator:
+        def __init__(self, **kwargs: str) -> None:
+            seen.update({key: str(value) for key, value in kwargs.items()})
+
+    monkeypatch.setattr(cli_module, "load_config", lambda _path: config)
+    monkeypatch.setattr(
+        cli_module,
+        "_load_query_source_manifest",
+        lambda _config: object(),
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "build_query_catalog",
+        lambda *_args, **_kwargs: catalog,
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "qid_partition",
+        lambda *_args: cli_module.QueryPartition(frozenset({1}), frozenset()),
+    )
+    monkeypatch.setattr(cli_module, "NLLBTranslator", FakeTranslator)
+    monkeypatch.setattr(
+        cli_module,
+        "translate_catalog",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            path=tmp_path / "translation-manifest.json",
+            records=(),
+        ),
+    )
+
+    result = CliRunner().invoke(
+        cli_module.app,
+        ["translate", "--config", str(config_path), "--canary", "test-canary"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert seen["model_id"] == DEFAULT_MODEL_ID
+    assert seen["model_revision"] == "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+    assert seen["tokenizer_revision"] == seen["model_revision"]
+
+
+def test_default_translation_registry_has_immutable_model_and_tokenizer_pins() -> None:
+    spec = load_translation_registry()
+    assert spec.model_id == DEFAULT_MODEL_ID
+    assert len(spec.revision) == 40
+    assert spec.revision == "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+    assert spec.tokenizer_revision == spec.revision
+
+
+def test_translation_adapter_rejects_unpinned_registry_override() -> None:
+    with pytest.raises(TranslationError, match="immutable commit"):
+        NLLBTranslator("main")
+
+    with pytest.raises(TranslationError, match="immutable commit"):
+        NLLBTranslator("a" * 40, tokenizer_revision="main")
