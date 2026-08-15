@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -343,3 +344,74 @@ def test_download_rejects_wrong_resolved_hub_revision(
 
     with pytest.raises(ValueError, match="resolved Hub revision"):
         data_module._download_files(config, tmp_path)
+
+
+def test_download_preserves_pinned_row_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    revisions = {
+        "mast_corpus": "a" * 40,
+        "tevatron_corpus": "b" * 40,
+        "multilingual_queries": "c" * 40,
+        "indic_queries": "d" * 40,
+        "qrels": "e" * 40,
+    }
+    config = SimpleNamespace(source_revisions=revisions)
+
+    def fake_hf_files(
+        repo: str, revision: str, paths: tuple[str, ...]
+    ) -> tuple[SourceFile, ...]:
+        columns = (
+            ("docid", "text", "url") if "corpus" in repo.lower() else ("qid", "query")
+        )
+        return tuple(
+            SourceFile(
+                path=Path(path),
+                revision=revision,
+                sha256="a" * 64,
+                byte_count=1,
+                row_count=7,
+                columns=columns,
+            )
+            for path in paths
+        )
+
+    class Response:
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return b""
+
+    monkeypatch.setattr(data_module, "_hf_files", fake_hf_files)
+    monkeypatch.setattr(
+        data_module, "snapshot_download", lambda **kwargs: kwargs["local_dir"]
+    )
+    monkeypatch.setattr(data_module, "_github_revision", lambda revision: None)
+    monkeypatch.setattr(
+        data_module.urllib.request, "urlopen", lambda *args, **kwargs: Response()
+    )
+
+    files = data_module._download_files(config, tmp_path)
+
+    assert all(
+        source.row_count == 7
+        for kind in (
+            "mast_corpus",
+            "tevatron_corpus",
+            "multilingual_queries",
+            "indic_queries",
+        )
+        for source in files[kind]
+    )
+    assert [source.row_count for source in files["qrels"]] == [5064, 2407]
+
+
+def test_pinned_qrel_hashes_are_lowercase_sha256() -> None:
+    expected_gold = "b875af4a745712bee7a94f464ed989232f8c77977c31824428470e11dcb28c73"
+    for digest, _byte_count, _row_count in data_module._QREL_METADATA.values():
+        assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert data_module._QREL_METADATA["gold"][0] == expected_gold

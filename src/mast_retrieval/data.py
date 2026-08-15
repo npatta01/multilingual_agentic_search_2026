@@ -80,7 +80,7 @@ _QREL_METADATA = MappingProxyType(
             5064,
         ),
         "gold": (
-            "b875af4a745712bee7a94f464ed989232f8c77977c31824470e11dcb28c73",
+            "b875af4a745712bee7a94f464ed989232f8c77977c31824428470e11dcb28c73",
             36336,
             2407,
         ),
@@ -719,6 +719,7 @@ def _download_files(
                     revision=revision,
                     sha256=expected.sha256,
                     byte_count=expected.byte_count,
+                    row_count=expected.row_count,
                     columns=expected.columns,
                 )
             )
