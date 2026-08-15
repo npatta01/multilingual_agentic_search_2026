@@ -7,6 +7,7 @@ from mast_retrieval.models.qwen_reranker import (
     OFFICIAL_PREFIX,
     OFFICIAL_SUFFIX,
     QwenReranker,
+    _lookup_spec,
     load_reranker_registry,
 )
 
@@ -94,6 +95,18 @@ def test_registry_contains_both_immutable_qwen3_reranker_pins() -> None:
     )
     assert registry["qwen3_4b"].revision == ("22e683669bc0f0bd69640a1354a6d0aebcfeede5")
     assert all(len(spec.revision) == 40 for spec in registry.values())
+
+
+def test_documented_hyphenated_alias_resolves_to_06b_registry_entry() -> None:
+    registry = load_reranker_registry()
+
+    assert _lookup_spec(registry, "qwen3-reranker-0.6b") is registry["qwen3_0_6b"]
+
+
+def test_documented_hyphenated_alias_resolves_to_4b_registry_entry() -> None:
+    registry = load_reranker_registry()
+
+    assert _lookup_spec(registry, "qwen3-reranker-4b") is registry["qwen3_4b"]
 
 
 def test_official_prompt_is_tokenized_without_silent_truncation() -> None:

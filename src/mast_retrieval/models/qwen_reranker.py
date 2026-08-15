@@ -159,7 +159,7 @@ def load_reranker_registry(
 
 
 def _lookup_spec(registry: Mapping[str, RerankerSpec], name: str) -> RerankerSpec:
-    normalized = name.lower().replace("-", "_")
+    normalized = name.lower().replace("-", "_").replace(".", "_")
     aliases = {
         "qwen3_reranker_0_6b": "qwen3_0_6b",
         "qwen3_reranker_4b": "qwen3_4b",

@@ -59,3 +59,20 @@ the local test environment intentionally has no model weights.
 
 The prompt and scoring boundary follows the official Qwen3-Reranker model card:
 https://huggingface.co/Qwen/Qwen3-Reranker-0.6B#using-transformers
+
+## Round-1 fix
+
+- Fixed documented model aliases so both `qwen3-reranker-0.6b` and
+  `qwen3-reranker-4b` resolve against the immutable local registry. The lookup
+  now normalizes decimal points along with hyphens.
+- Added focused real-registry lookup tests. The RED run reproduced the 0.6B
+  failure; the minimal normalization change made both aliases pass.
+
+Verification after the fix:
+
+```text
+focused alias tests: 2 passed
+uv run pytest -q: 99 passed
+uv run ruff check .: All checks passed!
+uv run mypy src/mast_retrieval: Success: no issues found in 18 source files
+```
