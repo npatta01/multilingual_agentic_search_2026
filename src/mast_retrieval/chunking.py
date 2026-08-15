@@ -95,7 +95,10 @@ def _is_nested_offset_mapping(value: Any) -> bool:
 _PARAGRAPH_BREAK = re.compile(
     r"(?:\r\n|\r|\n)[^\S\r\n]*(?:(?:\r\n|\r|\n))"
 )
-_SENTENCE_END = re.compile(r"[.!?。！？]+(?=\s|$)")
+_SENTENCE_END = re.compile(
+    r"[.!?。！？؟۔।॥]+[\"'’”‘“»«)\]}⟩〉》」』）】〕〗〙〛]*"
+    r"(?=\s|$)"
+)
 
 
 def _token_end_at_or_before(
@@ -150,6 +153,29 @@ def _choose_end(
     return maximum
 
 
+def _assert_token_overlap(
+    token_spans: Sequence[tuple[int, int]], spec: ChunkSpec
+) -> None:
+    """Assert that every eligible neighboring span has configured overlap."""
+
+    for (previous_start, previous_end), (start, end) in zip(
+        token_spans, token_spans[1:], strict=False
+    ):
+        if previous_end <= previous_start or end <= start:
+            raise AssertionError("invalid token span while checking overlap")
+        previous_length = previous_end - previous_start
+        if previous_length > spec.overlap:
+            expected_start = previous_end - spec.overlap
+            if start != expected_start:
+                raise AssertionError(
+                    "configured token overlap was not preserved between passages"
+                )
+        elif start <= previous_start:
+            # A boundary-shortened span cannot carry the configured overlap;
+            # it must nevertheless make forward progress.
+            raise AssertionError("boundary-shortened passage did not advance")
+
+
 def _passage_id(docid: str, start_char: int, end_char: int, text_sha256: str) -> str:
     value = f"{docid}{start_char}{end_char}{text_sha256}"
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
@@ -193,6 +219,7 @@ def chunk_document(
     sentence_ends = _sentence_ends(document.text, offsets)
 
     passages: list[Passage] = []
+    token_spans: list[tuple[int, int]] = []
     start = 0
     while start < len(offsets):
         end = _choose_end(
@@ -206,6 +233,7 @@ def chunk_document(
             raise AssertionError("chunking failed to advance token position")
         start_char = offsets[start][0]
         end_char = offsets[end - 1][1]
+        token_spans.append((start, end))
         passages.append(_make_passage(document, len(passages), start_char, end_char))
         if end == len(offsets):
             break
@@ -217,6 +245,7 @@ def chunk_document(
             next_start = start + 1
         start = next_start
 
+    _assert_token_overlap(token_spans, spec)
     result = tuple(passages)
     validate_passage_coverage(document, result)
     return result

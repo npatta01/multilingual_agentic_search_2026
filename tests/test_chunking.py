@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
+import mast_retrieval.chunking as chunking_module
 import mast_retrieval.cli as cli_module
 from mast_retrieval.chunking import (
     ChunkSpec,
@@ -91,6 +92,20 @@ def test_oversized_paragraph_falls_back_to_sentence_boundary(
     passages = chunk_document(doc, tokenizer, ChunkSpec(4, 1))
     validate_passage_coverage(doc, passages)
     assert [p.text for p in passages] == ["one two. three four.", "four. five six."]
+
+
+def test_arabic_and_indic_sentence_punctuation_with_closing_marks(
+    tokenizer: FakeTokenizer,
+) -> None:
+    doc = Document(
+        "scripts",
+        "هذا سؤال؟» التالي نص عربي طويل. यह प्रश्न।” अगला वाक्य लंबा है",
+        "u",
+    )
+    passages = chunk_document(doc, tokenizer, ChunkSpec(4, 1))
+    assert passages[0].text == "هذا سؤال؟»"
+    assert passages[1].text.startswith("سؤال؟» التالي نص عربي")
+    assert any("प्रश्न।”" in passage.text for passage in passages)
 
 
 def test_mixed_newlines_unicode_and_repeated_paragraphs_are_stable(
@@ -208,3 +223,10 @@ def test_coverage_rejects_nonmonotonic_end_offsets(tokenizer: FakeTokenizer) -> 
     )
     with pytest.raises(ValueError, match="monotonic"):
         validate_passage_coverage(doc, (first, malformed))
+
+
+def test_internal_overlap_postcondition_rejects_drift() -> None:
+    with pytest.raises(AssertionError, match="overlap"):
+        chunking_module._assert_token_overlap(
+            ((0, 4), (1, 5), (4, 8)), ChunkSpec(4, 1)
+        )
