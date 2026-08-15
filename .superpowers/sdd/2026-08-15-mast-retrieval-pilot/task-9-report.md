@@ -60,3 +60,23 @@ work:
 Hardening verification: focused Task 9 tests `20 passed`; full suite `119
 passed`; Ruff and MyPy passed; CLI help and fixture-stage provenance smoke
 passed.
+
+## Round 2/5 hardening
+
+The second review pass is addressed with focused immutable-boundary checks:
+
+- The final holdout lock now content-binds the canonical private result path,
+  selection artifact ID, selected full-development run ID, selected config,
+  and an integrity hash.  Final CLI output is fixed to that one path, so an
+  alternate private `--output-dir` cannot replay the holdout.
+- Holdout claims carry the lock identity and are exclusive; failed aggregate
+  or final-report writes remove temporary claims and partial artifacts so a
+  failed attempt can be retried, while a finalized result remains immutable.
+- Successful stage chains compare exact development/holdout qid lists and
+  hashes across prerequisites and reject changed partitions.
+- Reporting validates exact top-level and aggregate-row schemas, bounded
+  categorical values, finite numeric metrics and candidate ceilings, and
+  derives full-corpus status/watermarks only from the stage/scope relationship.
+
+Round-2 verification: focused Task 9 tests `22 passed`; full suite and static
+checks are run again immediately before commit.

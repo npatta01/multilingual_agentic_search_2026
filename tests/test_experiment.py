@@ -8,6 +8,7 @@ from mast_retrieval.experiment import (
     acquire_holdout_lock,
     assert_stage_ready,
     claim_holdout_result,
+    read_holdout_lock_record,
     read_selection_artifact,
     require_holdout_lock,
     select_non_dominated,
@@ -61,6 +62,53 @@ def test_holdout_result_claim_rejects_replay_and_wrong_config(tmp_path: Path) ->
             selected_run_id="run-final-1",
             selected_config_id="cfg-a",
         )
+
+
+def test_holdout_claim_binds_canonical_result_and_selection_identity(
+    tmp_path: Path,
+) -> None:
+    lock = tmp_path / "holdout.lock"
+    result = tmp_path / "reports" / "final_holdout"
+    acquire_holdout_lock(
+        lock,
+        "holdout-run",
+        selected_config_id="cfg-a",
+        result_path=result,
+        selection_id="selection-a",
+        selected_full_dev_run_id="full-dev-a",
+    )
+    record = read_holdout_lock_record(lock)
+    assert record["result_path"] == str(result.resolve())
+    assert record["selection_id"] == "selection-a"
+    assert record["selected_full_dev_run_id"] == "full-dev-a"
+    with pytest.raises(ValueError, match="canonical result"):
+        claim_holdout_result(
+            lock,
+            tmp_path / "reports" / "alternate",
+            selected_run_id="holdout-run",
+            selected_config_id="cfg-a",
+            selection_id="selection-a",
+            selected_full_dev_run_id="full-dev-a",
+        )
+    with pytest.raises(ValueError, match="selection"):
+        claim_holdout_result(
+            lock,
+            result,
+            selected_run_id="holdout-run",
+            selected_config_id="cfg-a",
+            selection_id="selection-b",
+            selected_full_dev_run_id="full-dev-a",
+        )
+
+
+def test_holdout_lock_integrity_rejects_tampering(tmp_path: Path) -> None:
+    lock = tmp_path / "holdout.lock"
+    acquire_holdout_lock(lock, "holdout-run", selected_config_id="cfg-a")
+    payload = json.loads(lock.read_text(encoding="utf-8"))
+    payload["selected_config_id"] = "cfg-b"
+    lock.write_bytes(canonical_json(payload))
+    with pytest.raises(ValueError, match="integrity"):
+        read_holdout_lock_record(lock)
 
 
 def test_holdout_lock_is_required_before_reading_holdout(tmp_path: Path) -> None:
@@ -225,4 +273,27 @@ def test_stage_gate_rejects_a_disconnected_upstream_chain() -> None:
         },
     ]
     with pytest.raises(ValueError, match="upstream chain"):
+        assert_stage_ready("shard_screen", records, config_sha256="a" * 64)
+
+
+def test_stage_gate_rejects_changed_qid_partition() -> None:
+    records = [
+        {
+            "stage": "fixture",
+            "status": "passed",
+            "run_id": "fixture-a",
+            "config_sha256": "a" * 64,
+            "development_qids": ["1"],
+            "holdout_qids": ["2"],
+        },
+        {
+            "stage": "performance_sample",
+            "status": "passed",
+            "run_id": "perf-a",
+            "config_sha256": "a" * 64,
+            "development_qids": ["1"],
+            "holdout_qids": ["3"],
+        },
+    ]
+    with pytest.raises(ValueError, match="qid split"):
         assert_stage_ready("shard_screen", records, config_sha256="a" * 64)

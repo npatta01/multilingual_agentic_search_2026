@@ -61,6 +61,25 @@ _LIMITATIONS = frozenset(
         "are not independent.",
     }
 )
+_REPORT_FIELDS = frozenset(
+    {
+        "schema",
+        "stage",
+        "watermark",
+        "full_corpus",
+        "coverage",
+        "candidate_ceiling",
+        "bootstrap",
+        "query_aggregates",
+        "language_aggregates",
+        "tier_aggregates",
+        "limitations",
+    }
+)
+_COVERAGE_FIELDS = frozenset({"query_rows", "finite_metric_rows", "fraction"})
+_BOOTSTRAP_FIELDS = frozenset(
+    {"estimate", "lower", "upper", "replicates", "seed", "qid_clusters"}
+)
 
 
 def _get(row: Any, key: str, default: Any = None) -> Any:
@@ -93,6 +112,8 @@ def _metric(row: Any) -> float:
     for key in ("metric", "value", "recall", "evidence_recall", "score"):
         value = _get(row, key)
         if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError("report metric must be numeric")
             result = float(value)
             if not math.isfinite(result):
                 raise ValueError("report metrics must be finite")
@@ -100,7 +121,7 @@ def _metric(row: Any) -> float:
     raise ValueError("report row has no metric value")
 
 
-def _normalized_row(row: Any) -> dict[str, Any]:
+def _normalized_row(row: Any, *, stage: str) -> dict[str, Any]:
     qid = _get(row, "source_qid", _get(row, "qid"))
     if qid is None:
         raise ValueError("report rows must contain qid")
@@ -130,7 +151,10 @@ def _normalized_row(row: Any) -> dict[str, Any]:
             chunk_size = int(chunk_value)
         except (TypeError, ValueError) as exc:
             raise ValueError("chunk_size must be an integer") from exc
-    scope = str(_get(row, "corpus_scope", _get(row, "scope", "shard_screen")))
+    default_scope = (
+        "full_corpus" if stage in {"full_dev", "final_holdout"} else "shard_screen"
+    )
+    scope = str(_get(row, "corpus_scope", _get(row, "scope", default_scope)))
     if scope not in _SCOPES:
         raise ValueError(f"unknown corpus scope: {scope}")
     return {
@@ -200,9 +224,22 @@ def aggregate_rows(
 
     if bootstrap_replicates <= 0:
         raise ValueError("bootstrap_replicates must be positive")
-    normalized = [_normalized_row(row) for row in rows]
+    if stage not in _STAGES:
+        raise ValueError("report stage is not approved")
+    normalized = [_normalized_row(row, stage=stage) for row in rows]
     if not normalized:
         raise ValueError("cannot report an empty result")
+    expected_full = stage in {"full_dev", "final_holdout"}
+    expected_scope = "full_corpus" if expected_full else "shard_screen"
+    if any(row["corpus_scope"] != expected_scope for row in normalized):
+        raise ValueError("report corpus scope is inconsistent with stage")
+    if candidate_ceiling is not None:
+        if isinstance(candidate_ceiling, bool) or not isinstance(
+            candidate_ceiling, (int, float)
+        ):
+            raise ValueError("candidate_ceiling must be numeric")
+        if not math.isfinite(float(candidate_ceiling)):
+            raise ValueError("candidate_ceiling must be finite")
     query_aggregates = _group_average(
         normalized,
         (
@@ -236,15 +273,11 @@ def aggregate_rows(
             "corpus_scope",
         ),
     )
-    full_corpus = stage in {"full_dev", "final_holdout"} or any(
-        row["corpus_scope"] == "full_corpus" for row in normalized
-    )
-    if stage == "shard_screen":
-        watermark = "shard-0000"
-    elif full_corpus:
+    full_corpus = expected_full
+    if full_corpus:
         watermark = "full-corpus"
     else:
-        watermark = stage
+        watermark = "shard-0000"
     total_rows = len(query_aggregates)
     finite_rows = sum(math.isfinite(float(row["metric"])) for row in query_aggregates)
     report: dict[str, Any] = {
@@ -309,15 +342,92 @@ def _parquet_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _validate_report_payload(report: Mapping[str, Any]) -> None:
+    if set(report) != _REPORT_FIELDS:
+        raise ValueError("report schema contains unknown or missing fields")
+    if report.get("schema") != "mast-aggregate-report-v1":
+        raise ValueError("report schema is not approved")
     stage = report.get("stage")
     if stage not in _STAGES:
         raise ValueError("report stage is not approved")
     watermark = report.get("watermark")
-    if watermark not in {"shard-0000", "full-corpus", stage}:
+    expected_full = stage in {"full_dev", "final_holdout"}
+    expected_watermark = "full-corpus" if expected_full else "shard-0000"
+    if watermark != expected_watermark:
         raise ValueError("report watermark is not approved")
     if not isinstance(report.get("full_corpus"), bool):
         raise ValueError("report full_corpus flag is malformed")
-    expected_full = stage in {"full_dev", "final_holdout"}
+    if report["full_corpus"] != expected_full:
+        raise ValueError("report corpus scope is inconsistent with stage")
+    coverage = report.get("coverage")
+    if not isinstance(coverage, Mapping) or set(coverage) != _COVERAGE_FIELDS:
+        raise ValueError("report coverage schema is malformed")
+    for key in ("query_rows", "finite_metric_rows"):
+        if (
+            isinstance(coverage[key], bool)
+            or not isinstance(coverage[key], int)
+            or coverage[key] < 0
+        ):
+            raise ValueError("report coverage fields must be non-negative integers")
+    if not isinstance(coverage["fraction"], (int, float)) or isinstance(
+        coverage["fraction"], bool
+    ) or not math.isfinite(float(coverage["fraction"])):
+        raise ValueError("report coverage fraction must be numeric")
+    ceiling = report.get("candidate_ceiling")
+    if ceiling is not None and (
+        isinstance(ceiling, bool)
+        or not isinstance(ceiling, (int, float))
+        or not math.isfinite(float(ceiling))
+    ):
+        raise ValueError("candidate_ceiling must be numeric")
+    bootstrap = report.get("bootstrap")
+    if not isinstance(bootstrap, Mapping) or set(bootstrap) != _BOOTSTRAP_FIELDS:
+        raise ValueError("report bootstrap schema is malformed")
+    for key in ("estimate", "lower", "upper"):
+        if not isinstance(bootstrap[key], (int, float)) or isinstance(
+            bootstrap[key], bool
+        ) or not math.isfinite(float(bootstrap[key])):
+            raise ValueError("report bootstrap metrics must be numeric")
+    for key in ("replicates", "seed", "qid_clusters"):
+        if isinstance(bootstrap[key], bool) or not isinstance(bootstrap[key], int):
+            raise ValueError("report bootstrap counts must be integers")
+    expected_fields = {
+        "query_aggregates": frozenset(
+            {
+                "qid",
+                "language",
+                "condition",
+                "resource_tier",
+                "model",
+                "chunk_size",
+                "corpus_scope",
+                "metric",
+                "query_count",
+            }
+        ),
+        "language_aggregates": frozenset(
+            {
+                "language",
+                "condition",
+                "resource_tier",
+                "model",
+                "chunk_size",
+                "corpus_scope",
+                "metric",
+                "query_count",
+            }
+        ),
+        "tier_aggregates": frozenset(
+            {
+                "resource_tier",
+                "condition",
+                "model",
+                "chunk_size",
+                "corpus_scope",
+                "metric",
+                "query_count",
+            }
+        ),
+    }
     for collection_name in (
         "query_aggregates",
         "language_aggregates",
@@ -329,7 +439,10 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
         for row in values:
             if not isinstance(row, Mapping):
                 raise ValueError("report aggregate row is malformed")
-            _source_qid(row.get("qid", "1"))
+            if set(row) != expected_fields[collection_name]:
+                raise ValueError("report row schema contains unknown or missing fields")
+            if collection_name == "query_aggregates":
+                _source_qid(row["qid"])
             language = row.get("language", "all")
             if language != "all" and language not in _LANGUAGES:
                 raise ValueError("report language is not approved")
@@ -343,9 +456,26 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
             if tier not in _TIERS:
                 raise ValueError("report tier is not approved")
             chunk = row.get("chunk_size", "all")
-            if chunk != "all" or collection_name == "query_aggregates":
-                if chunk != "all" and chunk not in {512, 1024, 2048, 4096}:
-                    raise ValueError("report chunk size is not approved")
+            if chunk != "all" and (
+                isinstance(chunk, bool)
+                or not isinstance(chunk, int)
+                or chunk not in {512, 1024, 2048, 4096}
+            ):
+                raise ValueError("report chunk size is not approved")
+            if row["corpus_scope"] != (
+                "full_corpus" if expected_full else "shard_screen"
+            ):
+                raise ValueError("report corpus scope is inconsistent with stage")
+            if isinstance(row["metric"], bool) or not isinstance(
+                row["metric"], (int, float)
+            ) or not math.isfinite(float(row["metric"])):
+                raise ValueError("report metric must be numeric")
+            if (
+                isinstance(row["query_count"], bool)
+                or not isinstance(row["query_count"], int)
+                or row["query_count"] < 0
+            ):
+                raise ValueError("report query_count must be a non-negative integer")
     limitations = report.get("limitations", [])
     if not isinstance(limitations, list) or any(
         not isinstance(item, str) for item in limitations
@@ -353,12 +483,6 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
         raise ValueError("report limitations are malformed")
     if any(item not in _LIMITATIONS for item in limitations):
         raise ValueError("report limitation is not approved")
-    if report["full_corpus"] != expected_full and stage not in {
-        "shard_screen",
-        "fixture",
-        "performance_sample",
-    }:
-        raise ValueError("report corpus scope is inconsistent with stage")
 
 
 def write_aggregate_artifacts(
@@ -387,32 +511,34 @@ def write_aggregate_artifacts(
         for name in ("aggregate.json", "aggregate.parquet")
     ):
         raise FileExistsError("aggregate artifacts already exist and are immutable")
+    temporary = destination / ".aggregate.parquet.tmp"
+    json_path = destination / "aggregate.json"
+    parquet_path = destination / "aggregate.parquet"
     claim = destination / ".aggregate.lock"
     try:
         descriptor = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
         raise FileExistsError("aggregate artifacts already claimed") from exc
     os.close(descriptor)
-    json_path = destination / "aggregate.json"
     try:
         descriptor = os.open(json_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(canonical)
             handle.flush()
             os.fsync(handle.fileno())
-    except BaseException:
-        raise
-    parquet_path = destination / "aggregate.parquet"
-    try:
         import pyarrow as pa  # type: ignore[import-untyped]
         import pyarrow.parquet as pq  # type: ignore[import-untyped]
-    except ImportError as exc:  # pragma: no cover - dependency is pinned.
-        raise RuntimeError("pyarrow is required to write aggregate Parquet") from exc
-    table = pa.Table.from_pylist(_parquet_rows(payload))
-    temporary = destination / ".aggregate.parquet.tmp"
-    pq.write_table(table, temporary)
-    os.link(temporary, parquet_path)
-    temporary.unlink()
+        table = pa.Table.from_pylist(_parquet_rows(payload))
+        pq.write_table(table, temporary)
+        os.link(temporary, parquet_path)
+        temporary.unlink()
+    except BaseException:
+        for partial in (temporary, parquet_path, json_path, claim):
+            try:
+                partial.unlink()
+            except FileNotFoundError:
+                pass
+        raise
     return {"json": json_path, "parquet": parquet_path}
 
 

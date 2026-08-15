@@ -23,6 +23,7 @@ _SUCCESS = frozenset(
 )
 _SELECTION_SCHEMA = "mast-selection-v1"
 _STAGE_RECORD_SCHEMA = "mast-stage-record-v1"
+_HOLDOUT_LOCK_SCHEMA = "mast-holdout-lock-v1"
 
 
 def _value(record: Any, name: str, default: Any = None) -> Any:
@@ -123,6 +124,46 @@ def assert_stage_ready(
             }
             if not previous_ids.issubset({str(item) for item in upstream}):
                 raise ValueError(f"stage record upstream chain mismatch for {required}")
+        split_records = [
+            successful_by_stage[required]
+            for required in prerequisites
+            if successful_by_stage.get(required) is not None
+            and _value(successful_by_stage[required], "development_qids") is not None
+        ]
+        if split_records:
+            if len(split_records) != len(
+                [
+                    required
+                    for required in prerequisites
+                    if successful_by_stage.get(required) is not None
+                ]
+            ):
+                raise ValueError("stage qid split provenance is incomplete")
+            expected_split: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+            for record in split_records:
+                development = tuple(
+                    str(item)
+                    for item in _value(record, "development_qids", ())
+                )
+                holdout = tuple(
+                    str(item) for item in _value(record, "holdout_qids", ())
+                )
+                for values, key in (
+                    (development, "development_qids"),
+                    (holdout, "holdout_qids"),
+                ):
+                    hash_value = _value(record, f"{key}_sha256")
+                    if hash_value is not None and hash_value != hashlib.sha256(
+                        canonical_json(list(values))
+                    ).hexdigest():
+                        raise ValueError(f"stage qid split hash mismatch: {key}")
+                split = (development, holdout)
+                if expected_split is None:
+                    expected_split = split
+                elif split != expected_split:
+                    raise ValueError(
+                        "stage qid split mismatch across prerequisite chain"
+                    )
     missing = [
         required
         for required in prerequisites
@@ -161,6 +202,8 @@ def acquire_holdout_lock(
     *,
     selected_config_id: str | None = None,
     result_path: Path | None = None,
+    selection_id: str | None = None,
+    selected_full_dev_run_id: str | None = None,
 ) -> Path:
     """Atomically reserve the holdout and record the selected final run ID.
 
@@ -172,15 +215,23 @@ def acquire_holdout_lock(
     if not selected_run_id or not isinstance(selected_run_id, str):
         raise ValueError("selected final run ID is required")
     lock = Path(path)
-    if result_path is not None and Path(result_path).exists():
+    if result_path is not None and (
+        Path(result_path) / "holdout-result.json"
+    ).exists():
         raise FileExistsError("holdout result already exists; refusing a second run")
     lock.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "schema": "mast-holdout-lock-v1",
+        "schema": _HOLDOUT_LOCK_SCHEMA,
         "selected_final_run_id": selected_run_id,
         "selected_run_id": selected_run_id,
         "selected_config_id": selected_config_id,
+        "selected_full_dev_run_id": selected_full_dev_run_id,
+        "selection_id": selection_id,
+        "result_path": (
+            str(Path(result_path).resolve()) if result_path is not None else None
+        ),
     }
+    payload["integrity_sha256"] = hashlib.sha256(canonical_json(payload)).hexdigest()
     data = canonical_json(payload)
     try:
         descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -211,9 +262,16 @@ def read_holdout_lock_record(path: Path) -> dict[str, Any]:
         raise ValueError("holdout lock is unreadable") from exc
     if (
         not isinstance(payload, Mapping)
-        or payload.get("schema") != "mast-holdout-lock-v1"
+        or payload.get("schema") != _HOLDOUT_LOCK_SCHEMA
     ):
         raise ValueError("invalid holdout lock")
+    integrity = payload.get("integrity_sha256")
+    body = dict(payload)
+    body.pop("integrity_sha256", None)
+    if not isinstance(integrity, str) or integrity != hashlib.sha256(
+        canonical_json(body)
+    ).hexdigest():
+        raise ValueError("holdout lock integrity check failed")
     run_id = payload.get("selected_final_run_id", payload.get("selected_run_id"))
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("holdout lock has no selected final run ID")
@@ -236,6 +294,8 @@ def claim_holdout_result(
     *,
     selected_run_id: str,
     selected_config_id: str,
+    selection_id: str | None = None,
+    selected_full_dev_run_id: str | None = None,
 ) -> Path:
     """Exclusively reserve final-result creation for the locked selection."""
 
@@ -246,12 +306,24 @@ def claim_holdout_result(
     if locked_config != selected_config_id:
         raise ValueError("selected config does not match holdout lock")
     result_root = Path(result_dir)
+    locked_result = lock.get("result_path")
+    if locked_result is not None and str(result_root.resolve()) != locked_result:
+        raise ValueError("holdout result must use the canonical result path")
+    locked_selection = lock.get("selection_id")
+    if locked_selection is not None and locked_selection != selection_id:
+        raise ValueError("selection artifact does not match holdout lock")
+    locked_full_dev = lock.get("selected_full_dev_run_id")
+    if locked_full_dev is not None and locked_full_dev != selected_full_dev_run_id:
+        raise ValueError("selected full-dev run does not match holdout lock")
     result_root.mkdir(parents=True, exist_ok=True)
     claim = result_root / ".holdout-result.claim"
     payload = {
         "schema": "mast-holdout-result-claim-v1",
         "selected_final_run_id": selected_run_id,
         "selected_config_id": selected_config_id,
+        "selected_full_dev_run_id": selected_full_dev_run_id,
+        "selection_id": selection_id,
+        "lock_integrity_sha256": lock["integrity_sha256"],
     }
     return _exclusive_json(claim, payload, already_message="already claimed")
 

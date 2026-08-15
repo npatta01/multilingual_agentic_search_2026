@@ -31,9 +31,9 @@ from mast_retrieval.experiment import (
     assert_stage_ready,
     claim_holdout_result,
     finalize_holdout_result,
+    read_holdout_lock_record,
     read_selection_artifact,
     read_stage_record,
-    require_holdout_lock,
     validate_final_holdout,
     write_stage_record,
 )
@@ -330,6 +330,9 @@ def run_stage_command(
             root / "holdout.lock",
             manifest.run_id,
             selected_config_id=str(selection["selected_config_id"]),
+            result_path=root / "reports" / "final_holdout",
+            selection_id=str(selection["selection_id"]),
+            selected_full_dev_run_id=str(selection["selected_run_id"]),
         )
     write_stage_record(
         run_root / "stage-record.json",
@@ -376,8 +379,10 @@ def report_command(
         raise ValueError("holdout is locked outside final_holdout stage")
     selection: dict[str, Any] | None = None
     locked_run_id: str | None = None
+    lock_record: dict[str, Any] | None = None
     if stage == "final_holdout":
-        locked_run_id = require_holdout_lock(root / "holdout.lock")
+        lock_record = read_holdout_lock_record(root / "holdout.lock")
+        locked_run_id = str(lock_record["selected_final_run_id"])
         if selection_artifact is None:
             raise ValueError("final holdout report requires its selection artifact")
         try:
@@ -390,6 +395,19 @@ def report_command(
             selection_artifact, config_sha256=config_hash
         )
         validate_final_holdout(stage, selection.get("selected", []))
+        canonical_destination = (root / "reports" / "final_holdout").resolve()
+        if lock_record.get("result_path") != str(canonical_destination):
+            raise ValueError("holdout lock does not bind the canonical result path")
+        if lock_record.get("selection_id") != selection.get("selection_id"):
+            raise ValueError("selection artifact does not match holdout lock")
+        if lock_record.get("selected_full_dev_run_id") != selection.get(
+            "selected_run_id"
+        ):
+            raise ValueError("selected full-dev run does not match holdout lock")
+        if lock_record.get("selected_config_id") != selection.get(
+            "selected_config_id"
+        ):
+            raise ValueError("selected config does not match holdout lock")
     input_path = rows or (root / "runs" / stage / "rows.json")
     try:
         input_path.resolve().relative_to(root.resolve())
@@ -407,6 +425,11 @@ def report_command(
         raise ValueError("private metric rows artifact is malformed")
     report = aggregate_rows(payload, stage=stage)
     destination = output_dir or (root / "reports" / stage)
+    if stage == "final_holdout":
+        canonical_destination = root / "reports" / "final_holdout"
+        if destination.resolve() != canonical_destination.resolve():
+            raise ValueError("final holdout report must use the canonical result path")
+        destination = canonical_destination
     try:
         destination.resolve().relative_to(root.resolve())
     except ValueError as exc:
@@ -421,21 +444,39 @@ def report_command(
             destination,
             selected_run_id=locked_run_id,
             selected_config_id=str(selection["selected_config_id"]),
+            selection_id=str(selection["selection_id"]),
+            selected_full_dev_run_id=str(selection["selected_run_id"]),
         )
-    paths = write_aggregate_artifacts(report, destination, approved_root=root)
-    markdown_path = write_markdown_artifact(
-        destination / "report.md", render_markdown(report), approved_root=root
-    )
-    if stage == "final_holdout":
-        assert claim is not None
-        finalize_holdout_result(
-            claim,
-            {
-                "json": paths["json"],
-                "parquet": paths["parquet"],
-                "markdown": markdown_path,
-            },
+    finalized = False
+    try:
+        paths = write_aggregate_artifacts(report, destination, approved_root=root)
+        markdown_path = write_markdown_artifact(
+            destination / "report.md", render_markdown(report), approved_root=root
         )
+        if stage == "final_holdout":
+            assert claim is not None
+            finalize_holdout_result(
+                claim,
+                {
+                    "json": paths["json"],
+                    "parquet": paths["parquet"],
+                    "markdown": markdown_path,
+                },
+            )
+            finalized = True
+    except BaseException:
+        if stage == "final_holdout" and not finalized:
+            for artifact in (
+                destination / "aggregate.json",
+                destination / "aggregate.parquet",
+                destination / "report.md",
+                destination / ".holdout-result.claim",
+            ):
+                try:
+                    artifact.unlink()
+                except FileNotFoundError:
+                    pass
+        raise
     typer.echo(
         f"report complete: stage={stage} json={paths['json']} "
         f"parquet={paths['parquet']} markdown={markdown_path}"

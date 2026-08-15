@@ -89,3 +89,75 @@ def test_report_rejects_unsafe_values_and_unapproved_output_location(
     unsafe["limitations"] = ["secret query text"]
     with pytest.raises(ValueError, match="limitation"):
         write_aggregate_artifacts(unsafe, approved)
+
+
+def test_reporting_rejects_unknown_top_level_and_row_fields(tmp_path: Path) -> None:
+    report = aggregate_rows(rows(), stage="shard_screen", bootstrap_replicates=8)
+    unknown_top_level = dict(report)
+    unknown_top_level["raw_query_text"] = "secret"
+    with pytest.raises(ValueError, match="schema"):
+        write_aggregate_artifacts(unknown_top_level, tmp_path / "top-level")
+    unknown_row = dict(report)
+    unknown_row["query_aggregates"] = [
+        {**report["query_aggregates"][0], "raw_query_text": "secret"}
+    ]
+    with pytest.raises(ValueError, match="schema"):
+        write_aggregate_artifacts(unknown_row, tmp_path / "row")
+
+
+def test_reporting_rejects_text_metrics_and_candidate_ceiling() -> None:
+    with pytest.raises(ValueError, match="metric"):
+        aggregate_rows(
+            [{"qid": "1", "language": "en", "metric": "secret"}],
+            stage="shard_screen",
+        )
+    with pytest.raises(ValueError, match="candidate_ceiling"):
+        aggregate_rows(
+            [{"qid": "1", "language": "en", "metric": 1.0}],
+            stage="shard_screen",
+            candidate_ceiling="secret",  # type: ignore[arg-type]
+        )
+
+
+def test_reporting_rejects_full_corpus_scope_on_shard_stage() -> None:
+    with pytest.raises(ValueError, match="scope"):
+        aggregate_rows(
+            [
+                {
+                    "qid": "1",
+                    "language": "en",
+                    "metric": 1.0,
+                    "corpus_scope": "full_corpus",
+                }
+            ],
+            stage="shard_screen",
+        )
+
+
+def test_non_full_stages_use_only_the_shard_watermark() -> None:
+    report = aggregate_rows(
+        [{"qid": "1", "language": "en", "metric": 1.0}],
+        stage="performance_sample",
+    )
+    assert report["full_corpus"] is False
+    assert report["watermark"] == "shard-0000"
+
+
+def test_failed_aggregate_write_releases_claim_for_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    report = aggregate_rows(rows(), stage="shard_screen", bootstrap_replicates=8)
+    output = tmp_path / "retry"
+    import pyarrow.parquet as pq
+
+    def fail_write(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("injected parquet failure")
+
+    monkeypatch.setattr(pq, "write_table", fail_write)
+    with pytest.raises(RuntimeError, match="injected"):
+        write_aggregate_artifacts(report, output)
+    assert not (output / ".aggregate.lock").exists()
+    assert not (output / "aggregate.json").exists()
+    monkeypatch.undo()
+    paths = write_aggregate_artifacts(report, output)
+    assert paths["json"].exists() and paths["parquet"].exists()
