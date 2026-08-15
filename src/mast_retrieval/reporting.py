@@ -382,6 +382,21 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
         coverage["fraction"]
     ) <= 1:
         raise ValueError("report coverage fraction must be numeric")
+    query_rows = coverage["query_rows"]
+    finite_metric_rows = coverage["finite_metric_rows"]
+    coverage_fraction = float(coverage["fraction"])
+    if query_rows == 0:
+        if finite_metric_rows != 0 or coverage_fraction != 0.0:
+            raise ValueError(
+                "report coverage fraction must be zero when query_rows is zero"
+            )
+    elif not math.isclose(
+        coverage_fraction,
+        finite_metric_rows / query_rows,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    ):
+        raise ValueError("report coverage fraction does not match coverage counts")
     ceiling = report.get("candidate_ceiling")
     if ceiling is not None and (
         isinstance(ceiling, bool)

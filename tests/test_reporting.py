@@ -186,6 +186,27 @@ def test_reporting_rejects_inconsistent_coverage_and_counts(tmp_path: Path) -> N
         write_aggregate_artifacts(bad_clusters, tmp_path / "clusters")
 
 
+def test_reporting_requires_coverage_fraction_to_match_counts(tmp_path: Path) -> None:
+    report = aggregate_rows(rows(), stage="shard_screen", bootstrap_replicates=8)
+    mismatched = dict(report)
+    mismatched["coverage"] = {
+        "query_rows": 3,
+        "finite_metric_rows": 1,
+        "fraction": 0.5,
+    }
+    with pytest.raises(ValueError, match="coverage fraction"):
+        write_aggregate_artifacts(mismatched, tmp_path / "mismatched")
+
+    nonzero_empty_fraction = dict(report)
+    nonzero_empty_fraction["coverage"] = {
+        "query_rows": 0,
+        "finite_metric_rows": 0,
+        "fraction": 0.000_000_000_001,
+    }
+    with pytest.raises(ValueError, match="coverage fraction"):
+        write_aggregate_artifacts(nonzero_empty_fraction, tmp_path / "empty")
+
+
 def test_reporting_rejects_negative_or_nonfinite_candidate_ceiling() -> None:
     with pytest.raises(ValueError, match="candidate_ceiling"):
         aggregate_rows(

@@ -481,6 +481,8 @@ def _selection_stage_records(
                     "record_id",
                     "stage",
                     "status",
+                    "result",
+                    "success",
                     "config_sha256",
                     "run_id",
                     "development_qids",
@@ -500,6 +502,7 @@ def _validate_selection_stage_chain(
 ) -> tuple[dict[str, Any], ...]:
     records = _selection_stage_records(stage_records)
     assert_stage_ready("final_holdout", records, config_sha256=config_sha256)
+    successful_runs: set[tuple[str, str]] = set()
     for record in records:
         if record.get("schema") != _STAGE_RECORD_SCHEMA:
             raise ValueError("selection stage record is not content-addressed")
@@ -508,6 +511,13 @@ def _validate_selection_stage_chain(
         body.pop("record_id", None)
         if record_id != hashlib.sha256(canonical_json(body)).hexdigest():
             raise ValueError("selection stage record content hash mismatch")
+        if _is_successful(record):
+            stage_run = (str(record.get("stage")), str(record.get("run_id")))
+            if stage_run in successful_runs:
+                raise ValueError(
+                    f"duplicate successful {stage_run[0]} stage record for run"
+                )
+            successful_runs.add(stage_run)
     return records
 
 
@@ -557,7 +567,7 @@ def write_selection_artifact(
     *,
     config_sha256: str,
     stage: str = "full_dev",
-    stage_records: Iterable[Any] | None = None,
+    stage_records: Iterable[Any],
 ) -> Path:
     """Persist the deterministic frontier that final holdout must consume."""
 
@@ -579,13 +589,12 @@ def write_selection_artifact(
                 "latency_ms": _latency(run),
             }
         )
-    if stage_records is not None:
-        candidates = _bind_selection_candidates(
-            candidates,
-            stage_records,
-            config_sha256,
-            require_artifact_fields=False,
-        )
+    candidates = _bind_selection_candidates(
+        candidates,
+        stage_records,
+        config_sha256,
+        require_artifact_fields=False,
+    )
     payload: dict[str, Any] = {
         "schema": _SELECTION_SCHEMA,
         "stage": stage,
@@ -600,7 +609,7 @@ def read_selection_artifact(
     path: Path,
     *,
     config_sha256: str,
-    stage_records: Iterable[Any] | None = None,
+    stage_records: Iterable[Any],
 ) -> dict[str, Any]:
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -623,14 +632,13 @@ def read_selection_artifact(
         isinstance(item, Mapping) for item in selected
     ):
         raise ValueError("selection artifact selected records are malformed")
-    if stage_records is not None:
-        body["selected"] = _bind_selection_candidates(
-            selected,
-            stage_records,
-            config_sha256,
-            require_artifact_fields=True,
-        )
-        selected = body["selected"]
+    body["selected"] = _bind_selection_candidates(
+        selected,
+        stage_records,
+        config_sha256,
+        require_artifact_fields=True,
+    )
+    selected = body["selected"]
     if len(selected) == 1:
         body["selected_config_id"] = str(selected[0].get("config_id", ""))
         body["selected_run_id"] = str(selected[0].get("run_id", ""))

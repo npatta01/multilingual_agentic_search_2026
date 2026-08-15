@@ -97,3 +97,24 @@ checks are run again immediately before commit.
 
 Round-3 verification: full suite `132 passed`; Ruff, MyPy, and diff checks
 passed.
+
+## Round 4/5 hardening
+
+- Trusted selection chains reject more than one successful content-addressed
+  record for the same stage and run ID, preventing a later duplicate
+  `full_dev` record with a mismatched split from replacing the record verified
+  by the stage gate.
+- Persisted report coverage now requires `fraction` to equal
+  `finite_metric_rows / query_rows` within an absolute tolerance of `1e-12`.
+  A zero-row report requires both a zero finite count and an exact zero
+  fraction.
+- Object-form stage records preserve `status`, `result`, and `success` during
+  trusted normalization, so they use the same success predicate as mapping
+  records.
+- Public selection artifact writes and reads now require `stage_records` and
+  always enforce content-addressed stage-chain and candidate binding; the
+  unbound public path has been removed.
+
+Round-4 TDD evidence: each focused regression failed before its production
+change and passed afterward. Focused experiment/reporting tests `32 passed`;
+full suite `137 passed`; Ruff, MyPy, and diff checks passed.

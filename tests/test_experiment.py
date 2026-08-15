@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +19,62 @@ from mast_retrieval.experiment import (
     write_stage_record,
 )
 from mast_retrieval.manifest import canonical_json
+
+
+def _stage_record(
+    *,
+    stage: str,
+    run_id: str,
+    upstream: tuple[str, ...],
+    development_qids: tuple[str, ...] = ("1",),
+    holdout_qids: tuple[str, ...] = ("2",),
+    success_field: str = "status",
+    success_value: object = "passed",
+    config_sha256: str = "a" * 64,
+) -> dict[str, object]:
+    body: dict[str, object] = {
+        "schema": "mast-stage-record-v1",
+        "stage": stage,
+        success_field: success_value,
+        "config_sha256": config_sha256,
+        "run_id": run_id,
+        "development_qids": list(development_qids),
+        "holdout_qids": list(holdout_qids),
+        "development_qids_sha256": hashlib.sha256(
+            canonical_json(list(development_qids))
+        ).hexdigest(),
+        "holdout_qids_sha256": hashlib.sha256(
+            canonical_json(list(holdout_qids))
+        ).hexdigest(),
+        "upstream_manifest_ids": list(upstream),
+    }
+    return {
+        **body,
+        "record_id": hashlib.sha256(canonical_json(body)).hexdigest(),
+    }
+
+
+def _selection_stage_chain(
+    *, full_dev_run_id: str = "full-run"
+) -> list[dict[str, object]]:
+    return [
+        _stage_record(stage="fixture", run_id="fixture-run", upstream=()),
+        _stage_record(
+            stage="performance_sample",
+            run_id="perf-run",
+            upstream=("fixture-run",),
+        ),
+        _stage_record(
+            stage="shard_screen",
+            run_id="shard-run",
+            upstream=("fixture-run", "perf-run"),
+        ),
+        _stage_record(
+            stage="full_dev",
+            run_id=full_dev_run_id,
+            upstream=("fixture-run", "perf-run", "shard-run"),
+        ),
+    ]
 
 
 def test_shard_screen_requires_fixture_and_performance_success() -> None:
@@ -270,13 +327,55 @@ def test_selection_artifact_is_content_addressed_and_config_bound(
             "latency_ms": 10.0,
         }
     ]
+    records = _selection_stage_chain(full_dev_run_id="native")
     artifact = write_selection_artifact(
-        tmp_path / "selection.json", runs, config_sha256="a" * 64
+        tmp_path / "selection.json",
+        runs,
+        config_sha256="a" * 64,
+        stage_records=records,
     )
     with pytest.raises(ValueError, match="config hash"):
-        read_selection_artifact(artifact, config_sha256="b" * 64)
-    selected = read_selection_artifact(artifact, config_sha256="a" * 64)
+        read_selection_artifact(
+            artifact, config_sha256="b" * 64, stage_records=records
+        )
+    selected = read_selection_artifact(
+        artifact, config_sha256="a" * 64, stage_records=records
+    )
     assert selected["selected_config_id"] == "native"
+
+
+def test_public_selection_writer_requires_stage_records(tmp_path: Path) -> None:
+    with pytest.raises(TypeError, match="stage_records"):
+        write_selection_artifact(
+            tmp_path / "selection.json",
+            [
+                {
+                    "run_id": "full-run",
+                    "condition": "native",
+                    "recall": 0.8,
+                }
+            ],
+            config_sha256="a" * 64,
+        )
+
+
+def test_public_selection_reader_requires_stage_records(tmp_path: Path) -> None:
+    records = _selection_stage_chain()
+    artifact = write_selection_artifact(
+        tmp_path / "selection.json",
+        [
+            {
+                "run_id": "full-run",
+                "condition": "native",
+                "recall": 0.8,
+            }
+        ],
+        config_sha256="a" * 64,
+        stage_records=records,
+    )
+
+    with pytest.raises(TypeError, match="stage_records"):
+        read_selection_artifact(artifact, config_sha256="a" * 64)
 
 
 def test_stage_record_rejects_stale_config_chain(tmp_path: Path) -> None:
@@ -439,23 +538,21 @@ def test_selection_artifact_requires_matching_full_dev_stage_record_chain(
         from mast_retrieval.experiment import read_stage_record
 
         records.append(read_stage_record(path))
-    bogus = write_selection_artifact(
-        tmp_path / "bogus-selection.json",
-        [
-            {
-                "run_id": "not-a-full-dev-run",
-                "config_id": "cfg-a",
-                "condition": "native",
-                "recall": 0.8,
-                "cost_usd": 1.0,
-                "latency_ms": 10.0,
-            }
-        ],
-        config_sha256=config_hash,
-    )
     with pytest.raises(ValueError, match="full_dev stage record"):
-        read_selection_artifact(
-            bogus, config_sha256=config_hash, stage_records=records
+        write_selection_artifact(
+            tmp_path / "bogus-selection.json",
+            [
+                {
+                    "run_id": "not-a-full-dev-run",
+                    "config_id": "cfg-a",
+                    "condition": "native",
+                    "recall": 0.8,
+                    "cost_usd": 1.0,
+                    "latency_ms": 10.0,
+                }
+            ],
+            config_sha256=config_hash,
+            stage_records=records,
         )
     valid = write_selection_artifact(
         tmp_path / "valid-selection.json",
@@ -476,3 +573,79 @@ def test_selection_artifact_requires_matching_full_dev_stage_record_chain(
         valid, config_sha256=config_hash, stage_records=records
     )
     assert selected["selected_run_id"] == "full-run"
+
+
+def test_selection_rejects_duplicate_successful_full_dev_run_records(
+    tmp_path: Path,
+) -> None:
+    records = _selection_stage_chain()
+    records.append(
+        _stage_record(
+            stage="full_dev",
+            run_id="full-run",
+            upstream=("fixture-run", "perf-run", "shard-run"),
+            development_qids=("9",),
+        )
+    )
+
+    with pytest.raises(ValueError, match="duplicate successful full_dev"):
+        write_selection_artifact(
+            tmp_path / "selection.json",
+            [
+                {
+                    "run_id": "full-run",
+                    "config_id": "cfg-a",
+                    "condition": "native",
+                    "recall": 0.8,
+                    "cost_usd": 1.0,
+                    "latency_ms": 10.0,
+                }
+            ],
+            config_sha256="a" * 64,
+            stage_records=records,
+        )
+
+
+def test_selection_interprets_object_stage_success_markers_consistently(
+    tmp_path: Path,
+) -> None:
+    records = [
+        _stage_record(stage="fixture", run_id="fixture-run", upstream=()),
+        _stage_record(
+            stage="performance_sample",
+            run_id="perf-run",
+            upstream=("fixture-run",),
+            success_field="result",
+            success_value="complete",
+        ),
+        _stage_record(
+            stage="shard_screen",
+            run_id="shard-run",
+            upstream=("fixture-run", "perf-run"),
+        ),
+        _stage_record(
+            stage="full_dev",
+            run_id="full-run",
+            upstream=("fixture-run", "perf-run", "shard-run"),
+            success_field="success",
+            success_value=True,
+        ),
+    ]
+
+    artifact = write_selection_artifact(
+        tmp_path / "selection.json",
+        [
+            {
+                "run_id": "full-run",
+                "config_id": "cfg-a",
+                "condition": "native",
+                "recall": 0.8,
+                "cost_usd": 1.0,
+                "latency_ms": 10.0,
+            }
+        ],
+        config_sha256="a" * 64,
+        stage_records=[SimpleNamespace(**record) for record in records],
+    )
+
+    assert artifact.is_file()
