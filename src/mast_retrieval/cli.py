@@ -6,10 +6,17 @@ from typing import Annotated
 
 import typer
 
+from mast_retrieval.chunking import (
+    ChunkSpec,
+    chunk_document,
+    write_passage_manifest,
+    write_passage_parquet,
+)
 from mast_retrieval.config import load_config
 from mast_retrieval.data import (
     SourceFile,
     SourceManifest,
+    iter_documents,
     prepare_sources,
     secure_artifact_root,
 )
@@ -116,6 +123,125 @@ def _load_query_source_manifest(config: object) -> SourceManifest:
         revisions={str(key): str(value) for key, value in manifest_revisions.items()},
         files=files,
         validation_mode="validated",
+    )
+
+
+def _load_document_source_manifest(config: object) -> SourceManifest:
+    """Load the validated private source manifest for corpus chunking."""
+
+    root = secure_artifact_root(config) / "sources"
+    manifest_path = root / "source-manifest.json"
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            "validated source manifest is required; run prepare-sources first"
+        ) from exc
+    if payload.get("validation") != "validated":
+        raise ValueError("chunking requires a validated source manifest")
+    configured_revisions = getattr(config, "source_revisions", None)
+    manifest_revisions = payload.get("revisions", {})
+    if (
+        configured_revisions is not None
+        and dict(configured_revisions) != manifest_revisions
+    ):
+        raise ValueError("source manifest revisions do not match the loaded config")
+    values = payload.get("files", {}).get("mast_corpus", ())
+    if not isinstance(values, list) or not values:
+        raise ValueError("source manifest has no corpus files")
+    sources: list[SourceFile] = []
+    for value in values:
+        if not isinstance(value, dict):
+            raise ValueError("source manifest file metadata is malformed")
+        sources.append(
+            SourceFile(
+                path=Path(value["path"]),
+                revision=str(value.get("revision", "")),
+                sha256=str(value.get("sha256", "")),
+                byte_count=value.get("byte_count"),
+                row_count=value.get("row_count"),
+                columns=tuple(value.get("columns", ())),
+            )
+        )
+    return SourceManifest(
+        root=root,
+        revisions={str(key): str(value) for key, value in manifest_revisions.items()},
+        files={"mast_corpus": tuple(sources)},
+        validation_mode="validated",
+    )
+
+
+def _load_qwen_tokenizer() -> object:
+    """Load the canonical Qwen3 tokenizer with truncation-free behavior."""
+
+    try:
+        from transformers import AutoTokenizer  # type: ignore[import-not-found]
+    except ImportError as exc:  # pragma: no cover - optional chunk CLI dependency.
+        raise RuntimeError(
+            "transformers is required for chunking; install the pinned model runtime"
+        ) from exc
+    return AutoTokenizer.from_pretrained(
+        "Qwen/Qwen3-Embedding-8B",
+        revision="main",
+        trust_remote_code=True,
+    )
+
+
+@app.command("chunk")
+def chunk_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    shard: Annotated[
+        str,
+        typer.Option(..., "--shard", help="Five-digit corpus shard, for example 0000."),
+    ],
+    tokens: Annotated[
+        int,
+        typer.Option(..., "--tokens", help="Approved canonical passage token target."),
+    ],
+) -> None:
+    """Build canonical passages for one private corpus shard."""
+
+    loaded = load_config(config)
+    try:
+        shard_number = int(shard)
+    except ValueError as exc:
+        raise ValueError("shard must be an integer") from exc
+    if shard_number < 0 or shard_number > 6 or f"{shard_number:04d}" != shard:
+        raise ValueError("shard must be a four-digit value from 0000 through 0006")
+    matching = [size for size, _overlap in loaded.chunks if size == tokens]
+    if not matching:
+        raise ValueError("tokens must match an approved chunk size")
+    spec = ChunkSpec(tokens=tokens, overlap=tokens // 8)
+    source_manifest = _load_document_source_manifest(loaded)
+    expected_name = f"train-{shard_number:05d}-of-00007.parquet"
+    sources = tuple(
+        source
+        for source in source_manifest.files.get("mast_corpus", ())
+        if Path(source.path if isinstance(source, SourceFile) else source).name
+        == expected_name
+    )
+    if not sources:
+        raise ValueError(f"source manifest has no corpus shard {shard}")
+    selected_manifest = SourceManifest(
+        root=source_manifest.root,
+        revisions=source_manifest.revisions,
+        files={"mast_corpus": sources},
+        validation_mode="validated",
+    )
+    tokenizer = _load_qwen_tokenizer()
+    passages = tuple(
+        passage
+        for document in iter_documents(selected_manifest)
+        for passage in chunk_document(document, tokenizer, spec)
+    )
+    artifact_root = secure_artifact_root(loaded) / "passages" / f"shard-{shard}"
+    parquet_path = artifact_root / f"tokens-{tokens}.parquet"
+    manifest_path = artifact_root / f"tokens-{tokens}.manifest.json"
+    write_passage_parquet(parquet_path, passages)
+    write_passage_manifest(manifest_path, passages)
+    typer.echo(
+        f"chunked shard={shard} tokens={tokens} passage_count={len(passages)} "
+        f"parquet={parquet_path} manifest={manifest_path}"
     )
 
 
