@@ -32,6 +32,14 @@ def _value(record: Any, name: str, default: Any = None) -> Any:
     return getattr(record, name, default)
 
 
+def _is_successful(record: Any) -> bool:
+    return (
+        str(_value(record, "status", "")) in _SUCCESS
+        or bool(_value(record, "success", False))
+        or str(_value(record, "result", "")) in _SUCCESS
+    )
+
+
 def _successful(
     records: Iterable[Any], stage: str, config_sha256: str | None = None
 ) -> bool:
@@ -41,11 +49,7 @@ def _successful(
             config_sha256 is None
             or str(_value(record, "config_sha256", "")) == config_sha256
         )
-        and (
-            str(_value(record, "status", "")) in _SUCCESS
-            or bool(_value(record, "success", False))
-            or str(_value(record, "result", "")) in _SUCCESS
-        )
+        and _is_successful(record)
         for record in records
     )
 
@@ -60,6 +64,16 @@ def assert_stage_ready(
 
     if stage not in _STAGES:
         raise ValueError(f"unknown experiment stage: {stage}")
+    if stage != "fixture" and not isinstance(config_sha256, str):
+        raise ValueError("config hash is required for non-fixture stages")
+    if config_sha256 is not None and (
+        len(config_sha256) != 64
+        or any(
+            character not in "0123456789abcdef"
+            for character in config_sha256.lower()
+        )
+    ):
+        raise ValueError("config hash is malformed")
     if isinstance(completed_runs, Mapping):
         records = tuple(
             {"stage": stage_name, **value}
@@ -103,10 +117,7 @@ def assert_stage_ready(
                     for record in records
                     if str(_value(record, "stage", "")) == required
                     and str(_value(record, "config_sha256", "")) == config_sha256
-                    and (
-                        str(_value(record, "status", "")) in _SUCCESS
-                        or bool(_value(record, "success", False))
-                    )
+                    and _is_successful(record)
                 ),
                 None,
             )
@@ -124,20 +135,20 @@ def assert_stage_ready(
             }
             if not previous_ids.issubset({str(item) for item in upstream}):
                 raise ValueError(f"stage record upstream chain mismatch for {required}")
+        non_fixture_records = [
+            successful_by_stage[required]
+            for required in prerequisites
+            if required != "fixture" and successful_by_stage.get(required) is not None
+        ]
         split_records = [
             successful_by_stage[required]
             for required in prerequisites
-            if successful_by_stage.get(required) is not None
+            if required != "fixture"
+            and successful_by_stage.get(required) is not None
             and _value(successful_by_stage[required], "development_qids") is not None
         ]
-        if split_records:
-            if len(split_records) != len(
-                [
-                    required
-                    for required in prerequisites
-                    if successful_by_stage.get(required) is not None
-                ]
-            ):
+        if non_fixture_records:
+            if len(split_records) != len(non_fixture_records):
                 raise ValueError("stage qid split provenance is incomplete")
             expected_split: tuple[tuple[str, ...], tuple[str, ...]] | None = None
             for record in split_records:
@@ -153,9 +164,10 @@ def assert_stage_ready(
                     (holdout, "holdout_qids"),
                 ):
                     hash_value = _value(record, f"{key}_sha256")
-                    if hash_value is not None and hash_value != hashlib.sha256(
+                    expected_hash = hashlib.sha256(
                         canonical_json(list(values))
-                    ).hexdigest():
+                    ).hexdigest()
+                    if hash_value != expected_hash:
                         raise ValueError(f"stage qid split hash mismatch: {key}")
                 split = (development, holdout)
                 if expected_split is None:
@@ -175,9 +187,14 @@ def assert_stage_ready(
         )
 
 
-def stage_ready(stage: str, completed_runs: Iterable[Any]) -> bool:
+def stage_ready(
+    stage: str,
+    completed_runs: Iterable[Any],
+    *,
+    config_sha256: str | None = None,
+) -> bool:
     try:
-        assert_stage_ready(stage, completed_runs)
+        assert_stage_ready(stage, completed_runs, config_sha256=config_sha256)
     except ValueError:
         return False
     return True
@@ -188,12 +205,25 @@ def assert_holdout_allowed(stage: str) -> None:
         raise ValueError("holdout is locked outside final_holdout stage")
 
 
-def validate_final_holdout(stage: str, selected_configurations: Sequence[Any]) -> None:
+def validate_final_holdout(
+    stage: str,
+    selected_configurations: Sequence[Any],
+    *,
+    config_sha256: str | None = None,
+    stage_records: Iterable[Any] | None = None,
+) -> None:
     """Require exactly one selected full-corpus configuration for holdout."""
 
     assert_holdout_allowed(stage)
     if len(selected_configurations) != 1:
         raise ValueError("final holdout requires exactly one selected configuration")
+    if not isinstance(config_sha256, str):
+        raise ValueError("config hash is required for final holdout")
+    if stage_records is None:
+        raise ValueError("stage records are required for final holdout")
+    assert_stage_ready(
+        "final_holdout", stage_records, config_sha256=config_sha256
+    )
 
 
 def acquire_holdout_lock(
@@ -434,12 +464,100 @@ def _run_identifier(record: Any) -> str:
     return value
 
 
+def _selection_stage_records(
+    stage_records: Iterable[Any],
+) -> tuple[dict[str, Any], ...]:
+    records: list[dict[str, Any]] = []
+    for value in stage_records:
+        if isinstance(value, (str, Path)):
+            record = read_stage_record(Path(value))
+        elif isinstance(value, Mapping):
+            record = dict(value)
+        else:
+            record = {
+                name: getattr(value, name)
+                for name in (
+                    "schema",
+                    "record_id",
+                    "stage",
+                    "status",
+                    "config_sha256",
+                    "run_id",
+                    "development_qids",
+                    "holdout_qids",
+                    "development_qids_sha256",
+                    "holdout_qids_sha256",
+                    "upstream_manifest_ids",
+                )
+                if hasattr(value, name)
+            }
+        records.append(record)
+    return tuple(records)
+
+
+def _validate_selection_stage_chain(
+    stage_records: Iterable[Any], config_sha256: str
+) -> tuple[dict[str, Any], ...]:
+    records = _selection_stage_records(stage_records)
+    assert_stage_ready("final_holdout", records, config_sha256=config_sha256)
+    for record in records:
+        if record.get("schema") != _STAGE_RECORD_SCHEMA:
+            raise ValueError("selection stage record is not content-addressed")
+        record_id = record.get("record_id")
+        body = dict(record)
+        body.pop("record_id", None)
+        if record_id != hashlib.sha256(canonical_json(body)).hexdigest():
+            raise ValueError("selection stage record content hash mismatch")
+    return records
+
+
+def _bind_selection_candidates(
+    candidates: Sequence[Mapping[str, Any]],
+    stage_records: Iterable[Any],
+    config_sha256: str,
+    *,
+    require_artifact_fields: bool,
+) -> list[dict[str, Any]]:
+    records = _validate_selection_stage_chain(stage_records, config_sha256)
+    full_dev = {
+        str(record.get("run_id")): record
+        for record in records
+        if record.get("stage") == "full_dev"
+        and str(record.get("config_sha256")) == config_sha256
+        and _is_successful(record)
+    }
+    if not full_dev:
+        raise ValueError("selection requires a successful full_dev stage record")
+    bound: list[dict[str, Any]] = []
+    for candidate in candidates:
+        run_id = candidate.get("run_id")
+        record = full_dev.get(str(run_id))
+        if record is None:
+            raise ValueError("selection run has no matching full_dev stage record")
+        config_id = candidate.get("config_id")
+        record_config_id = record.get("config_id")
+        if record_config_id is not None and record_config_id != config_id:
+            raise ValueError("selection config ID does not match full_dev stage record")
+        expected = {
+            "stage_record_id": record["record_id"],
+            "development_qids_sha256": record["development_qids_sha256"],
+            "holdout_qids_sha256": record["holdout_qids_sha256"],
+        }
+        if require_artifact_fields:
+            for key, value in expected.items():
+                if candidate.get(key) != value:
+                    raise ValueError(f"selection {key} does not match stage record")
+        bound.append({**dict(candidate), **expected})
+    return bound
+
+
 def write_selection_artifact(
     path: Path,
     runs: Sequence[Any],
     *,
     config_sha256: str,
     stage: str = "full_dev",
+    stage_records: Iterable[Any] | None = None,
 ) -> Path:
     """Persist the deterministic frontier that final holdout must consume."""
 
@@ -461,6 +579,13 @@ def write_selection_artifact(
                 "latency_ms": _latency(run),
             }
         )
+    if stage_records is not None:
+        candidates = _bind_selection_candidates(
+            candidates,
+            stage_records,
+            config_sha256,
+            require_artifact_fields=False,
+        )
     payload: dict[str, Any] = {
         "schema": _SELECTION_SCHEMA,
         "stage": stage,
@@ -471,7 +596,12 @@ def write_selection_artifact(
     return _exclusive_json(Path(path), payload, already_message="already exists")
 
 
-def read_selection_artifact(path: Path, *, config_sha256: str) -> dict[str, Any]:
+def read_selection_artifact(
+    path: Path,
+    *,
+    config_sha256: str,
+    stage_records: Iterable[Any] | None = None,
+) -> dict[str, Any]:
     try:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -493,6 +623,14 @@ def read_selection_artifact(path: Path, *, config_sha256: str) -> dict[str, Any]
         isinstance(item, Mapping) for item in selected
     ):
         raise ValueError("selection artifact selected records are malformed")
+    if stage_records is not None:
+        body["selected"] = _bind_selection_candidates(
+            selected,
+            stage_records,
+            config_sha256,
+            require_artifact_fields=True,
+        )
+        selected = body["selected"]
     if len(selected) == 1:
         body["selected_config_id"] = str(selected[0].get("config_id", ""))
         body["selected_run_id"] = str(selected[0].get("run_id", ""))
@@ -562,6 +700,7 @@ def read_stage_record(path: Path) -> dict[str, Any]:
         expected_hash = hashlib.sha256(canonical_json(values)).hexdigest()
         if body.get(hash_key) != expected_hash:
             raise ValueError(f"stage record qid hash mismatch: {key}")
+    body["record_id"] = record_id
     return body
 
 

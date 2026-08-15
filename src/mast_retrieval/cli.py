@@ -258,10 +258,17 @@ def run_stage_command(
                 "selection artifact must be under the approved private root"
             ) from exc
         selection = read_selection_artifact(
-            selection_artifact, config_sha256=config_hash
+            selection_artifact,
+            config_sha256=config_hash,
+            stage_records=completed,
         )
         selected = selection.get("selected", [])
-        validate_final_holdout(stage, selected)
+        validate_final_holdout(
+            stage,
+            selected,
+            config_sha256=config_hash,
+            stage_records=completed,
+        )
 
     model_revisions, container = _require_runtime_provenance(
         stage, model_revision, tokenizer_revision, container_digest
@@ -380,6 +387,7 @@ def report_command(
     selection: dict[str, Any] | None = None
     locked_run_id: str | None = None
     lock_record: dict[str, Any] | None = None
+    completed = _read_stage_status(_private_stage_status(loaded))
     if stage == "final_holdout":
         lock_record = read_holdout_lock_record(root / "holdout.lock")
         locked_run_id = str(lock_record["selected_final_run_id"])
@@ -392,9 +400,16 @@ def report_command(
                 "selection artifact must be under the approved private root"
             ) from exc
         selection = read_selection_artifact(
-            selection_artifact, config_sha256=config_hash
+            selection_artifact,
+            config_sha256=config_hash,
+            stage_records=completed,
         )
-        validate_final_holdout(stage, selection.get("selected", []))
+        validate_final_holdout(
+            stage,
+            selection.get("selected", []),
+            config_sha256=config_hash,
+            stage_records=completed,
+        )
         canonical_destination = (root / "reports" / "final_holdout").resolve()
         if lock_record.get("result_path") != str(canonical_destination):
             raise ValueError("holdout lock does not bind the canonical result path")

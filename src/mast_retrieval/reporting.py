@@ -222,7 +222,11 @@ def aggregate_rows(
 ) -> dict[str, Any]:
     """Build per-query, per-language, and resource-tier aggregates."""
 
-    if bootstrap_replicates <= 0:
+    if (
+        isinstance(bootstrap_replicates, bool)
+        or not isinstance(bootstrap_replicates, int)
+        or bootstrap_replicates <= 0
+    ):
         raise ValueError("bootstrap_replicates must be positive")
     if stage not in _STAGES:
         raise ValueError("report stage is not approved")
@@ -240,6 +244,8 @@ def aggregate_rows(
             raise ValueError("candidate_ceiling must be numeric")
         if not math.isfinite(float(candidate_ceiling)):
             raise ValueError("candidate_ceiling must be finite")
+        if float(candidate_ceiling) < 0:
+            raise ValueError("candidate_ceiling must be non-negative")
     query_aggregates = _group_average(
         normalized,
         (
@@ -368,15 +374,20 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
             or coverage[key] < 0
         ):
             raise ValueError("report coverage fields must be non-negative integers")
+    if coverage["finite_metric_rows"] > coverage["query_rows"]:
+        raise ValueError("report coverage finite count exceeds query count")
     if not isinstance(coverage["fraction"], (int, float)) or isinstance(
         coverage["fraction"], bool
-    ) or not math.isfinite(float(coverage["fraction"])):
+    ) or not math.isfinite(float(coverage["fraction"])) or not 0 <= float(
+        coverage["fraction"]
+    ) <= 1:
         raise ValueError("report coverage fraction must be numeric")
     ceiling = report.get("candidate_ceiling")
     if ceiling is not None and (
         isinstance(ceiling, bool)
         or not isinstance(ceiling, (int, float))
         or not math.isfinite(float(ceiling))
+        or float(ceiling) < 0
     ):
         raise ValueError("candidate_ceiling must be numeric")
     bootstrap = report.get("bootstrap")
@@ -387,9 +398,13 @@ def _validate_report_payload(report: Mapping[str, Any]) -> None:
             bootstrap[key], bool
         ) or not math.isfinite(float(bootstrap[key])):
             raise ValueError("report bootstrap metrics must be numeric")
+    if bootstrap["replicates"] <= 0:
+        raise ValueError("report bootstrap replicates must be positive")
     for key in ("replicates", "seed", "qid_clusters"):
         if isinstance(bootstrap[key], bool) or not isinstance(bootstrap[key], int):
             raise ValueError("report bootstrap counts must be integers")
+    if bootstrap["qid_clusters"] <= 0:
+        raise ValueError("report bootstrap qid clusters must be positive")
     expected_fields = {
         "query_aggregates": frozenset(
             {

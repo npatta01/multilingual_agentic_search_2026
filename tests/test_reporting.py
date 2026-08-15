@@ -161,3 +161,41 @@ def test_failed_aggregate_write_releases_claim_for_retry(
     monkeypatch.undo()
     paths = write_aggregate_artifacts(report, output)
     assert paths["json"].exists() and paths["parquet"].exists()
+
+
+def test_reporting_rejects_inconsistent_coverage_and_counts(tmp_path: Path) -> None:
+    report = aggregate_rows(rows(), stage="shard_screen", bootstrap_replicates=8)
+    over_count = dict(report)
+    over_count["coverage"] = {
+        **report["coverage"],
+        "finite_metric_rows": report["coverage"]["query_rows"] + 1,
+    }
+    with pytest.raises(ValueError, match="coverage"):
+        write_aggregate_artifacts(over_count, tmp_path / "over-count")
+    bad_fraction = dict(report)
+    bad_fraction["coverage"] = {**report["coverage"], "fraction": 1.1}
+    with pytest.raises(ValueError, match="fraction"):
+        write_aggregate_artifacts(bad_fraction, tmp_path / "fraction")
+    bad_replicates = dict(report)
+    bad_replicates["bootstrap"] = {**report["bootstrap"], "replicates": 0}
+    with pytest.raises(ValueError, match="bootstrap"):
+        write_aggregate_artifacts(bad_replicates, tmp_path / "replicates")
+    bad_clusters = dict(report)
+    bad_clusters["bootstrap"] = {**report["bootstrap"], "qid_clusters": 0}
+    with pytest.raises(ValueError, match="bootstrap"):
+        write_aggregate_artifacts(bad_clusters, tmp_path / "clusters")
+
+
+def test_reporting_rejects_negative_or_nonfinite_candidate_ceiling() -> None:
+    with pytest.raises(ValueError, match="candidate_ceiling"):
+        aggregate_rows(
+            [{"qid": "1", "language": "en", "metric": 1.0}],
+            stage="shard_screen",
+            candidate_ceiling=-1,
+        )
+    with pytest.raises(ValueError, match="candidate_ceiling"):
+        aggregate_rows(
+            [{"qid": "1", "language": "en", "metric": 1.0}],
+            stage="shard_screen",
+            candidate_ceiling=float("inf"),
+        )

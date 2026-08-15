@@ -80,3 +80,20 @@ The second review pass is addressed with focused immutable-boundary checks:
 
 Round-2 verification: focused Task 9 tests `22 passed`; full suite and static
 checks are run again immediately before commit.
+
+## Round 3/5 hardening
+
+- Stage success is now one predicate for status, success flags, and
+  `result=complete`; qid equality cannot be bypassed by alternate completion
+  fields.
+- Public non-fixture stage gates require the config hash and exact development/
+  holdout qid lists plus their hashes. Final validation requires the complete
+  prerequisite chain rather than accepting a standalone selected config.
+- Selection artifacts can be generated and consumed only when their selected
+  run is an actual successful, content-addressed `full_dev` StageRecord in the
+  verified prerequisite chain, with matching config and split hashes.
+- Reporting rejects inconsistent coverage counts/fractions, nonpositive
+  bootstrap counts, and negative or nonfinite candidate ceilings.
+
+Round-3 verification: full suite `132 passed`; Ruff, MyPy, and diff checks
+passed.

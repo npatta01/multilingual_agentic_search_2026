@@ -12,6 +12,7 @@ from mast_retrieval.experiment import (
     read_selection_artifact,
     require_holdout_lock,
     select_non_dominated,
+    stage_ready,
     validate_final_holdout,
     write_selection_artifact,
     write_stage_record,
@@ -21,13 +22,40 @@ from mast_retrieval.manifest import canonical_json
 
 def test_shard_screen_requires_fixture_and_performance_success() -> None:
     with pytest.raises(ValueError, match="performance_sample"):
-        assert_stage_ready("shard_screen", [{"stage": "fixture", "status": "passed"}])
+        assert_stage_ready(
+            "shard_screen",
+            [
+                {
+                    "stage": "fixture",
+                    "status": "passed",
+                    "config_sha256": "a" * 64,
+                }
+            ],
+            config_sha256="a" * 64,
+        )
     assert_stage_ready(
         "shard_screen",
         [
-            {"stage": "fixture", "status": "passed"},
-            {"stage": "performance_sample", "status": "passed"},
+            {
+                "stage": "fixture",
+                "status": "passed",
+                "config_sha256": "a" * 64,
+            },
+            {
+                "stage": "performance_sample",
+                "status": "passed",
+                "config_sha256": "a" * 64,
+                "development_qids": ["1"],
+                "holdout_qids": ["2"],
+                "development_qids_sha256": hashlib.sha256(
+                    canonical_json(["1"])
+                ).hexdigest(),
+                "holdout_qids_sha256": hashlib.sha256(
+                    canonical_json(["2"])
+                ).hexdigest(),
+            },
         ],
+        config_sha256="a" * 64,
     )
 
 
@@ -123,7 +151,41 @@ def test_holdout_requires_final_stage_and_one_configuration() -> None:
         validate_final_holdout("shard_screen", ["cfg-a"])
     with pytest.raises(ValueError, match="exactly one"):
         validate_final_holdout("final_holdout", ["cfg-a", "cfg-b"])
-    validate_final_holdout("final_holdout", ["cfg-a"])
+    config_hash = "a" * 64
+    qid_hashes = {
+        "development_qids_sha256": hashlib.sha256(
+            canonical_json(["1"])
+        ).hexdigest(),
+        "holdout_qids_sha256": hashlib.sha256(canonical_json(["2"])).hexdigest(),
+    }
+    records = [
+        {
+            "stage": stage,
+            "status": "passed",
+            "run_id": run_id,
+            "config_sha256": config_hash,
+            "development_qids": ["1"],
+            "holdout_qids": ["2"],
+            **qid_hashes,
+            "upstream_manifest_ids": upstream,
+        }
+        for stage, run_id, upstream in (
+            ("fixture", "fixture-run", []),
+            ("performance_sample", "perf-run", ["fixture-run"]),
+            ("shard_screen", "shard-run", ["fixture-run", "perf-run"]),
+            (
+                "full_dev",
+                "full-run",
+                ["fixture-run", "perf-run", "shard-run"],
+            ),
+        )
+    ]
+    validate_final_holdout(
+        "final_holdout",
+        ["cfg-a"],
+        config_sha256=config_hash,
+        stage_records=records,
+    )
 
 
 def test_non_dominated_selection_uses_native_recall_cost_latency_and_overlap() -> None:
@@ -161,9 +223,21 @@ def test_selection_uses_query_condition_alias_and_stage_success_flag() -> None:
     assert_stage_ready(
         "shard_screen",
         {
-            "fixture": {"success": True},
-            "performance_sample": {"success": True},
+            "fixture": {"success": True, "config_sha256": "a" * 64},
+            "performance_sample": {
+                "success": True,
+                "config_sha256": "a" * 64,
+                "development_qids": ["1"],
+                "holdout_qids": ["2"],
+                "development_qids_sha256": hashlib.sha256(
+                    canonical_json(["1"])
+                ).hexdigest(),
+                "holdout_qids_sha256": hashlib.sha256(
+                    canonical_json(["2"])
+                ).hexdigest(),
+            },
         },
+        config_sha256="a" * 64,
     )
     runs = [
         {
@@ -297,3 +371,108 @@ def test_stage_gate_rejects_changed_qid_partition() -> None:
     ]
     with pytest.raises(ValueError, match="qid split"):
         assert_stage_ready("shard_screen", records, config_sha256="a" * 64)
+
+
+def test_stage_gate_uses_result_complete_for_qid_chain_success() -> None:
+    records = [
+        {
+            "stage": "fixture",
+            "status": "passed",
+            "run_id": "fixture-a",
+            "config_sha256": "a" * 64,
+            "development_qids": ["1"],
+            "holdout_qids": ["2"],
+        },
+        {
+            "stage": "performance_sample",
+            "result": "complete",
+            "run_id": "perf-a",
+            "config_sha256": "a" * 64,
+            "development_qids": ["1"],
+            "holdout_qids": ["3"],
+        },
+    ]
+    with pytest.raises(ValueError, match="qid split"):
+        assert_stage_ready("shard_screen", records, config_sha256="a" * 64)
+
+
+def test_public_stage_gates_require_config_and_split_provenance() -> None:
+    records = [
+        {"stage": "fixture", "status": "passed"},
+        {"stage": "performance_sample", "status": "passed"},
+    ]
+    with pytest.raises(ValueError, match="config hash"):
+        assert_stage_ready("shard_screen", records)
+    assert not stage_ready("shard_screen", records)
+
+
+def test_selection_artifact_requires_matching_full_dev_stage_record_chain(
+    tmp_path: Path,
+) -> None:
+    config_hash = "a" * 64
+    stage_specs = (
+        ("fixture", "fixture-run", ()),
+        ("performance_sample", "perf-run", ("fixture-run",)),
+        (
+            "shard_screen",
+            "shard-run",
+            ("fixture-run", "perf-run"),
+        ),
+        (
+            "full_dev",
+            "full-run",
+            ("fixture-run", "perf-run", "shard-run"),
+        ),
+    )
+    records = []
+    for stage, run_id, upstream in stage_specs:
+        path = write_stage_record(
+            tmp_path / f"{stage}.json",
+            stage=stage,
+            status="passed",
+            config_sha256=config_hash,
+            run_id=run_id,
+            development_qids=["1"],
+            holdout_qids=["2"],
+            upstream_manifest_ids=upstream,
+        )
+        from mast_retrieval.experiment import read_stage_record
+
+        records.append(read_stage_record(path))
+    bogus = write_selection_artifact(
+        tmp_path / "bogus-selection.json",
+        [
+            {
+                "run_id": "not-a-full-dev-run",
+                "config_id": "cfg-a",
+                "condition": "native",
+                "recall": 0.8,
+                "cost_usd": 1.0,
+                "latency_ms": 10.0,
+            }
+        ],
+        config_sha256=config_hash,
+    )
+    with pytest.raises(ValueError, match="full_dev stage record"):
+        read_selection_artifact(
+            bogus, config_sha256=config_hash, stage_records=records
+        )
+    valid = write_selection_artifact(
+        tmp_path / "valid-selection.json",
+        [
+            {
+                "run_id": "full-run",
+                "config_id": "cfg-a",
+                "condition": "native",
+                "recall": 0.8,
+                "cost_usd": 1.0,
+                "latency_ms": 10.0,
+            }
+        ],
+        config_sha256=config_hash,
+        stage_records=records,
+    )
+    selected = read_selection_artifact(
+        valid, config_sha256=config_hash, stage_records=records
+    )
+    assert selected["selected_run_id"] == "full-run"
