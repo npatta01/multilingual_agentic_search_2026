@@ -21,6 +21,7 @@ _REQUIRED_REVISIONS = frozenset(
         "qrels",
     }
 )
+_APPROVED_CHUNKS = ((512, 64), (1024, 128), (2048, 256), (4096, 512))
 _TOP_LEVEL_FIELDS = frozenset(
     {
         "stage",
@@ -94,7 +95,12 @@ def _parse_chunks(value: Any) -> tuple[tuple[int, int], ...]:
         parsed.append((tokens, overlap))
     if not parsed:
         raise ValueError("chunks must not be empty")
-    return tuple(parsed)
+    parsed_chunks = tuple(parsed)
+    if parsed_chunks != _APPROVED_CHUNKS:
+        raise ValueError(
+            f"chunks must match the approved chunk grid: {_APPROVED_CHUNKS}"
+        )
+    return parsed_chunks
 
 
 def _parse_revisions(value: Any) -> Mapping[str, str]:

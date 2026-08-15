@@ -90,6 +90,13 @@ def test_load_config_rejects_non_percentage_chunk_overlap(tmp_path: Path) -> Non
         load_config(path)
 
 
+def test_load_config_rejects_unapproved_chunk_grid(tmp_path: Path) -> None:
+    path = write_config(tmp_path, chunks="[[256, 32]]")
+
+    with pytest.raises(ValueError, match="approved chunk grid"):
+        load_config(path)
+
+
 def test_default_config_has_locked_safe_values() -> None:
     config = load_config(Path("configs/pilot.toml"))
 
