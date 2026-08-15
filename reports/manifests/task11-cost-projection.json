@@ -1,84 +1,109 @@
 {
-  "schema": "mast-task11-cost-projection-v2",
+  "schema": "mast-task11-cost-projection-v3",
   "status": "BLOCKED_COST_GATE",
   "currency": "USD",
-  "rate": {
+  "rate_basis": {
     "gpu": "NVIDIA A40",
     "usd_per_gpu_hour": 0.44,
-    "remaining_cap_usd": 11.87
+    "embedding_tokens_per_second_measured": 5099.693124741222,
+    "rerank_pairs_per_second_measured": 47.5564350908091,
+    "embedding_rate_source": "public A40 corrected sample",
+    "rerank_rate_source": "public A40 corrected sample"
   },
-  "measured_basis": {
+  "population_weighting": {
     "sample_documents": 200,
-    "sample_source_tokens": 927084,
-    "embedding_model": "Qwen/Qwen3-Embedding-8B",
-    "embedding_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
-    "embedding_tokens_per_second": 5099.693124741222,
-    "reranker_model": "Qwen/Qwen3-Reranker-0.6B",
-    "reranker_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
-    "reranker_pairs_per_second": 47.5564350908091,
-    "sample_manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee"
-  },
-  "assumptions": {
     "shard_documents": 14314,
     "full_corpus_documents": 100195,
-    "selected_chunk_sizes_for_worst_case": ["512-64", "1024-128"],
-    "remaining_embedding_models_after_qwen_chunk_sweep": 3,
-    "full_dev_finalists": 2,
-    "rerank_finalists": 2,
+    "shard_scale": 71.57,
+    "full_corpus_scale": 500.975,
+    "sample_manifest_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
+    "sampler": "committed paragraph-aware chunk_document/token-offset sampler",
+    "embedded_tokens_by_grid": {
+      "512-64": 1069868,
+      "1024-128": 1054828,
+      "2048-256": 1039724,
+      "4096-512": 1017708
+    },
+    "note": "The sample is measured and relevance/length stratified. Costs use its committed token totals weighted to validated shard/full document populations; this is a range input, not an invoice."
+  },
+  "conditions": {
+    "native_language_variants": 20,
+    "mt_condition": "measured/proxy translation for the 20 native variants",
+    "oracle_condition": "English oracle query control; no separate corpus re-embedding",
+    "rerank_candidates_per_query": 100,
+    "passages_per_candidate_document": 2,
     "development_qids": 30,
     "holdout_qids": 20,
-    "rerank_documents_per_query": 100,
-    "rerank_passages_per_document": 2,
-    "translation_and_bm25_paid_gpu_cost_usd": 0.0,
-    "proxy_note": "Unmeasured embedding and 4B reranker jobs use the measured Qwen/A40 rates only as a conservative arithmetic proxy; the gate is already exceeded by measured-Qwen work alone. Translation/BM25 are listed as zero paid GPU cost because no paid GPU job is launched for them before the gate."
+    "development_rerank_pairs_per_finalist_per_reranker": 132000,
+    "development_rerank_pairs_total": 528000,
+    "holdout_rerank_pairs_for_one_selected_system": 88000,
+    "translation_gpu_hours_range": [0.05, 0.25, 0.5],
+    "translation_cost_note": "NLLB translation throughput was not measured in the stopped run; the stated GPU-hour range is an explicit proxy. Oracle and BM25 CPU controls are zero paid GPU cost in this gate."
   },
   "jobs": [
     {
       "stage": "shard_chunk_sweep",
-      "work": "Qwen 4 grids on shard0000",
-      "projected_gpu_hours": 16.1505,
-      "projected_cost_usd": 7.106261438221354,
-      "arithmetic": "sum(grid_embedded_tokens * 14314 / 200 / 5099.693124741222 / 3600 * 0.44)"
+      "work": "Qwen embedding over all four grids on shard0000",
+      "cost_usd_range": [5.738844506085751, 7.173555632607189, 8.966944540758987],
+      "arithmetic": "sum(sample_grid_tokens * 14314/200 / 5099.693124741222 / 3600 * 0.44), with optimistic/central/pessimistic throughput factors 1.25x/1x/0.8x"
     },
     {
       "stage": "shard_model_sweep",
-      "work": "3 remaining embedding models on 2 selected grids",
-      "projected_gpu_hours": 24.5066,
-      "projected_cost_usd": 10.782892921906363,
-      "arithmetic": "3 * sum(selected_grid_embedded_tokens * 14314 / 200 / 5099.693124741222 / 3600 * 0.44)"
+      "work": "three remaining embedding models over two candidate grids (largest token totals; selection not run)",
+      "cost_usd_range": [8.746719349600759, 10.933399187000948, 13.666748983751185],
+      "arithmetic": "3 * sum(largest-two candidate-grid tokens * 14314/200 / measured rate / 3600 * 0.44); model throughput is an explicit 0.8x/1x/1.25x cost range proxy"
     },
     {
-      "stage": "translation_and_bm25",
-      "work": "native/MT/oracle/BM25 controls",
-      "projected_gpu_hours": 0.0,
-      "projected_cost_usd": 0.0,
-      "arithmetic": "no paid GPU job is authorized or launched before the gate"
+      "stage": "native_mt_oracle_bm25",
+      "work": "20 native variants plus MT and English-oracle controls",
+      "cost_usd_range": [0.022, 0.11, 0.22],
+      "arithmetic": "translation proxy GPU hours [0.05, 0.25, 0.5] * 0.44; oracle/BM25 paid GPU cost is zero"
     },
     {
       "stage": "reranker_finalists",
-      "work": "2 rerankers x 2 finalists x 30 qids x 100 docs x 2 passages",
-      "projected_gpu_hours": 0.1402,
-      "projected_cost_usd": 0.06168110243661556,
-      "arithmetic": "24000 / 47.5564350908091 / 3600 * 0.44"
+      "work": "two rerankers x two finalists x 30 qids x 22 conditions x 100 docs x 2 passages",
+      "cost_usd_range": [1.0855873988049242, 1.3569842485061552, 1.696230310632694],
+      "arithmetic": "528000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range for unmeasured finalist reranker throughput"
     },
     {
       "stage": "full_dev",
-      "work": "2 finalists re-embedded on full corpus; worst selected grid",
-      "projected_gpu_hours": 57.3864,
-      "projected_cost_usd": 25.25000446437663,
-      "arithmetic": "2 * max(selected_grid_embedded_tokens * 100195 / 200 / 5099.693124741222 / 3600 * 0.44)"
+      "work": "two planned finalists re-embedded on the full validated corpus, conservative largest candidate grid (selection not run)",
+      "cost_usd_range": [20.55286487972892, 25.69108109966115, 32.11385137457644],
+      "arithmetic": "2 * 1069868 * 100195/200 / 5099.693124741222 / 3600 * 0.44, with 0.8x/1x/1.25x cost range"
     },
     {
       "stage": "final_holdout",
-      "work": "1 selected system x 20 qids x 100 docs x 2 passages; reuses full index",
-      "projected_gpu_hours": 0.0234,
-      "projected_cost_usd": 0.010280183739435925,
-      "arithmetic": "4000 / 47.5564350908091 / 3600 * 0.44"
+      "work": "one selected system x 20 qids x 22 conditions x 100 docs x 2 passages; index reuse",
+      "cost_usd_range": [0.180931233134154, 0.2261640414176925, 0.2827050517721156],
+      "arithmetic": "88000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range; holdout was not opened"
     }
   ],
-  "total_projected_cost_usd": 43.21112011040999,
-  "minimum_known_cost_before_unmeasured_jobs_usd": 19.731263670409668,
-  "over_cap_usd": 31.34112011040999,
-  "recommended_minimum_next_stage_budget_usd": 7.11,
-  "recommendation": "Approve at least 7.11 USD to run only the four-grid shard chunk sweep, then re-gate before any model sweep."
+  "planned_paid_jobs_total_usd": {
+    "lower": 36.32694736735451,
+    "central": 45.491184209193136,
+    "upper": 56.94648026149142,
+    "note": "These are arithmetic lower/central/upper estimates under the stated measured-rate and unmeasured-model proxies; none is an observed invoice."
+  },
+  "prior_billing_and_remaining_cap": {
+    "task10_smoke_estimate_usd": 0.0198,
+    "invalid_first_task11_usd_range": [0.01272, 0.06136, 0.11],
+    "invalid_first_task11_note": "The prior synthetic-only attempt has no confirmed invoice; lower is inference-only time and upper is its 15-minute auto-termination cap.",
+    "corrected_sample_provider_billing_usd": 0.0325226,
+    "corrected_sample_arithmetic_cost_usd": 0.030218287263520893,
+    "remaining_after_task10_usd": 11.9802,
+    "remaining_cap_usd_range_after_prior_and_corrected_sample": {
+      "optimistic": 11.9349574,
+      "central": 11.8863174,
+      "conservative": 11.8376774
+    },
+    "calculation": "12.00 - 0.0198 - invalid_first_task11_range - 0.0325226"
+  },
+  "gate_decision": {
+    "remaining_cap_conservative_usd": 11.8376774,
+    "planned_upper_usd": 56.94648026149142,
+    "blocked_before": "shard_chunk_sweep",
+    "next_stage_arithmetic_range_usd": [5.738844506085751, 7.173555632607189, 8.966944540758987],
+    "safe_next_stage_cap_usd": 10.0,
+    "safe_cap_note": "A $10.00 cap leaves at least $1.8377 against the conservative remaining-cap estimate; it is a budget ceiling for a separately approved shard sweep, not authorization to launch it now."
+  }
 }

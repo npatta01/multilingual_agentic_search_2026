@@ -2,10 +2,14 @@
 
 import hashlib
 import json
+import math
+import os
 import platform
 import re
+import shlex
 import subprocess
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -27,7 +31,6 @@ from mast_retrieval.data import (
 )
 from mast_retrieval.embedding import embed_shards
 from mast_retrieval.experiment import (
-    acquire_holdout_lock,
     assert_stage_ready,
     claim_holdout_result,
     finalize_holdout_result,
@@ -69,6 +72,7 @@ from mast_retrieval.types import (
     RankedDocument,
     ScoredPassage,
 )
+from mast_retrieval.workloads import execute_final_holdout, write_measured_workload
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -188,9 +192,11 @@ def _file_sha256(path: Path, *, required: bool = False) -> str:
 
 
 def _load_split_provenance(
-    root: Path, *, required: bool
+    root: Path, *, required: bool, catalog_qids: set[int] | None = None
 ) -> tuple[list[str], list[str], str]:
     path = root / "qid-partition.json"
+    if not path.is_file():
+        path = root / "sources" / "qid-partition.json"
     if not path.is_file():
         if required:
             raise ValueError("qid partition artifact is required for this stage")
@@ -201,6 +207,11 @@ def _load_split_provenance(
         raise ValueError("qid partition artifact is malformed") from exc
     if not isinstance(payload, dict):
         raise ValueError("qid partition artifact is malformed")
+    if (
+        payload.get("schema") != "mast-qid-partition-v1"
+        or payload.get("seed") != "mast-2026-pilot-v1"
+    ):
+        raise ValueError("qid partition schema or seed is invalid")
     development = payload.get("development")
     holdout = payload.get("holdout")
     if (
@@ -210,11 +221,82 @@ def _load_split_provenance(
         or set(development) & set(holdout)
     ):
         raise ValueError("qid partition lists are malformed")
+    if (
+        len(development) != 30
+        or len(holdout) != 20
+        or len(set(development + holdout)) != 50
+    ):
+        raise ValueError(
+            "qid partition must contain 30 development and 20 holdout qids"
+        )
+    if catalog_qids is None and required:
+        catalog_qids = _load_validated_catalog_qids(root)
+    if catalog_qids is not None and set(development + holdout) != catalog_qids:
+        raise ValueError(
+            "qid partition membership does not match the validated query catalog"
+        )
     return (
         [str(qid) for qid in sorted(development)],
         [str(qid) for qid in sorted(holdout)],
         _file_sha256(path, required=True),
     )
+
+
+def _load_validated_catalog_qids(root: Path) -> set[int]:
+    """Load only validated query-catalog metadata, never query plaintext."""
+
+    path = root / "sources" / "query-manifest.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            "validated query catalog metadata is required before stage execution"
+        ) from exc
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") != "mast-query-manifest-v1"
+    ):
+        raise ValueError("validated query catalog metadata is malformed")
+    raw_qids = payload.get("qids")
+    raw_languages = payload.get("languages")
+    rows = payload.get("rows")
+    if (
+        not isinstance(raw_qids, list)
+        or not raw_qids
+        or any(isinstance(qid, bool) or not isinstance(qid, int) for qid in raw_qids)
+        or len(set(raw_qids)) != len(raw_qids)
+        or not isinstance(raw_languages, list)
+        or any(
+            not isinstance(language, str) or not language
+            for language in raw_languages
+        )
+        or not isinstance(rows, list)
+    ):
+        raise ValueError("validated query catalog metadata is malformed")
+    qids = {int(qid) for qid in raw_qids}
+    language_qids: dict[str, set[int]] = {
+        language: set() for language in raw_languages
+    }
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("validated query catalog rows are malformed")
+        language = row.get("language")
+        qid = row.get("source_qid")
+        if (
+            not isinstance(language, str)
+            or language not in language_qids
+            or isinstance(qid, bool)
+            or not isinstance(qid, int)
+        ):
+            raise ValueError("validated query catalog rows are malformed")
+        language_qids[language].add(qid)
+    if len(qids) != 50 or len(language_qids) != 21 or any(
+        values != qids for values in language_qids.values()
+    ):
+        raise ValueError(
+            "validated query catalog must contain 21 languages sharing 50 qids"
+        )
+    return qids
 
 
 def _require_runtime_provenance(
@@ -245,16 +327,52 @@ def _require_runtime_provenance(
     )
 
 
-def _load_completed_workload(
-    root: Path, stage: str
-) -> tuple[dict[str, Any], Path]:
-    """Require an immutable, measured workload before recording a stage."""
+def _ensure_finite_json(value: Any, path: str = "metrics") -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _ensure_finite_json(item, f"{path}.{key}")
+    elif isinstance(value, (tuple, list)):
+        for index, item in enumerate(value):
+            _ensure_finite_json(item, f"{path}[{index}]")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"{path} must contain only finite numbers")
 
-    if stage == "final_holdout":
+
+def _workload_schema(stage: str) -> str:
+    return f"mast-{stage}-metrics-v1"
+
+
+def _load_completed_workload(
+    root: Path,
+    stage: str,
+    *,
+    workload_id: str | None = None,
+    expected_provenance: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, Any], Path]:
+    """Require one immutable, measured, provenance-bound workload."""
+
+    workload_root = root / "runs" / "workloads" / stage
+    if workload_id is not None:
+        if not re.fullmatch(r"[0-9a-f]{64}", workload_id):
+            raise ValueError("workload-id must be a 64-character content hash")
+        candidates = [workload_root / workload_id]
+    else:
+        candidates = sorted(
+            path
+            for path in workload_root.iterdir()
+            if path.is_dir() and re.fullmatch(r"[0-9a-f]{64}", path.name)
+        ) if workload_root.is_dir() else []
+    candidates = [
+        path
+        for path in candidates
+        if (path / "workload-result.json").is_file()
+    ]
+    if len(candidates) != 1:
         raise ValueError(
-            "final_holdout workload must acquire its lock immediately before access"
+            f"{stage} workload producer must create exactly one "
+            "content-addressed result"
         )
-    path = root / "runs" / "workloads" / stage / "workload-result.json"
+    path = candidates[0] / "workload-result.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -263,24 +381,76 @@ def _load_completed_workload(
         ) from exc
     if (
         not isinstance(payload, dict)
-        or payload.get("schema") != "mast-stage-workload-v1"
+        or payload.get("schema") != "mast-stage-workload-v2"
     ):
-        raise ValueError("stage workload artifact schema is invalid")
+        raise ValueError("stage workload artifact must use the v2 immutable schema")
     if payload.get("stage") != stage or payload.get("status") != "completed":
         raise ValueError("stage workload artifact is not completed for this stage")
-    metrics_value = payload.get("metrics_artifact")
+    if payload.get("workload_id") != path.parent.name:
+        raise ValueError("stage workload content hash does not match its directory")
+    workload_body = dict(payload)
+    workload_body.pop("workload_id", None)
+    if hashlib.sha256(canonical_json(workload_body)).hexdigest() != path.parent.name:
+        raise ValueError("stage workload content hash is invalid")
+    metrics_value = payload.get("metrics_artifact", "metrics.json")
     metrics_sha256 = payload.get("metrics_sha256")
     if not isinstance(metrics_value, str) or not isinstance(metrics_sha256, str):
         raise ValueError("stage workload metrics artifact is missing")
-    metrics = Path(metrics_value)
+    metrics = (path.parent / metrics_value).resolve()
+    if Path(metrics_value).name != metrics_value:
+        raise ValueError("stage workload metrics path must be a local artifact name")
     try:
-        metrics.resolve().relative_to(root.resolve())
+        metrics.relative_to(root.resolve())
     except ValueError as exc:
         raise ValueError(
             "stage workload metrics must be under the private root"
         ) from exc
     if not metrics.is_file() or _file_sha256(metrics) != metrics_sha256:
         raise ValueError("stage workload metrics checksum is invalid")
+    try:
+        metric_payload = json.loads(metrics.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("stage workload metrics are unreadable") from exc
+    if (
+        not isinstance(metric_payload, dict)
+        or metric_payload.get("schema") != _workload_schema(stage)
+        or not isinstance(metric_payload.get("provenance"), dict)
+    ):
+        raise ValueError("stage workload metrics schema or provenance is invalid")
+    metric_body_key = "metrics" if stage == "final_holdout" else "result"
+    if not isinstance(metric_payload.get(metric_body_key), dict):
+        raise ValueError(
+            f"stage workload metrics must contain a {metric_body_key} object"
+        )
+    _ensure_finite_json(metric_payload)
+    workload_provenance = payload.get("provenance")
+    if not isinstance(workload_provenance, dict):
+        raise ValueError("stage workload provenance is missing")
+    if workload_provenance != metric_payload["provenance"]:
+        raise ValueError("stage workload and metrics provenance differ")
+    required_provenance = {
+        "config_sha256",
+        "source_manifest_sha256",
+        "qid_partition_sha256",
+        "model_revision",
+        "tokenizer_revision",
+        "container_digest",
+        "upstream_manifest_ids",
+        "index_sha256",
+        "candidate_sha256",
+    }
+    if not required_provenance.issubset(workload_provenance):
+        raise ValueError("stage workload provenance is incomplete")
+    if expected_provenance is not None:
+        for key, expected in expected_provenance.items():
+            actual = workload_provenance.get(key)
+            equivalent_sequence = (
+                isinstance(actual, (list, tuple))
+                and isinstance(expected, (list, tuple))
+                and tuple(actual) == tuple(expected)
+            )
+            if actual != expected and not equivalent_sequence:
+                raise ValueError(f"stage workload provenance mismatch: {key}")
     work_seconds = payload.get("work_seconds")
     gpu_hours = payload.get("gpu_hours")
     cost_usd = payload.get("cost_usd")
@@ -293,6 +463,9 @@ def _load_completed_workload(
         or float(gpu_hours) <= 0
         or isinstance(cost_usd, bool)
         or not isinstance(cost_usd, (int, float))
+        or not math.isfinite(float(work_seconds))
+        or not math.isfinite(float(gpu_hours))
+        or not math.isfinite(float(cost_usd))
         or float(cost_usd) <= 0
     ):
         raise ValueError(
@@ -344,6 +517,17 @@ def run_stage_command(
         str | None,
         typer.Option("--container-digest", help="Immutable container digest."),
     ] = None,
+    workload_id: Annotated[
+        str | None,
+        typer.Option("--workload-id", help="Content-addressed measured workload."),
+    ] = None,
+    holdout_command: Annotated[
+        str | None,
+        typer.Option(
+            "--holdout-command",
+            help="Private producer command for the one-shot holdout workload.",
+        ),
+    ] = None,
 ) -> None:
     """Run orchestration gates and record a measured stage workload."""
 
@@ -360,10 +544,6 @@ def run_stage_command(
     statuses_path = _private_stage_status(loaded)
     completed = _read_stage_status(statuses_path)
     assert_stage_ready(stage, completed, config_sha256=config_hash)
-    workload: dict[str, Any] | None = None
-    workload_path: Path | None = None
-    if stage != "fixture":
-        workload, workload_path = _load_completed_workload(root, stage)
     development_qids, holdout_qids, split_hash = _load_split_provenance(
         root, required=stage != "fixture"
     )
@@ -411,6 +591,99 @@ def run_stage_command(
         if str(record.get("stage", ""))
         in {"fixture", "performance_sample", "shard_screen", "full_dev"}
     )
+    workload: dict[str, Any] | None = None
+    workload_path: Path | None = None
+    if stage == "final_holdout":
+        if not holdout_command:
+            raise ValueError(
+                "final_holdout requires --holdout-command; no hand-authored "
+                "workload is accepted"
+            )
+        assert selection is not None
+        extra_index_hash = _file_sha256(root / "index" / "index.manifest.json")
+        extra_candidate_hash = _file_sha256(root / "candidates" / "candidates.json")
+        expected_provenance = {
+            "config_sha256": config_hash,
+            "source_manifest_sha256": source_manifest_hash,
+            "qid_partition_sha256": split_hash,
+            "model_revision": model_revision,
+            "tokenizer_revision": tokenizer_revision,
+            "container_digest": container_digest,
+            "upstream_manifest_ids": list(upstream_ids),
+            "index_sha256": extra_index_hash,
+            "candidate_sha256": extra_candidate_hash,
+            "selected_config_id": str(selection["selected_config_id"]),
+            "selection_id": str(selection["selection_id"]),
+            "selected_full_dev_run_id": str(selection["selected_run_id"]),
+        }
+
+        def run_holdout_command() -> Mapping[str, Any]:
+            environment = os.environ.copy()
+            environment.update(
+                {
+                    "MAST_HOLDOUT_LOCK": str(root / "holdout.lock"),
+                    "MAST_HOLDOUT_ROOT": str(root),
+                    "MAST_HOLDOUT_SELECTION_ID": str(selection["selection_id"]),
+                }
+            )
+            completed_process = subprocess.run(
+                shlex.split(holdout_command),
+                cwd=root,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if completed_process.returncode != 0:
+                raise RuntimeError("final holdout producer failed")
+            try:
+                result = json.loads(completed_process.stdout)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    "final holdout producer must emit one JSON result"
+                ) from exc
+            if not isinstance(result, Mapping):
+                raise ValueError("final holdout producer result must be an object")
+            return result
+
+        final_holdout_execution = execute_final_holdout(
+            root=root,
+            config_sha256=config_hash,
+            source_manifest_sha256=source_manifest_hash,
+            qid_partition_sha256=split_hash,
+            selected_config_id=str(selection["selected_config_id"]),
+            selection_id=str(selection["selection_id"]),
+            selected_full_dev_run_id=str(selection["selected_run_id"]),
+            model_revision=str(model_revision),
+            tokenizer_revision=str(tokenizer_revision),
+            container_digest=str(container_digest),
+            upstream_manifest_ids=upstream_ids,
+            index_sha256=extra_index_hash,
+            candidate_sha256=extra_candidate_hash,
+            read_and_execute=run_holdout_command,
+        )
+        workload, workload_path = _load_completed_workload(
+            root,
+            stage,
+            workload_id=str(final_holdout_execution["workload_id"]),
+            expected_provenance=expected_provenance,
+        )
+    elif stage not in {"fixture"}:
+        expected_provenance = {
+            "config_sha256": config_hash,
+            "source_manifest_sha256": source_manifest_hash,
+            "qid_partition_sha256": split_hash,
+            "model_revision": model_revision,
+            "tokenizer_revision": tokenizer_revision,
+            "container_digest": container_digest,
+            "upstream_manifest_ids": list(upstream_ids),
+        }
+        workload, workload_path = _load_completed_workload(
+            root,
+            stage,
+            workload_id=workload_id,
+            expected_provenance=expected_provenance,
+        )
     extra: dict[str, Any] = {
         "upstream_manifest_ids": list(upstream_ids),
         "source_manifest_sha256": source_manifest_hash,
@@ -473,16 +746,6 @@ def run_stage_command(
     # by terminal jobs and does not replace the integrity identifier.
     run_root = run_root_override or root / "runs" / (run_id or manifest.run_id)
     manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
-    if stage == "final_holdout":
-        assert selection is not None
-        acquire_holdout_lock(
-            root / "holdout.lock",
-            manifest.run_id,
-            selected_config_id=str(selection["selected_config_id"]),
-            result_path=root / "reports" / "final_holdout",
-            selection_id=str(selection["selection_id"]),
-            selected_full_dev_run_id=str(selection["selected_run_id"]),
-        )
     write_stage_record(
         run_root / "stage-record.json",
         stage=stage,
@@ -801,7 +1064,11 @@ def model_smoke_command(
 
 
 def _load_performance_input(
-    root: Path, path: Path
+    root: Path,
+    path: Path,
+    *,
+    corpus_text_hashes: Mapping[str, str],
+    development_qrels: Mapping[str, set[str]],
 ) -> tuple[tuple[Document, ...], dict[str, str]]:
     try:
         path.resolve().relative_to(root.resolve())
@@ -828,21 +1095,61 @@ def _load_performance_input(
             raise ValueError("performance sample document is malformed")
         docid = value.get("docid")
         text_value = value.get("text")
+        text_sha256 = value.get("text_sha256")
         label = value.get("relevance")
         if (
             not isinstance(docid, str)
             or not docid
             or not isinstance(text_value, str)
             or not text_value
+            or not isinstance(text_sha256, str)
             or label not in {"positive", "distractor"}
             or docid in labels
         ):
             raise ValueError("performance sample document fields are invalid")
+        if docid not in corpus_text_hashes:
+            raise ValueError("performance sample docid is absent from the corpus")
+        if text_sha256 != corpus_text_hashes[docid]:
+            raise ValueError("performance sample text hash does not match corpus")
+        expected_ids = development_qrels.get(str(label), set())
+        if docid not in expected_ids:
+            raise ValueError(
+                "performance sample relevance label is not in development qrels"
+            )
         documents.append(
             Document(docid=docid, text=text_value, url=str(value.get("url", "")))
         )
         labels[docid] = str(label)
     return tuple(documents), labels
+
+
+def _load_performance_validation(
+    config: object, development_qids: set[int]
+) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """Build corpus hashes and positive/distractor qrel sets from private data."""
+
+    source_manifest = _load_document_source_manifest(config)
+    corpus_text_hashes = {
+        document.docid: hashlib.sha256(document.text.encode("utf-8")).hexdigest()
+        for document in iter_documents(source_manifest)
+    }
+    qrel_manifest = _load_query_source_manifest(config)
+    qrel_files = qrel_manifest.files.get("qrels", ())
+    positive: set[str] = set()
+    for source in qrel_files:
+        source_path = source.path if isinstance(source, SourceFile) else source
+        if source_path.name not in {"qrel_evidence.txt", "qrel_golds.txt"}:
+            continue
+        for line in source_path.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if len(fields) < 4 or int(fields[0]) not in development_qids:
+                continue
+            if int(fields[3]) > 0:
+                positive.add(fields[2])
+    return corpus_text_hashes, {
+        "positive": positive,
+        "distractor": set(corpus_text_hashes) - positive,
+    }
 
 
 @app.command("performance")
@@ -869,10 +1176,20 @@ def performance_sample_command(
     config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
     completed = _read_stage_status(_private_stage_status(loaded))
     assert_stage_ready("performance_sample", completed, config_sha256=config_hash)
-    _load_split_provenance(root, required=True)
+    development_qids, _holdout_qids, _split_hash = _load_split_provenance(
+        root, required=True
+    )
     if gpu_rate_usd <= 0 or cost_cap_usd <= 0:
         raise ValueError("GPU rate and cost cap must be positive")
-    documents, labels = _load_performance_input(root, sample_manifest)
+    corpus_text_hashes, development_qrels = _load_performance_validation(
+        loaded, {int(qid) for qid in development_qids}
+    )
+    documents, labels = _load_performance_input(
+        root,
+        sample_manifest,
+        corpus_text_hashes=corpus_text_hashes,
+        development_qrels=development_qrels,
+    )
     started = time.monotonic()
     tokenizer = _load_qwen_tokenizer()
     adapter = load_embedding_model(model)
@@ -900,28 +1217,47 @@ def performance_sample_command(
             f"performance sample exceeds cost cap: {cost_usd:.6f} > "
             f"{cost_cap_usd:.6f} USD"
         )
-    workload_root = root / "runs" / "workloads" / "performance_sample"
-    workload_root.mkdir(parents=True, exist_ok=True)
-    metrics_path = workload_root / "metrics.json"
-    metrics_bytes = canonical_json(result) + b"\n"
-    metrics_path.write_bytes(metrics_bytes)
-    workload = {
-        "schema": "mast-stage-workload-v1",
-        "stage": "performance_sample",
-        "status": "completed",
-        "metrics_artifact": str(metrics_path),
-        "metrics_sha256": hashlib.sha256(metrics_bytes).hexdigest(),
-        "sample_manifest_sha256": _file_sha256(sample_manifest, required=True),
-        "work_seconds": work_seconds,
-        "gpu_hours": gpu_hours,
-        "cost_usd": cost_usd,
+    completed = _read_stage_status(_private_stage_status(loaded))
+    upstream_ids = tuple(
+        str(record["run_id"])
+        for record in completed
+        if str(record.get("stage", ""))
+        in {"fixture", "performance_sample", "shard_screen", "full_dev"}
+    )
+    source_manifest_sha256 = _file_sha256(
+        root / "sources" / "source-manifest.json", required=True
+    )
+    _development_qids, _holdout_qids, qid_partition_sha256 = _load_split_provenance(
+        root, required=True
+    )
+    provenance = {
+        "config_sha256": config_hash,
+        "source_manifest_sha256": source_manifest_sha256,
+        "qid_partition_sha256": qid_partition_sha256,
         "model_revision": str(adapter.model_revision),
         "tokenizer_revision": str(adapter.tokenizer_revision),
         "reranker_revision": str(reranker_adapter.model_revision),
         "container_digest": container_digest,
+        "upstream_manifest_ids": list(upstream_ids),
+        "index_sha256": "not-applicable",
+        "candidate_sha256": "not-applicable",
+        "sample_manifest_sha256": _file_sha256(sample_manifest, required=True),
     }
-    workload_path = workload_root / "workload-result.json"
-    workload_path.write_bytes(canonical_json(workload) + b"\n")
+    metrics = {
+        "schema": "mast-performance_sample-metrics-v1",
+        "provenance": provenance,
+        "result": result,
+    }
+    workload = write_measured_workload(
+        root=root,
+        stage="performance_sample",
+        provenance=provenance,
+        metrics=metrics,
+        work_seconds=work_seconds,
+        gpu_hours=gpu_hours,
+        cost_usd=cost_usd,
+    )
+    workload_path = Path(workload["workload_path"])
     typer.echo(
         f"performance workload complete: documents={len(documents)} "
         f"gpu_hours={gpu_hours:.8f} cost_usd={cost_usd:.6f} "

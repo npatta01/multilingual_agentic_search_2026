@@ -1,7 +1,8 @@
 {
   "schema": "mast-task11-performance-sample-manifest-v2",
   "scope": "validated_mast_corpus_shard_0000_sample",
-  "sample_sha256": "d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c",
+  "sample_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
+  "probe_input_sha256": "d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c",
   "sample_documents": 200,
   "relevance_labels": {
     "positive": 100,
@@ -15,26 +16,26 @@
   },
   "source_token_count": {
     "total": 927084,
-    "p50": 1681,
+    "p50": 1663,
     "p95": 17939.45,
     "max": 92861
   },
   "chunk_grids": {
     "512-64": {
-      "passage_count": 2144,
-      "embedded_token_count": 1051500
+      "passage_count": 2431,
+      "embedded_token_count": 1069868
     },
     "1024-128": {
-      "passage_count": 1113,
-      "embedded_token_count": 1043948
+      "passage_count": 1198,
+      "embedded_token_count": 1054828
     },
     "2048-256": {
-      "passage_count": 611,
-      "embedded_token_count": 1032300
+      "passage_count": 640,
+      "embedded_token_count": 1039724
     },
     "4096-512": {
-      "passage_count": 372,
-      "embedded_token_count": 1015148
+      "passage_count": 377,
+      "embedded_token_count": 1017708
     }
   },
   "embedding": {
@@ -51,6 +52,28 @@
     "pooling": "last_non_padding_hidden_state",
     "normalized": true,
     "batch_size": 8
+  },
+  "probe_raw_measurements": {
+    "source_token_p50": 1681,
+    "grids": {
+      "512-64": {"passage_count": 2144, "embedded_token_count": 1051500},
+      "1024-128": {"passage_count": 1113, "embedded_token_count": 1043948},
+      "2048-256": {"passage_count": 611, "embedded_token_count": 1032300},
+      "4096-512": {"passage_count": 372, "embedded_token_count": 1015148}
+    },
+    "note": "Raw A40 probe used token-slice accounting; committed sampler uses canonical paragraph-aware chunking and is authoritative for stored sample strata/counts."
+  },
+  "committed_sampler": {
+    "script": "src/mast_retrieval/chunking.py::_token_offsets + chunk_document",
+    "sample_documents": 200,
+    "source_token_p50": 1663,
+    "sample_totals": {
+      "512-64": {"passage_count": 2431, "embedded_token_count": 1069868},
+      "1024-128": {"passage_count": 1198, "embedded_token_count": 1054828},
+      "2048-256": {"passage_count": 640, "embedded_token_count": 1039724},
+      "4096-512": {"passage_count": 377, "embedded_token_count": 1017708}
+    },
+    "note": "The sample grid totals are the committed paragraph-aware sampler output; full-corpus cost uses validated document-count scaling from this stratified sample."
   },
   "reranking": {
     "model_id": "Qwen/Qwen3-Reranker-0.6B",

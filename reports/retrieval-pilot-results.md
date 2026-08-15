@@ -2,127 +2,117 @@
 
 ## Status: BLOCKED
 
-The corrected run stopped at the paid cost gate. Full revision-pinned source
-acquisition and query preparation succeeded, and a real 200-document sample
-was measured on an auto-terminating public A40. The measured projection for
-the complete staged plan is **$43.2111**, while the remaining cap is at most
-**$11.87**. No shard, model, reranker, full-development, or holdout GPU job
-was launched.
+The corrected run stopped at the paid cost gate before shard GPU work. Full
+revision-pinned source acquisition, query-catalog validation, the exact frozen
+split, and a 200-document performance sample completed. The planned paid jobs
+are estimated at **$36.33 / $45.49 / $56.95** lower/central/upper, while the
+conservative remaining cap is **$11.8377**. No shard, model, reranker,
+full-development, or holdout GPU job was launched.
 
 ## Corrected source and split evidence
 
 - `prepare-sources --config configs/pilot.toml` performed full downloads and
-  validation: 100,195 documents, 50 source qids, and five pinned source
-  revisions. The source manifest SHA-256 is
+  row-level validation: 100,195 documents, 50 source qids, and five pinned
+  source revisions. Source manifest SHA-256:
   `3f7db77dfe97c72830db6c331dd3a0f371fecc321e66901b0e0c5b817b8ef85c`.
-- `prepare-queries --metadata-only` built metadata from the validated catalog
-  without decrypting or writing query text. All 21 language catalogs contain
-  the same 50 source qids. The exact seed is `mast-2026-pilot-v1`.
+- Query metadata came from the validated catalog. All 21 languages share the
+  exact 50 source qids; the split schema/seed is `mast-2026-pilot-v1`.
 - The frozen split is 30 development / 20 holdout. Development digest:
   `e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`.
   Holdout digest:
-  `900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+  `900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
   Only counts and digests are tracked; holdout text and metrics were not read.
-- The old tracked result/manifests that represented `range(50)` as a
-  benchmark split were replaced. Private source, query, qrel, and sample
-  files remain ignored under `artifacts/private`.
+- The earlier `range(50)` result/manifests remain invalidated. Private source,
+  query, qrel, and sample files remain ignored under `artifacts/private`.
 
-## Verification and implementation fixes
+## Verification and orchestration fixes
 
-The local gate passed:
+The round-2 code was repaired test-first. Non-fixture `run-stage` now requires
+one content-addressed, checksum-valid workload with stage-specific metrics,
+complete provenance, finite numeric fields, and positive measured work/GPU
+cost. The performance command writes that workload format. The new
+`execute_final_holdout` path acquires the exclusive lock immediately before
+the producer callback, finalizes immutable metrics/results, and removes the
+lock/partial workload on failure; a second invocation cannot read holdout.
+Selection identity, full-development run identity, source/split/model/index,
+candidate, and upstream IDs are bound into provenance. Synthetic contract
+tests cover lock-before-reader, retry-after-failure, immutable finalization,
+non-fixture workload evidence, and adversarial non-finite/provenance values.
 
-```text
-uv run ruff check .  -> All checks passed!
-uv run mypy src      -> Success: no issues found in 22 source files
-uv run pytest -q     -> 156 passed
-```
+The performance module derives strata from measured tokenizer lengths and
+relevance labels, validates nonzero vector dimensions and exact returned
+shapes, and converts Linux `ru_maxrss` KiB to bytes without a size heuristic.
+Performance inputs now validate document IDs/text hashes against the full
+private corpus and positive/distractor membership against development qrels.
 
-The performance path and stage runner were repaired test-first. Non-fixture
-`run-stage` now requires a completed workload, a positive measured work/GPU
-cost record, and a checksum-valid metrics artifact. The performance command
-writes a private content-addressed workload record. The performance module
-derives length strata from measured tokenizer lengths and relevance labels,
-validates nonzero declared dimensions and exact returned vector shapes, and
-does not accept an untrusted `sample_label`. Metadata-safe adversarial tests
-cover missing/unknown labels and wrong vector shapes. Holdout remains
-fail-closed; no final-holdout workload can pass without the lock/selection
-path immediately adjacent to the one-shot operation.
+## Representative sample and replay evidence
 
-## Representative actual sample
+The sample contains 200 validated shard-0000 documents: 100 qrel positives and
+100 distractors, balanced across short, median, long, and extreme measured
+length strata. The sanitized manifest is
+[`task11-performance-sample.json`](manifests/task11-performance-sample.json).
 
-The sample contains 200 validated shard-0000 documents: 100 qrel positives
-and 100 distractors, balanced across short, median, long, and extreme measured
-token strata. Its private input SHA-256 is
-`d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c`.
-Sanitized measurements are in
-`reports/manifests/task11-performance-sample.json`.
-
-| measurement | result |
+| measurement | committed sampler / measured probe |
 | --- | ---: |
-| source tokens | 927,084 (p50 1,681; p95 17,939.45; max 92,861) |
-| 512/64 passages; embedded tokens | 2,144; 1,051,500 |
-| 1024/128 passages; embedded tokens | 1,113; 1,043,948 |
-| 2048/256 passages; embedded tokens | 611; 1,032,300 |
-| 4096/512 passages; embedded tokens | 372; 1,015,148 |
+| source tokens | 927,084 (p50 1,663 committed; raw probe p50 1,681) |
+| committed embedded tokens, 512/64 | 1,069,868 |
+| committed embedded tokens, 1024/128 | 1,054,828 |
+| committed embedded tokens, 2048/256 | 1,039,724 |
+| committed embedded tokens, 4096/512 | 1,017,708 |
+| raw probe grid passages | 2,144 / 1,113 / 611 / 372 |
 | Qwen3-Embedding-8B throughput | 5,099.693 tokens/s; 4,096 dimensions |
 | Qwen3-Reranker-0.6B | 174 realistic pairs; 47.556 pairs/s |
 | CUDA peak allocation | 15.10 GiB embedding; 4.28 GiB reranking |
 | measured workload wall time | 247.2405 s |
 
-The remote runtime used the public image tag
-`runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404`. A public registry lookup
-after teardown resolved that tag to OCI digest
-`sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f`;
-the digest was not captured inside the ephemeral pod, so the tag-to-digest
-association is recorded as post-run provenance rather than asserted as an
-in-pod capture.
-It used an A40, Python 3.12.3, Torch 2.9.1+cu128, CUDA 12.8,
-Transformers 4.51.3, float16, batch size 8, model-card last-token pooling
-and normalization for embedding. The measured script SHA-256 and lockfile
-SHA-256 are recorded in the manifest. No service port beyond management SSH
-was exposed.
+The raw A40 probe used the public pinned runtime and management SSH only.
+Runtime, model revisions, dtype, batch size, pooling, CUDA peaks, script hash,
+lock hash, raw manifest hash, and integrity hash are in the sanitized manifest.
+The repaired CLI/stage path was then replayed against the validated sample with
+deterministic contract adapters. Its workload, metrics, stage record, and run
+manifest hashes are retained in
+[`task11-performance-replay.json`](manifests/task11-performance-replay.json);
+that replay is orchestration evidence, not model-throughput evidence.
 
 ## Cost gate arithmetic
 
-The projection is content-addressed in
-`reports/manifests/task11-cost-projection.json`. It scales each grid's
-measured embedded tokens by the exact validated shard/full-corpus document
-counts and divides by the measured 5,099.693 tokens/s, then multiplies GPU
-hours by $0.44. It uses the measured 47.556 pairs/s for reranking. The
-unmeasured models use that measured rate only as an explicit proxy; this is
-already sufficient to stop safely.
+The content-addressed projection is in
+[`task11-cost-projection.json`](manifests/task11-cost-projection.json). It
+weights the committed sample grid token totals by the validated shard/full
+document populations, uses the measured Qwen and reranker rates, counts all 20
+native variants plus MT and oracle conditions, and includes 100 documents × 2
+passages per query. Translation is an explicit measured/proxy range; oracle
+and BM25 paid GPU cost is zero. Unmeasured models use explicit throughput
+proxies rather than fabricated measurements.
 
-| planned paid stage | projected USD |
-| --- | ---: |
-| Qwen four-grid shard sweep | 7.1063 |
-| three remaining embedding models × two selected grids | 10.7829 |
-| translation/BM25 controls (no paid GPU launched) | 0.0000 |
-| two rerankers × two finalists on shard development | 0.0617 |
-| two finalists on full development corpus | 25.2500 |
-| one holdout reranking pass (index reused) | 0.0103 |
-| total arithmetic projection | **43.2111** |
+| planned paid stage | lower | central | upper |
+| --- | ---: | ---: | ---: |
+| Qwen four-grid shard sweep | $5.74 | $7.17 | $8.97 |
+| three-model shard sweep | $8.75 | $10.93 | $13.67 |
+| native + MT + oracle/BM25 controls | $0.02 | $0.11 | $0.22 |
+| two rerankers × two finalists | $1.09 | $1.36 | $1.70 |
+| two full-development finalists | $20.55 | $25.69 | $32.11 |
+| one selected-system holdout pass | $0.18 | $0.23 | $0.28 |
+| **planned jobs total** | **$36.33** | **$45.49** | **$56.95** |
 
-Even the known subset consisting of the four-grid shard sweep plus one
-full-corpus Qwen finalist is $19.7313, above the $11.87 cap before any
-unmeasured model work. The minimal recommended next-stage budget is $7.11
-for the shard chunk sweep alone, followed by a new gate.
-
-The actual Task 11 sample workload cost computed from 247.2405 seconds at
-$0.44/hour is $0.0302183. The observed same-day provider billing bucket was
-266,094 ms, or $0.0325226 at the same rate; Task 10's prior smoke estimate was
-$0.0198. The provider bucket is retained as an audit value, not substituted
-for the arithmetic projection.
+Accounting includes Task 10's `$0.0198` smoke estimate, an invalid first
+Task 11 range of `$0.01272–$0.11` (no confirmed invoice), and the corrected
+sample's observed provider bucket of `$0.0325226` (arithmetic workload cost
+`$0.0302183`). The remaining cap is therefore `$11.8377–$11.9350`, with
+`$11.8863` central. A separately approved next-stage budget should be capped at
+`$10.00` to preserve margin; the Qwen shard-only estimate itself ranges
+`$5.74–$8.97`. No new paid job was started under this report.
 
 ## Teardown and boundaries
 
-Pod `ags4hvgils04z6` had an automatic 15-minute termination guard, was
-explicitly deleted after the manifest was copied and checksum-verified, and
-`runpodctl pod list` returned `[]`. No credentials or private plaintext were
-transferred to tracked artifacts. Completed stages are fixture validation,
-full source validation/query metadata preparation, corrected split freeze,
-and the representative performance sample. The following remain unrun:
-shard screening, chunk selection, model sweep, translation/BM25 comparisons,
-reranker finalists, full development confirmation, and final holdout.
+The prior A40 pod had a 15-minute auto-termination guard, was explicitly
+deleted, and `runpodctl pod list` returned `[]`. No credentials or private
+plaintext were transferred to tracked artifacts. Completed stages are fixture
+validation, full source validation/query metadata preparation, corrected split
+freeze, the real performance probe, and the repaired structural replay. The
+following remain unrun: shard screening, chunk selection, model sweep,
+translation/BM25 comparisons, reranker finalists, full development
+confirmation, and final holdout.
 
 No relevance quality metrics or holdout-derived evidence exist. This is a
 legitimate cost-gate block, not a quality result.

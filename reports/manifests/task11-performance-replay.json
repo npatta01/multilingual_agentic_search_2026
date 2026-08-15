@@ -1,0 +1,30 @@
+{
+  "schema": "mast-task11-performance-replay-v1",
+  "status": "validated_structural_replay",
+  "source_sample_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
+  "private_workload": {
+    "workload_id": "3922584d59ab5341f7c9d685e4b463b3ff906ecce6f6897895f8d8ff1408c32a",
+    "workload_result_sha256": "7c5b9e5c09f27af914bac43edfd1ed83358ceab0cdd434a253ca8f6b6f29171e",
+    "metrics_sha256": "a12a93be0c40f4a05524033a01515dd7b3a54b72925065c75f7a0b40baf9ff32",
+    "stage_record_sha256": "fce0408b78040546ebd5d496a5db3bda2374bcdab5a1fceef177e64baee40d1c",
+    "run_manifest_sha256": "96bd5af6070a7c0490369a45d6bc7433b1796b2eef53dd737c0c372458950e25",
+    "run_id": "9a9512f7667500ab7e136164d973a46851d3e423ffba9a1535da4aabacc01bb6",
+    "fake_adapters": true,
+    "paid_gpu_cost_usd": 0.0,
+    "note": "The repaired CLI performance and run-stage paths were exercised against the validated private sample with deterministic contract adapters. It proves corpus/qrel validation, provenance, content-addressing, and stage-record gates; it is not model throughput evidence."
+  },
+  "real_probe": {
+    "raw_manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee",
+    "raw_manifest_integrity_sha256": "34e208ae5da6ba4a81f655068aa2ad3f8eeb7f0c743d3b55b255f13c75afacd6",
+    "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
+    "dependency_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751",
+    "model_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "reranker_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "holdout_opened": false
+  },
+  "privacy": {
+    "tracked_plaintext": false,
+    "tracked_credentials": false,
+    "tracked_private_artifacts": false
+  }
+}

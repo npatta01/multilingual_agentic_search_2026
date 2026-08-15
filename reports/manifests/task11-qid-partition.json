@@ -11,7 +11,7 @@
   "language_count": 21,
   "all_languages_share_exact_qid_set": true,
   "development_sha256": "e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de",
-  "holdout_sha256": "900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
+  "holdout_sha256": "900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
   "holdout_opened": false,
   "holdout_metrics_read": false,
   "holdout_text_read": false

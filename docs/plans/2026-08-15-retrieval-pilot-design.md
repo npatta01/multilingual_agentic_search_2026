@@ -278,7 +278,7 @@ acquisition and validation (100,195 documents), built query metadata from the
 actual catalog, and froze the 30/20 split before relevance-aware work. All 21
 language catalogs share the same 50 source qids. Development digest:
 `e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`;
-holdout digest: `900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+holdout digest: `900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
 Holdout text and metrics were not read.
 
 A 200-document actual shard sample was measured on an auto-terminating public
@@ -289,10 +289,13 @@ repaired non-fixture stage runner requires checksum-valid measured workload
 artifacts, and the performance CLI writes the private content-addressed
 workload record.
 
-The run stopped before shard GPU work because the arithmetic full-plan
-projection is $43.2111 versus at most $11.87 remaining. Even the known
-four-grid shard sweep plus one full-corpus Qwen finalist is $19.7313. The
-public A40 pod was explicitly deleted and `runpodctl pod list` returned `[]`.
-No shard, model, reranker, full-development, or holdout metrics exist. See
-`reports/retrieval-pilot-results.md`, its JSON aggregate, and sanitized
-manifests for the evidence and gate arithmetic.
+The run stopped before shard GPU work because the revised lower/central/upper
+planned-job estimate is $36.33 / $45.49 / $56.95 versus a conservative
+$11.8377 remaining cap. The estimate weights committed sample token totals to
+validated shard/full populations, counts all 20 native variants plus MT/oracle,
+and uses explicit proxies for unmeasured models and translation. A repaired
+CLI/stage structural replay is retained separately from the real A40
+throughput probe. The public A40 pod was explicitly deleted and
+`runpodctl pod list` returned `[]`. No shard, model, reranker, full-development,
+or holdout metrics exist. See `reports/retrieval-pilot-results.md`, its JSON
+aggregate, and sanitized manifests for the evidence and gate arithmetic.

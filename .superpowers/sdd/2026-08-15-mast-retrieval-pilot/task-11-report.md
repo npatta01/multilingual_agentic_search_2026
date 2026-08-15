@@ -82,7 +82,7 @@ qids. The frozen split uses seed `mast-2026-pilot-v1`, with 30 development and
 20 holdout IDs. The development digest is
 `e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`; the
 holdout digest is
-`900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+`900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
 Only counts and digests were retained; holdout text and metrics were not read.
 
 The stage runner and performance path were repaired TDD-first. Every
@@ -101,8 +101,42 @@ realistic reranking lengths, CUDA peaks, runtime digest, script hash, and
 cost arithmetic are recorded in `reports/manifests/`.
 
 The corrected run is **BLOCKED** at the arithmetic cost gate before shard GPU
-work. The complete staged projection is $43.2111 against at most $11.87
-remaining. Even the measured-Qwen four-grid shard sweep plus one full-corpus
-finalist is $19.7313. The pod was auto-terminated/deleted, and the final
-Runpod list was empty. See the corrected sanitized report and JSON aggregate
-under `reports/`.
+work. The exact-dollar values in this historical fix-round-1 paragraph were
+invalidated by fix round 2; the current lower/central/upper estimate and
+remaining-cap accounting are in the appended section and sanitized manifests.
+The pod was auto-terminated/deleted, and the final Runpod list was empty. See
+the corrected sanitized report and JSON aggregate under `reports/`.
+
+## Fix round 2 — executor, evidence, and conservative cost gate
+
+Round 1's exact-dollar projection was invalidated. The repaired workload
+format is content-addressed (`mast-stage-workload-v2`) and exclusive, with
+checksum-bound stage metrics, finite numeric validation, runtime/source/split/
+model/index/candidate/upstream provenance, and positive measured work/GPU/cost
+fields. Non-fixture `run-stage` cannot synthesize a passed record. Shard and
+full-development stages fail clearly until a real producer writes this
+artifact. The final-holdout executor now verifies the selection chain, acquires
+the lock immediately before its producer callback, writes immutable metrics and
+result artifacts, and removes the lock and partial workload on failed retries.
+The contract tests cover this path without reading holdout data.
+
+The validated 200-document sample was replayed through the repaired CLI/stage
+path with deterministic contract adapters. Its private workload, metrics, stage
+record, and run-manifest hashes are retained in
+`reports/manifests/task11-performance-replay.json`; this is orchestration
+evidence, not throughput evidence. The actual public A40 probe remains the
+throughput source. The committed sampler reconciles sample p50 to 1,663 tokens
+and embedded totals to 1,069,868 / 1,054,828 / 1,039,724 / 1,017,708 for the
+four grids; the raw probe's token-slice counts are retained separately.
+
+The revised projection uses measured sample totals weighted to validated
+shard/full populations, all 20 native variants plus MT/oracle, 100 candidates
+and two passages per query, and explicit ranges for unmeasured models and
+translation. Planned paid jobs are `$36.33 / $45.49 / $56.95` lower/central/
+upper. Including Task 10, the unconfirmed invalid-first-run range, and the
+corrected sample billing bucket leaves `$11.8377–$11.9350`; `$10.00` is the
+safe cap for a separately approved next-stage run. No shard, model, full-dev,
+or holdout GPU work was launched. The pod list was explicitly confirmed empty.
+
+Final verification: `uv run pytest -q` — 163 passed; `uv run ruff check .` —
+all checks passed; `uv run mypy src` — no issues in 23 source files.

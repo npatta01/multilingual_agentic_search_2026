@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import platform
 import resource
 import time
 from collections.abc import Mapping, Sequence
@@ -27,7 +28,9 @@ _RELEVANCE_LABELS = frozenset({"positive", "distractor"})
 def _peak_rss_bytes() -> int:
     usage = resource.getrusage(resource.RUSAGE_SELF)
     value = int(usage.ru_maxrss)
-    return value * 1024 if value < 10_000_000 else value
+    if platform.system() == "Linux":
+        return value * 1024
+    return value
 
 
 def _peak_cuda_bytes() -> int:

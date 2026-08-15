@@ -1,16 +1,19 @@
 {
-  "schema": "mast-retrieval-pilot-task11-v2",
+  "schema": "mast-retrieval-pilot-task11-v3",
   "status": "BLOCKED",
   "blocked_at": "cost_gate_before_shard_screen",
-  "completed_stage": "performance_sample",
+  "completed_stage": "performance_sample_and_structural_cli_replay",
   "next_stage": "shard_screen",
   "local_verification": {
-    "ruff": "passed",
-    "mypy": "passed",
-    "pytest": "156 passed"
+    "status": "passed",
+    "pytest": "163 passed in 1.85s",
+    "ruff": "All checks passed",
+    "mypy": "Success: no issues found in 23 source files",
+    "commands": ["uv run pytest -q", "uv run ruff check .", "uv run mypy src"]
   },
   "source_validation": {
     "status": "validated",
+    "acquisition": "full prepare-sources download and row-level validation; not metadata-only",
     "document_count": 100195,
     "query_id_count": 50,
     "language_count": 21,
@@ -22,11 +25,10 @@
       "multilingual_queries": "a03771f51db22a0385e1ee36ff2776f11092ec53",
       "indic_queries": "8136627a451329a860ecde6a67029136c4233f4f",
       "qrels": "046949032b0328319cc9a02663a759ec601d9402"
-    },
-    "acquisition": "full prepare-sources download and row-level validation; not metadata-only"
+    }
   },
   "qid_partition": {
-    "seed": "mast-2026-pilot-v1",
+    "schema": "mast-2026-pilot-v1",
     "development_count": 30,
     "holdout_count": 20,
     "qid_count": 50,
@@ -34,27 +36,28 @@
     "all_languages_share_exact_qid_set": true,
     "partition_artifact_sha256": "0217adcd76337513397be768eac0f2aa21be82a96012355a9d76f55d4bc4d86d",
     "development_sha256": "e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de",
-    "holdout_sha256": "900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
+    "holdout_sha256": "900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
     "holdout_opened": false,
     "holdout_text_or_metrics_read": false
   },
   "performance_sample": {
-    "scope": "validated_mast_corpus_shard_0000_sample",
-    "sample_sha256": "d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c",
+    "manifest": "reports/manifests/task11-performance-sample.json",
+    "replay_manifest": "reports/manifests/task11-performance-replay.json",
+    "sample_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
     "documents": 200,
     "positive_documents": 100,
     "distractor_documents": 100,
-    "length_strata": {
-      "short": 50,
-      "median": 50,
-      "long": 50,
-      "extreme": 50
-    },
+    "length_strata": {"short": 50, "median": 50, "long": 50, "extreme": 50},
     "source_tokens_total": 927084,
-    "source_tokens_p50": 1681,
-    "source_tokens_p95": 17939.45,
-    "source_tokens_max": 92861,
-    "grids": {
+    "source_tokens_p50_committed_sampler": 1663,
+    "source_tokens_p50_raw_probe": 1681,
+    "committed_embedded_tokens": {
+      "512-64": 1069868,
+      "1024-128": 1054828,
+      "2048-256": 1039724,
+      "4096-512": 1017708
+    },
+    "raw_probe_grids": {
       "512-64": {"passages": 2144, "embedded_tokens": 1051500},
       "1024-128": {"passages": 1113, "embedded_tokens": 1043948},
       "2048-256": {"passages": 611, "embedded_tokens": 1032300},
@@ -67,34 +70,20 @@
     "embedding_cuda_peak_bytes": 16221561856,
     "reranking_cuda_peak_bytes": 4600354816,
     "working_set_peak_bytes": 20748472320,
-    "manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee"
-  },
-  "runtime": {
-    "image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
-    "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
-    "image_digest_capture": "public registry lookup after pod teardown; launch used the pinned public tag",
-    "gpu": "NVIDIA A40",
-    "gpu_rate_usd_per_hour": 0.44,
-    "torch": "2.9.1+cu128",
-    "cuda": "12.8",
-    "python": "3.12.3",
-    "transformers": "4.51.3",
+    "runtime_image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
     "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
-    "uv_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751",
-    "management_port_only": true
+    "dependency_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751",
+    "corrected_sample_workload_cost_usd": 0.0325226,
+    "repaired_cli_stage_status": "passed_with_deterministic_contract_adapters; not model evidence"
   },
   "cost": {
-    "task10_smoke_estimate_usd": 0.0198,
-    "task11_performance_sample_measured_gpu_hours": 0.06867792559891112,
-    "task11_performance_sample_arithmetic_cost_usd": 0.030218287263520893,
-    "provider_billing_bucket_ms": 266094,
-    "provider_billing_bucket_cost_usd": 0.0325226,
-    "remaining_cap_upper_bound_usd": 11.87,
-    "full_plan_projection_usd": 43.21112011040999,
-    "minimum_known_cost_before_unmeasured_jobs_usd": 19.731263670409668,
-    "over_cap_usd": 31.34112011040999,
     "projection_manifest": "reports/manifests/task11-cost-projection.json",
-    "recommended_minimum_next_stage_budget_usd": 7.11
+    "planned_paid_jobs_lower_usd": 36.32694736735451,
+    "planned_paid_jobs_central_usd": 45.491184209193136,
+    "planned_paid_jobs_upper_usd": 56.94648026149142,
+    "remaining_cap_conservative_usd": 11.8376774,
+    "safe_next_stage_cap_usd": 10.0,
+    "unsupported_exact_minimum_removed": true
   },
   "stages_not_run": [
     "shard_chunk_sweep",
@@ -106,15 +95,15 @@
     "final_holdout"
   ],
   "resources": {
-    "performance_pod": "ags4hvgils04z6",
+    "prior_performance_pod": "ags4hvgils04z6",
     "auto_termination_guard": "15 minutes",
     "deleted": true,
     "final_pod_list": []
   },
   "concerns": [
-    "No relevance metrics were produced because the arithmetic cost gate fired before shard work.",
-    "Harrier, Octen, Indic embedding, and Qwen3-Reranker-4B throughputs were not measured; the full projection uses the measured Qwen/A40 rates as an explicit proxy and is therefore a gate lower-bound decision, not a final invoice.",
-    "The public image digest was resolved from the public registry after the pod run; the project OCI image was not published or transferred.",
+    "The corrected CLI replay uses deterministic contract adapters; the real A40 probe is the only model-throughput evidence.",
+    "Unmeasured embedding models, the 4B reranker, and NLLB translation are represented by explicit ranges, not claimed measurements.",
+    "The planned job range exceeds the remaining cap before any shard/model/full/holdout GPU work, so no new pod was launched.",
     "No holdout plaintext, holdout metrics, or holdout-derived artifact was opened."
   ]
 }

@@ -5,6 +5,7 @@ import hashlib
 import numpy as np
 import pytest
 
+import mast_retrieval.performance as performance_module
 from mast_retrieval.chunking import ChunkSpec
 from mast_retrieval.performance import run_performance_sample
 from mast_retrieval.types import Document
@@ -150,3 +151,14 @@ def test_performance_sample_rejects_undeclared_or_malformed_vectors() -> None:
             Reranker(),
             relevance_labels=labels,
         )
+
+
+def test_peak_rss_is_linux_kib_not_heuristically_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Usage:
+        ru_maxrss = 20_000_000
+
+    monkeypatch.setattr(performance_module.resource, "getrusage", lambda _kind: Usage())
+    monkeypatch.setattr(performance_module.platform, "system", lambda: "Linux")
+    assert performance_module._peak_rss_bytes() == 20_000_000 * 1024
