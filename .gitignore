@@ -1,0 +1,25 @@
+# Local environments and tool caches
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# Private benchmark data, decrypted queries, and model/index artifacts
+artifacts/private/
+data/private/
+data/decrypted/
+data/holdout/
+models/
+indexes/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.parquet
+*.arrow
+
+# Local credentials and runtime logs
+.env
+*.log

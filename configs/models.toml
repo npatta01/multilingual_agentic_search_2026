@@ -1,0 +1,44 @@
+# Model registry consumed by later adapter tasks. Revisions are resolved and
+# recorded in run manifests before model weights are downloaded.
+
+[embeddings.qwen3_8b]
+model_id = "Qwen/Qwen3-Embedding-8B"
+revision = "main"
+query_instruction = ""
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+
+[embeddings.harrier_0_6b]
+model_id = "microsoft/harrier-oss-v1-0.6b"
+revision = "main"
+query_instruction = ""
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+
+[embeddings.octen_8b]
+model_id = "Octen/Octen-Embedding-8B"
+revision = "main"
+query_instruction = ""
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+
+[embeddings.qwen_indic_v1]
+model_id = "LingoIITGN/qwen-indic-v1"
+revision = "main"
+query_instruction = ""
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+
+[rerankers.qwen3_0_6b]
+model_id = "Qwen/Qwen3-Reranker-0.6B"
+revision = "main"
+prompt = "model_card"
+
+[rerankers.qwen3_4b]
+model_id = "Qwen/Qwen3-Reranker-4B"
+revision = "main"
+prompt = "model_card"

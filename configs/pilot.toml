@@ -1,0 +1,16 @@
+# Reproducible defaults for the staged pilot. Private artifacts stay local.
+stage = "shard_screen"
+allow_holdout = false
+artifact_root = "artifacts/private"
+split_seed = "mast-2026-pilot-v1"
+retrieved_unique_docs = 200
+rerank_unique_docs = 100
+passages_per_document = 2
+chunks = [[512, 64], [1024, 128], [2048, 256], [4096, 512]]
+
+[source_revisions]
+mast_corpus = "8c0eab1689410716fe699083b4ea5898e7cc3673"
+tevatron_corpus = "b27b02bc3e45511b8b82a13e6f90ce761df726f6"
+multilingual_queries = "a03771f51db22a0385e1ee36ff2776f11092ec53"
+indic_queries = "8136627a451329a860ecde6a67029136c4233f4f"
+qrels = "046949032b0328319cc9a02663a759ec601d9402"
