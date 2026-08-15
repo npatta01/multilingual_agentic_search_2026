@@ -27,7 +27,9 @@ from mast_retrieval.models.hf_embedding import (
     load_model_registry,
     resolve_hub_revision,
 )
+from mast_retrieval.models.qwen_reranker import QwenReranker
 from mast_retrieval.queries import QueryPartition, build_query_catalog, qid_partition
+from mast_retrieval.reranking import rerank_documents
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
@@ -36,7 +38,7 @@ from mast_retrieval.translation import (
     read_translation_manifest,
     translate_catalog,
 )
-from mast_retrieval.types import Passage
+from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 _CONFIG_OPTION = typer.Option(..., "--config", exists=True, readable=True)
@@ -479,6 +481,201 @@ def _load_private_passages(path: Path) -> tuple[Passage, ...]:
     if not rows:
         raise ValueError("canonical passage file is empty")
     return tuple(rows)
+
+
+def _load_rerank_run(
+    config: Any, run_id: str
+) -> tuple[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]], ...]:
+    """Read private top-candidate records from a retrieval run artifact."""
+
+    if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id:
+        raise ValueError("run-id must be a non-empty path-safe identifier")
+    root = secure_artifact_root(config)
+    candidates = (
+        root / "runs" / run_id / "candidates.json",
+        root / "retrieval" / run_id / "candidates.json",
+        root / run_id / "candidates.json",
+        root / "runs" / run_id / "retrieval.json",
+    )
+    path = next((value for value in candidates if value.is_file()), None)
+    if path is None:
+        raise ValueError(
+            "retrieval candidate artifact is required; run retrieval first"
+        )
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("retrieval candidate artifact is malformed") from exc
+    rows = payload.get("queries") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("retrieval candidate artifact has no query rows")
+    parsed: list[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("retrieval query rows are malformed")
+        query_value = row.get("query")
+        query: str | QueryRecord
+        if isinstance(query_value, dict):
+            query = _query_record_from_dict(query_value)
+            qid = query.qid
+        elif isinstance(query_value, str) and query_value.strip():
+            query = query_value
+            qid = str(row.get("qid", ""))
+        else:
+            raise ValueError("retrieval query row is missing query condition")
+        documents = row.get("documents")
+        if not isinstance(documents, list):
+            raise ValueError("retrieval query row is missing candidate documents")
+        parsed.append(
+            (
+                qid,
+                query,
+                tuple(_ranked_document_from_dict(value) for value in documents),
+            )
+        )
+    return tuple(parsed)
+
+
+def _query_record_from_dict(value: dict[str, Any]) -> QueryRecord:
+    required = {"qid", "source_qid", "language", "condition", "text", "text_sha256"}
+    if set(value) != required:
+        raise ValueError("retrieval query condition schema is malformed")
+    if value["condition"] not in {"native", "mt_en", "oracle_en"}:
+        raise ValueError("retrieval query condition is unknown")
+    return QueryRecord(
+        qid=str(value["qid"]),
+        source_qid=str(value["source_qid"]),
+        language=str(value["language"]),
+        condition=value["condition"],
+        text=str(value["text"]),
+        text_sha256=str(value["text_sha256"]),
+    )
+
+
+def _ranked_document_from_dict(value: Any) -> RankedDocument:
+    if not isinstance(value, dict):
+        raise ValueError("retrieval candidate document is malformed")
+    passages = value.get("passages")
+    if not isinstance(passages, list):
+        raise ValueError("retrieval candidate document has no passages")
+    parsed_passages: list[ScoredPassage] = []
+    for scored in passages:
+        if not isinstance(scored, dict):
+            raise ValueError("retrieval scored passage is malformed")
+        passage_value = scored.get("passage", scored)
+        if not isinstance(passage_value, dict):
+            raise ValueError("retrieval passage is malformed")
+        required = {
+            "passage_id",
+            "docid",
+            "ordinal",
+            "start_char",
+            "end_char",
+            "text",
+            "text_sha256",
+        }
+        if set(passage_value) != required or "score" not in scored:
+            raise ValueError("retrieval passage schema is malformed")
+        parsed_passages.append(
+            ScoredPassage(
+                passage=Passage(
+                    passage_id=str(passage_value["passage_id"]),
+                    docid=str(passage_value["docid"]),
+                    ordinal=int(passage_value["ordinal"]),
+                    start_char=int(passage_value["start_char"]),
+                    end_char=int(passage_value["end_char"]),
+                    text=str(passage_value["text"]),
+                    text_sha256=str(passage_value["text_sha256"]),
+                ),
+                score=float(scored["score"]),
+            )
+        )
+    return RankedDocument(
+        docid=str(value["docid"]),
+        score=float(value["score"]),
+        passages=tuple(parsed_passages),
+    )
+
+
+def _write_rerank_output(
+    config: Any,
+    run_id: str,
+    model_name: str,
+    rows: tuple[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]], ...],
+    stats: tuple[dict[str, Any], ...],
+) -> Path:
+    """Persist doc IDs, scores, and condition metadata without private text."""
+
+    output = (
+        secure_artifact_root(config)
+        / "reranking"
+        / run_id
+        / model_name.replace("/", "_")
+        / "rankings.json"
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if len(stats) != len(rows):
+        raise ValueError("reranking stats must match query rows")
+    payload = {
+        "schema": "mast-reranking-v1",
+        "run_id": run_id,
+        "model": model_name,
+        "records": [
+            {
+                "qid": qid,
+                "condition": query.condition
+                if isinstance(query, QueryRecord)
+                else None,
+                "stats": row_stats,
+                "documents": [
+                    {"docid": document.docid, "score": document.score}
+                    for document in reranked
+                ],
+            }
+            for (qid, query, reranked), row_stats in zip(rows, stats, strict=True)
+        ],
+    }
+    output.write_text(
+        json.dumps(payload, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+    return output
+
+
+@app.command("rerank")
+def rerank_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    run_id: Annotated[str, typer.Option(..., "--run-id")],
+    model: Annotated[str, typer.Option(..., "--model")],
+) -> None:
+    """Rerank exactly the fixed candidate set from one private retrieval run."""
+
+    loaded = load_config(config)
+    candidates = _load_rerank_run(loaded, run_id)
+    reranker = QwenReranker.from_registry(model)
+    reranked_rows: list[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]]] = []
+    stats: list[dict[str, Any]] = []
+    for qid, query, documents in candidates:
+        if len(documents) != loaded.rerank_unique_docs:
+            raise ValueError(
+                "retrieval candidate count does not match reranking budget "
+                f"({len(documents)} != {loaded.rerank_unique_docs})"
+            )
+        reranked_rows.append((qid, query, rerank_documents(documents, reranker, query)))
+        latest_stats = getattr(reranker, "last_stats", None)
+        as_dict = getattr(latest_stats, "as_dict", None)
+        stats.append(as_dict() if callable(as_dict) else {})
+    output = _write_rerank_output(
+        loaded,
+        run_id,
+        model,
+        tuple(reranked_rows),
+        tuple(stats),
+    )
+    typer.echo(
+        f"rerank: model={model} run_id={run_id} queries={len(reranked_rows)} "
+        f"candidate_documents={sum(len(row[2]) for row in reranked_rows)} "
+        f"output={output}"
+    )
 
 
 @app.command("bm25")
