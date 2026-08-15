@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -21,12 +21,20 @@ from mast_retrieval.data import (
     secure_artifact_root,
 )
 from mast_retrieval.embedding import embed_shards
+from mast_retrieval.lexical import BM25Index, bm25_documents
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
     load_model_registry,
     resolve_hub_revision,
 )
-from mast_retrieval.queries import build_query_catalog, qid_partition
+from mast_retrieval.queries import QueryPartition, build_query_catalog, qid_partition
+from mast_retrieval.translation import (
+    NLLBTranslator,
+    iter_mt_queries,
+    read_translation_manifest,
+    translate_catalog,
+)
+from mast_retrieval.types import Passage
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 _CONFIG_OPTION = typer.Option(..., "--config", exists=True, readable=True)
@@ -365,6 +373,169 @@ def prepare_queries_command(
         f"development_qids={len(partition.development)} "
         f"holdout_qids={len(partition.holdout)} "
         f"artifact_root={source_manifest.root}"
+    )
+
+
+def _select_partition(catalog: Any, config: Any, name: str) -> QueryPartition:
+    """Load the frozen qid split and select one side without exposing qids."""
+
+    if name not in {"development", "holdout"}:
+        raise ValueError("partition must be development or holdout")
+    partition = qid_partition(catalog.qids, config.split_seed)
+    if name == "holdout" and not getattr(config, "allow_holdout", False):
+        raise ValueError("holdout is locked outside final_holdout stage")
+    return QueryPartition(
+        partition.development if name == "development" else partition.holdout,
+        frozenset(),
+    )
+
+
+@app.command("translate")
+def translate_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    partition: Annotated[
+        str,
+        typer.Option("--partition"),
+    ] = "development",
+    canary: Annotated[str, _CANARY_OPTION] = "",
+    model_revision: Annotated[
+        str,
+        typer.Option(
+            ...,
+            "--model-revision",
+            envvar="MAST_NLLB_MODEL_REVISION",
+            help="Immutable NLLB model commit hash; never printed with query text.",
+        ),
+    ] = "",
+    tokenizer_revision: Annotated[
+        str | None,
+        typer.Option("--tokenizer-revision", envvar="MAST_NLLB_TOKENIZER_REVISION"),
+    ] = None,
+) -> None:
+    """Create the frozen MT-English cache for one qid partition."""
+
+    loaded = load_config(config)
+    source_manifest = _load_query_source_manifest(loaded)
+    catalog = build_query_catalog(source_manifest, canary=canary)
+    selected = _select_partition(catalog, loaded, partition)
+    if not model_revision:
+        raise ValueError("an immutable NLLB model revision is required")
+    translator = NLLBTranslator(
+        model_revision=model_revision,
+        tokenizer_revision=tokenizer_revision,
+    )
+    output = secure_artifact_root(loaded) / "translations" / partition
+    manifest = translate_catalog(
+        catalog,
+        translator,
+        output,
+        canary=canary,
+        partition=selected,
+    )
+    typer.echo(
+        f"translation: condition=mt_en partition={partition} "
+        f"records={len(manifest.records)} manifest={manifest.path}"
+    )
+
+
+def _load_private_passages(path: Path) -> tuple[Passage, ...]:
+    """Read canonical passage rows without ever printing passage text."""
+
+    from mast_retrieval.data import _read_rows
+
+    rows: list[Passage] = []
+    for row in _read_rows(path):
+        required = {
+            "passage_id",
+            "docid",
+            "ordinal",
+            "start_char",
+            "end_char",
+            "text",
+            "text_sha256",
+        }
+        if set(row) != required:
+            raise ValueError("canonical passage schema is malformed")
+        if not all(
+            isinstance(row[key], str)
+            for key in ("passage_id", "docid", "text", "text_sha256")
+        ):
+            raise ValueError("canonical passage identifiers and text must be strings")
+        rows.append(
+            Passage(
+                passage_id=row["passage_id"],
+                docid=row["docid"],
+                ordinal=int(row["ordinal"]),
+                start_char=int(row["start_char"]),
+                end_char=int(row["end_char"]),
+                text=row["text"],
+                text_sha256=row["text_sha256"],
+            )
+        )
+    if not rows:
+        raise ValueError("canonical passage file is empty")
+    return tuple(rows)
+
+
+@app.command("bm25")
+def bm25_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    condition: Annotated[
+        str,
+        typer.Option(..., "--condition"),
+    ],
+    partition: Annotated[
+        str,
+        typer.Option("--partition"),
+    ] = "development",
+    shard: Annotated[str, typer.Option("--shard")] = "0000",
+    tokens: Annotated[int, typer.Option("--tokens")] = 1024,
+    canary: Annotated[str, _CANARY_OPTION] = "",
+) -> None:
+    """Run a deterministic lexical control over canonical private passages."""
+
+    if condition not in {"native", "mt_en", "oracle_en"}:
+        raise ValueError("condition must be native, mt_en, or oracle_en")
+    loaded = load_config(config)
+    source_manifest = _load_query_source_manifest(loaded)
+    catalog = build_query_catalog(source_manifest, canary=canary)
+    selected = _select_partition(catalog, loaded, partition)
+    if condition == "native":
+        queries = tuple(catalog.iter_condition("native", selected))
+    elif condition == "oracle_en":
+        queries = tuple(catalog.iter_condition("oracle_en", selected))
+    else:
+        manifest_path = (
+            secure_artifact_root(loaded)
+            / "translations"
+            / partition
+            / "translation-manifest.json"
+        )
+        manifest = read_translation_manifest(manifest_path)
+        queries = tuple(iter_mt_queries(manifest, canary=canary, partition=selected))
+    passage_path = (
+        secure_artifact_root(loaded)
+        / "passages"
+        / f"shard-{shard}"
+        / f"tokens-{tokens}.parquet"
+    )
+    passages = _load_private_passages(passage_path)
+    index = BM25Index(passages)
+    document_count = sum(
+        len(
+            bm25_documents(
+                index,
+                query,
+                unique_documents=loaded.retrieved_unique_docs,
+                max_passages=loaded.passages_per_document,
+            )
+        )
+        for query in queries
+    )
+    label = index.condition_label(queries[0]) if queries else condition
+    typer.echo(
+        f"bm25: condition={label} partition={partition} "
+        f"queries={len(queries)} document_rankings={document_count}"
     )
 
 

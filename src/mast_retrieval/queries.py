@@ -267,14 +267,36 @@ class QueryCatalog:
         )
 
     def iter_condition(
-        self, condition: Condition, partition: QueryPartition
+        self,
+        condition: Condition,
+        partition: QueryPartition,
+        *,
+        translation_manifest: Any = None,
+        canary: str | None = None,
     ) -> Iterator[QueryRecord]:
         """Yield model-ready records for one condition and immutable qid split."""
 
         if condition not in {"native", "oracle_en", "mt_en"}:
             raise ValueError("unknown query condition")
         if condition == "mt_en":
-            raise ValueError("mt_en is unavailable until the translation stage")
+            if (
+                translation_manifest is None
+                or not isinstance(canary, str)
+                or not canary
+            ):
+                raise ValueError(
+                    "mt_en requires a completed translation manifest and canary"
+                )
+            # Keep the import lazy: query catalog construction and synthetic
+            # native/oracle tests must not import an optional translation model.
+            from mast_retrieval.translation import iter_mt_queries
+
+            yield from iter_mt_queries(
+                translation_manifest,
+                canary=canary,
+                partition=partition,
+            )
+            return
         selected = {_decimal_qid(qid) for qid in partition.all}
         unknown = selected - self.qids
         if unknown:
@@ -298,6 +320,11 @@ class QueryCatalog:
                 )
             for entry in sorted(entries, key=lambda item: item.language):
                 yield self._record(entry, "native")
+
+    def iter_native(self, partition: QueryPartition) -> Iterator[QueryRecord]:
+        """Yield released native records for one frozen qid partition."""
+
+        yield from self.iter_condition("native", partition)
 
     def write_manifest(self, path: Path, partition: QueryPartition) -> None:
         """Write metadata only; no QueryRecord or plaintext field is serialized."""
