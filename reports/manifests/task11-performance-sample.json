@@ -1,0 +1,31 @@
+{
+  "schema": "mast-task11-performance-sample-manifest-v1",
+  "scope": "synthetic_proxy_only",
+  "remote_manifest_sha256": "a721079141ab61e1fac7ee0ebd855f144239440e816bad8097dca5dd3b88a9aa",
+  "remote_integrity_sha256": "f089f3365cda6a5de779064629e3142d530be166119b16f64f9cf73baccd525e",
+  "model_revisions": {
+    "Qwen/Qwen3-Embedding-8B": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "Qwen/Qwen3-Reranker-0.6B": "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+  },
+  "runtime": {
+    "image": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "image_digest": "not-captured",
+    "gpu": "NVIDIA A40",
+    "torch": "2.9.1+cu128",
+    "cuda": "12.8",
+    "python": "3.12.3"
+  },
+  "counts": {
+    "documents": 100,
+    "source_tokens": 180700,
+    "embedded_tokens": 204700,
+    "passages": 475,
+    "embedding_dimension": 4096,
+    "rerank_pairs": 100
+  },
+  "rates": {
+    "embedding_tokens_per_second": 4905.9459770685735,
+    "embedding_passages_per_second": 11.384095452306315,
+    "rerank_pairs_per_second": 183.93751922343725
+  }
+}

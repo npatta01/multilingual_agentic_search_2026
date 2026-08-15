@@ -1,6 +1,6 @@
 # MAST 2026 Retrieval Pilot Design
 
-**Status:** Approved direction; implementation pending review of this specification  
+**Status:** Approved direction; Task 11 execution blocked after the synthetic performance gate
 **Date:** 2026-08-15  
 **Phase:** Experiment  
 
@@ -270,3 +270,17 @@ Large corpora, decrypted queries, embeddings, and indexes remain untracked and p
 - Publishing decrypted queries, corpus text, or embeddings.
 - Treating shard `0000` performance as the official benchmark result.
 - Using the released English counterpart at runtime for a non-English query.
+
+## Task 11 execution status (2026-08-15)
+
+The staged execution stopped after local verification and a metadata-only
+performance sample. The private corpus, encrypted query rows, and qrels were
+not present in the approved artifact root, so no shard screening, full-corpus
+development confirmation, or holdout evaluation was opened. The 30/20 split
+was frozen before relevance-aware work; only its counts and digests are
+recorded. One public tag-based A40 pod ran synthetic inputs for the pinned
+Qwen3 embedding and reranker revisions, then was explicitly deleted; the
+final resource list was empty. The exact project OCI image was not executed
+remotely and the public tag digest was not captured. See
+`reports/retrieval-pilot-results.md` and its JSON/manifests for sanitized
+evidence and the stopping rationale.

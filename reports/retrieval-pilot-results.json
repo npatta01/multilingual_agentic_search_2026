@@ -1,0 +1,91 @@
+{
+  "schema": "mast-retrieval-pilot-task11-v1",
+  "status": "BLOCKED",
+  "completed_stage": "performance_sample",
+  "next_stage": "shard_screen",
+  "local_verification": {
+    "ruff": "passed",
+    "mypy": "passed",
+    "pytest": "150 passed"
+  },
+  "qid_partition": {
+    "development_count": 30,
+    "holdout_count": 20,
+    "artifact_sha256": "fc5973e343872dd1b45aa8a3b0b3a30d8423c6739f90cb239bcd98d556d376be",
+    "development_sha256": "31b03a36ed954f2db63ba82368f07343d073b304023337df8aa2136cb2451725",
+    "holdout_sha256": "2b88d514f810cd7aa163cc41c798cf0d165c220cbaa994d929eea1dbfce9c4c0"
+  },
+  "performance_sample": {
+    "scope": "synthetic_proxy_only",
+    "positive_and_distractor_labels": "unavailable_without_private_corpus_and_qrels",
+    "local_cpu": {
+      "documents": 200,
+      "source_tokens": 361000,
+      "passages": 950,
+      "rerank_pairs": 100,
+      "wall_seconds": 0.3675538180395961,
+      "peak_memory_bytes": 58208256
+    },
+    "runpod_public_runtime": {
+      "documents": 100,
+      "source_tokens": 180700,
+      "embedded_tokens": 204700,
+      "passages": 475,
+      "embedding_dimension": 4096,
+      "embedding_tokens_per_second": 4905.9459770685735,
+      "embedding_passages_per_second": 11.384095452306315,
+      "rerank_pairs": 100,
+      "rerank_pairs_per_second": 183.93751922343725,
+      "peak_vm_bytes": 36391714816,
+      "manifest_sha256": "a721079141ab61e1fac7ee0ebd855f144239440e816bad8097dca5dd3b88a9aa",
+      "manifest_integrity_sha256": "f089f3365cda6a5de779064629e3142d530be166119b16f64f9cf73baccd525e"
+    }
+  },
+  "revisions": {
+    "mast_corpus": "8c0eab1689410716fe699083b4ea5898e7cc3673",
+    "tevatron_corpus": "b27b02bc3e45511b8b82a13e6f90ce761df726f6",
+    "multilingual_queries": "a03771f51db22a0385e1ee36ff2776f11092ec53",
+    "indic_queries": "8136627a451329a860ecde6a67029136c4233f4f",
+    "qrels": "046949032b0328319cc9a02663a759ec601d9402",
+    "qwen_embedding": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "qwen_reranker_0_6b": "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+  },
+  "runtime": {
+    "image": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "image_digest": "not-captured",
+    "gpu": "NVIDIA A40",
+    "gpu_rate_usd_per_hour": 0.44,
+    "torch": "2.9.1+cu128",
+    "cuda": "12.8",
+    "python": "3.12.3",
+    "management_port_only": true
+  },
+  "cost": {
+    "task10_smoke_estimate_usd": 0.0198,
+    "task11_pod_maximum_under_15_minute_guard_usd": 0.11,
+    "task11_inference_wall_seconds": 104.07486341148615,
+    "task11_inference_only_rate_estimate_usd": 0.012720816417404642,
+    "remaining_cap_upper_bound_usd": 11.87,
+    "full_plan_projection": "blocked: private corpus token counts and exact public image digest are unavailable"
+  },
+  "resources": {
+    "created_pod": "one auto-terminating A40 performance sample",
+    "deleted": true,
+    "final_pod_list": []
+  },
+  "stages_not_run": [
+    "shard_screen",
+    "chunk_selection",
+    "embedding_model_sweep",
+    "translation_and_bm25",
+    "reranker_finalists",
+    "full_dev",
+    "final_holdout"
+  ],
+  "limitations": [
+    "Private corpus, encrypted queries, and qrels were not acquired; no relevance-aware stage was opened.",
+    "The performance sample used generated synthetic text, so it is not benchmark evidence and has no positive/distractor labels.",
+    "The remote public image was tag-based and its OCI digest was not captured; the exact project image was not executed remotely.",
+    "No shard, full-corpus, or holdout quality metrics exist; holdout was not opened."
+  ]
+}

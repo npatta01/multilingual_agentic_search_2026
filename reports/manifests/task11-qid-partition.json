@@ -1,0 +1,9 @@
+{
+  "schema": "mast-qid-partition-manifest-v1",
+  "development_count": 30,
+  "holdout_count": 20,
+  "partition_artifact_sha256": "fc5973e343872dd1b45aa8a3b0b3a30d8423c6739f90cb239bcd98d556d376be",
+  "development_sha256": "31b03a36ed954f2db63ba82368f07343d073b304023337df8aa2136cb2451725",
+  "holdout_sha256": "2b88d514f810cd7aa163cc41c798cf0d165c220cbaa994d929eea1dbfce9c4c0",
+  "holdout_opened": false
+}
