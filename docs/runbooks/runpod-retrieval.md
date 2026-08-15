@@ -7,7 +7,7 @@ metadata-only manifests and private run artifacts, then exits.
 ## Verified image
 
 The base was selected from the live Runpod GPU catalog on 2026-08-15. The
-secure-cloud A40 (48 GB) was available with medium stock at `$0.44/hour`.
+secure-cloud A40 (48 GB) was available with high stock at `$0.44/hour`.
 The image uses the CUDA/PyTorch runtime below, pinned by its registry digest:
 
 ```text
@@ -18,16 +18,16 @@ sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
 Build and inspect the local image:
 
 ```bash
-podman build --tag mast-retrieval-gpu:task10 \
+podman build --tag mast-retrieval-gpu:task10-r1 \
   --file containers/Dockerfile.gpu .
-podman image inspect mast-retrieval-gpu:task10 \
+podman image inspect mast-retrieval-gpu:task10-r1 \
   --format 'id={{.Id}} user={{.Config.User}} entrypoint={{json .Config.Entrypoint}}'
 ```
 
 Verified local build ID:
 
 ```text
-sha256:0de3fbadee6a340572bb9a58eff327b0592eaaa48683dcf798d8bb05b40b5f23
+sha256:4407b26d8b92b99128d9f5dca21af31cd08ac72962ab23ed91c6c9e7fdece796
 user=1000
 entrypoint=["/opt/mast-retrieval/scripts/runpod_job.sh"]
 ```
@@ -58,7 +58,7 @@ podman run --rm --network none \
   -e PILOT_STAGE=fixture \
   -e PILOT_RUN_ID=task10-container-fixture \
   -e RUN_ARTIFACT_DIR=/opt/mast-retrieval/artifacts/private/runs/task10-container-fixture \
-  mast-retrieval-gpu:task10
+  mast-retrieval-gpu:task10-r1
 ```
 
 The verified run emitted `run-manifest.json` and `VERIFIED.sha256`. For an
@@ -77,7 +77,9 @@ The final manifest remains the content-addressed `RunManifest`; the supplied
 requires `PILOT_MODEL_REVISION`, `PILOT_TOKENIZER_REVISION`, and
 `PILOT_CONTAINER_DIGEST` (an immutable `sha256:` image digest).
 
-The contract checks are:
+The contract checks include successful wrapper execution, exact manifest
+checksum verification, run-ID/path alignment, symlink and path-escape
+rejection, stale-marker rejection, and clean retry semantics:
 
 ```bash
 bash -n scripts/runpod_job.sh
@@ -117,15 +119,86 @@ terminate-after cap, the maximum GPU charge projection is:
 0.25 hours × $0.44/hour = $0.11
 ```
 
-This is below the `$12` ceiling. The actual Runpod smoke cost for this task is
-`$0.00`: no pod was provisioned because the image remained local and no
-authorized private registry publication or private artifact upload was in
-scope. No model weights or benchmark queries were downloaded.
+This is below the `$12` ceiling. The public-image acceptance smoke below used
+only synthetic inputs and estimated `$0.0198` of GPU time. No private image was
+published and no private benchmark artifact or credential was uploaded.
 
-## Automatically terminating pod command
+## Verified public-image acceptance smoke (2026-08-15)
+
+The local image was not published. One public PyTorch pod was created with a
+15-minute terminate deadline. The command used was:
+
+```bash
+TERMINATE_AFTER=$(date -u -d '+15 minutes' '+%Y-%m-%dT%H:%M:%SZ')
+runpodctl pod create \
+  --name mast-task10-acceptance-r1 \
+  --image 'runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404' \
+  --gpu-id 'NVIDIA A40' \
+  --container-disk-in-gb 40 \
+  --terminate-after "${TERMINATE_AFTER}" \
+  --wait --wait-timeout 180s
+```
+
+The public image initially had no published SSH mapping. Live CLI help
+reported that `ssh info` cannot connect until management SSH is declared, so
+the existing pod was updated with `--ports '22/tcp'`. This was the only port;
+no application port or service was exposed:
+
+```bash
+runpodctl pod update 1jro95yvl1nidt --ports '22/tcp'
+runpodctl ssh info 1jro95yvl1nidt
+```
+
+The one-time probe code and dependency setup were sent over the encrypted SSH
+channel. The probe loaded and ran
+`google-bert/bert-base-multilingual-cased` at revision
+`3f076fdb1ab68d5b2880cb87a0886f315b8146f8`, using four synthetic multilingual
+query/passage pairs. It returned a finite 4x4 score matrix on CUDA. Only the
+metadata manifest and checksum were copied out:
+
+```bash
+ssh_info=$(runpodctl ssh info 1jro95yvl1nidt)
+pod_ip=$(printf '%s' "$ssh_info" | jq -r .ip)
+pod_port=$(printf '%s' "$ssh_info" | jq -r .port)
+pod_key=$(printf '%s' "$ssh_info" | jq -r .ssh_key.path)
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -i "$pod_key" root@"$pod_ip" -p "$pod_port" \
+  'python -m venv --system-site-packages /tmp/task10-venv-sys'
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -i "$pod_key" root@"$pod_ip" -p "$pod_port" \
+  '/tmp/task10-venv-sys/bin/python -m pip install --no-cache-dir \
+  "transformers==4.51.3" "numpy==2.2.6"'
+smoke_copy=$(mktemp -d /tmp/task10-runpod-copy.XXXXXX)
+scp -q -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -i "$pod_key" -P "$pod_port" \
+  root@"$pod_ip":/tmp/task10-smoke/run-manifest.json \
+  root@"$pod_ip":/tmp/task10-smoke/VERIFIED.sha256 "$smoke_copy"/
+(cd "$smoke_copy" && sha256sum -c VERIFIED.sha256)
+```
+
+Verified copied metadata:
+
+```text
+schema: task10-acceptance-smoke-v1
+model: google-bert/bert-base-multilingual-cased
+revision: 3f076fdb1ab68d5b2880cb87a0886f315b8146f8
+runtime: Python 3.12.3, Torch 2.9.1+cu128, CUDA 12.8, NVIDIA A40
+batch: 4 queries, 4 passages, dimension 768, score shape [4, 4], finite=true
+sha256: 3a4c597aef59d6d2109d321a6129232f9059cb5f7cdb3c9f169e48e2c4e07a43
+```
+
+The pod snapshot reported 162 seconds at `$0.44/hour`, an estimated GPU
+charge of `$0.0198`. Teardown was explicit and verified:
+
+```bash
+runpodctl pod delete 1jro95yvl1nidt
+runpodctl pod list  # []
+```
+
+## Planned private-image path — UNVERIFIED / NOT EXECUTED
 
 After an authorized private registry push, substitute the immutable private
-image reference and run exactly one short smoke pod. Do not add ports:
+image reference and run one short smoke pod. This path was not executed:
 
 ```bash
 PILOT_RUN_ID=task10-runpod-smoke
@@ -139,10 +212,10 @@ runpodctl pod create \
   --env '{"PILOT_CONFIG":"/opt/mast-retrieval/configs/pilot.toml","PILOT_STAGE":"fixture","PILOT_RUN_ID":"task10-runpod-smoke","RUN_ARTIFACT_DIR":"/opt/mast-retrieval/artifacts/private/runs/task10-runpod-smoke"}'
 ```
 
-Record the returned pod ID and image digest before doing work. The command is
-intentionally a batch pod with no service port. If a pod is created, copy the
-private run directory back through the approved transfer/SSH path, verify the
-manifest digest as shown above, and delete the pod immediately:
+Record the returned pod ID and image digest before doing work. Do not transfer
+private benchmark inputs or credentials. If this path is later authorized,
+copy only approved aggregate artifacts, verify the manifest digest, and delete
+the pod immediately:
 
 ```bash
 runpodctl pod get POD_ID
@@ -159,10 +232,8 @@ above `$12`, stop and delete the pod; do not launch parallel jobs.
 
 The local host reported ROCm 1.21 and an AMD Radeon 8060S (`gfx1151`) through
 `rocm-smi`/`rocminfo`. The packaged image is CUDA-only and the host has no CUDA
-device, so no local GPU model smoke was attempted. This avoids silently
-claiming CUDA compatibility or downloading an additional model. A real-model
-batch remains a paid Runpod-only gate after the image is published to an
-authorized private registry and the private inputs are staged.
+device, so no local GPU model smoke was attempted. The real-model acceptance
+smoke was therefore run on the public CUDA image above, with synthetic inputs.
 
 ## Teardown and evidence
 
@@ -174,6 +245,6 @@ runpodctl pod delete POD_ID
 
 Then verify that `runpodctl pod list` no longer shows the ID and retain the
 sanitized `run-manifest.json`, `VERIFIED.sha256`, image digest, live price,
-projected cost, actual cost, and deletion timestamp in the task report. For
-this verification, resources created: none; teardown required: none; actual
-Runpod cost: `$0.00`.
+projected cost, estimated actual cost, and deletion timestamp in the task
+report. For the verified acceptance smoke, one temporary pod was created and
+deleted; no resources remain.

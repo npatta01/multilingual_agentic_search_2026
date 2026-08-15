@@ -64,6 +64,7 @@ from mast_retrieval.translation import (
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+_RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _CONFIG_OPTION = typer.Option(..., "--config", exists=True, readable=True)
 _CANARY_OPTION = typer.Option(
     ...,
@@ -116,6 +117,43 @@ def _git_metadata() -> tuple[str, bool]:
     if len(commit) != 40:
         commit = "0" * 40
     return commit, dirty
+
+
+def _validate_run_id(run_id: str) -> str:
+    """Validate the path-safe run identifier shared by batch entrypoints."""
+
+    if not isinstance(run_id, str) or not _RUN_ID_PATTERN.fullmatch(run_id):
+        raise ValueError("run-id must be a non-empty path-safe identifier")
+    return run_id
+
+
+def _reject_symlink_components(path: Path) -> None:
+    """Reject symlink components before creating a private run directory."""
+
+    current = path
+    while True:
+        if current.is_symlink():
+            raise ValueError(f"run artifact path contains a symlink: {current}")
+        parent = current.parent
+        if parent == current:
+            return
+        current = parent
+
+
+def _validated_run_artifact_dir(root: Path, run_id: str, artifact_dir: Path) -> Path:
+    """Require one exact, symlink-free private run directory."""
+
+    _validate_run_id(run_id)
+    if not artifact_dir.is_absolute():
+        raise ValueError("RUN_ARTIFACT_DIR must be an absolute path")
+    _reject_symlink_components(artifact_dir)
+    expected = (root / "runs" / run_id).resolve(strict=False)
+    resolved = artifact_dir.resolve(strict=False)
+    if resolved != expected:
+        raise ValueError(
+            "RUN_ARTIFACT_DIR must equal the configured private root/runs/run-id"
+        )
+    return expected
 
 
 def _private_stage_status(config: Any) -> Path:
@@ -183,11 +221,7 @@ def _require_runtime_provenance(
             {"model": "not-applicable", "tokenizer": "not-applicable"},
             {"image_digest": "not-applicable", "runtime": "fixture"},
         )
-    if (
-        model_revision is None
-        or tokenizer_revision is None
-        or container_digest is None
-    ):
+    if model_revision is None or tokenizer_revision is None or container_digest is None:
         raise ValueError(
             "resolved model, tokenizer, and container provenance are required"
         )
@@ -218,6 +252,13 @@ def run_stage_command(
             help="Path-safe execution label used for the private run directory.",
         ),
     ] = None,
+    artifact_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--artifact-dir",
+            help="Exact private run directory for the batch wrapper.",
+        ),
+    ] = None,
     selection_artifact: Annotated[
         Path | None,
         typer.Option(
@@ -243,10 +284,13 @@ def run_stage_command(
 
     loaded = load_config(config)
     root = secure_artifact_root(loaded)
-    if run_id is not None and (
-        not run_id or run_id in {".", ".."} or Path(run_id).name != run_id
-    ):
-        raise ValueError("run-id must be a non-empty path-safe identifier")
+    run_root_override: Path | None = None
+    if run_id is not None:
+        _validate_run_id(run_id)
+        if artifact_dir is not None:
+            run_root_override = _validated_run_artifact_dir(root, run_id, artifact_dir)
+    elif artifact_dir is not None:
+        raise ValueError("--artifact-dir requires --run-id")
     config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
     statuses_path = _private_stage_status(loaded)
     completed = _read_stage_status(statuses_path)
@@ -345,7 +389,7 @@ def run_stage_command(
     # The manifest remains content-addressed by ``manifest.run_id``.  The
     # explicit execution label only chooses the stable private directory used
     # by terminal jobs and does not replace the integrity identifier.
-    run_root = root / "runs" / (run_id or manifest.run_id)
+    run_root = run_root_override or root / "runs" / (run_id or manifest.run_id)
     manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
     if stage == "final_holdout":
         assert selection is not None
@@ -435,9 +479,7 @@ def report_command(
             "selected_run_id"
         ):
             raise ValueError("selected full-dev run does not match holdout lock")
-        if lock_record.get("selected_config_id") != selection.get(
-            "selected_config_id"
-        ):
+        if lock_record.get("selected_config_id") != selection.get("selected_config_id"):
             raise ValueError("selected config does not match holdout lock")
     input_path = rows or (root / "runs" / stage / "rows.json")
     try:
@@ -933,8 +975,7 @@ def _load_rerank_run(
 ) -> tuple[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]], ...]:
     """Read private top-candidate records from a retrieval run artifact."""
 
-    if not isinstance(run_id, str) or not run_id or Path(run_id).name != run_id:
-        raise ValueError("run-id must be a non-empty path-safe identifier")
+    _validate_run_id(run_id)
     root = secure_artifact_root(config)
     candidates = (
         root / "runs" / run_id / "candidates.json",

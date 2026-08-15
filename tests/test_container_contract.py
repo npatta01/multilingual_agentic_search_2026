@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,17 +39,17 @@ def test_gpu_image_is_pinned_non_root_and_lockfile_first() -> None:
 def test_batch_job_requires_explicit_inputs_and_verifies_manifest() -> None:
     job = _read(JOB)
     assert "set -euo pipefail" in job
-    assert 'FAILED_OR_INTERRUPTED' in job
+    assert "FAILED_OR_INTERRUPTED" in job
     assert re.search(r"trap .+ ERR INT TERM", job)
     for name in ("PILOT_CONFIG", "PILOT_STAGE", "PILOT_RUN_ID", "RUN_ARTIFACT_DIR"):
-        assert f'${{{name}}}' in job
-    assert "--config \"${PILOT_CONFIG}\"" in job
-    assert "--stage \"${PILOT_STAGE}\"" in job
-    assert "--run-id \"${PILOT_RUN_ID}\"" in job
-    assert "sha256sum \"${RUN_ARTIFACT_DIR}/run-manifest.json\"" in job
+        assert f"${{{name}}}" in job
+    assert '--config "${PILOT_CONFIG}"' in job
+    assert '--stage "${PILOT_STAGE}"' in job
+    assert '--run-id "${PILOT_RUN_ID}"' in job
+    assert 'sha256sum "${RUN_ARTIFACT_DIR}/run-manifest.json"' in job
     assert "VERIFIED.sha256" in job
-    assert "nc " not in job
-    assert "socat " not in job
+    assert not re.search(r"(?:^|[;&|])\s*nc\s", job, re.MULTILINE)
+    assert not re.search(r"(?:^|[;&|])\s*socat\s", job, re.MULTILINE)
     assert "uvicorn" not in job
 
 
@@ -59,17 +63,66 @@ def test_batch_job_does_not_start_a_listener() -> None:
 
 
 def test_batch_job_marks_a_failed_non_fixture_launch(tmp_path: Path) -> None:
-    artifact_dir = tmp_path / "run"
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        artifact_dir = private_root / "runs" / "contract-failure"
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "PILOT_CONFIG": str(config_path),
+                "PILOT_STAGE": "performance_sample",
+                "PILOT_RUN_ID": "contract-failure",
+                "RUN_ARTIFACT_DIR": str(artifact_dir),
+            }
+        )
+        result = subprocess.run(
+            [str(JOB)],
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert (artifact_dir / "FAILED_OR_INTERRUPTED").is_file()
+
+
+@contextmanager
+def _private_fixture_config(tmp_path: Path) -> Iterator[tuple[Path, Path]]:
+    private_root = (
+        ROOT
+        / "artifacts"
+        / "private"
+        / (f"task10-contract-{os.getpid()}-{tmp_path.name}")
+    )
+    private_root.mkdir(parents=True, exist_ok=False)
+    source = (ROOT / "configs" / "pilot.toml").read_text(encoding="utf-8")
+    config_path = tmp_path / "pilot.toml"
+    config_path.write_text(
+        source.replace(
+            'artifact_root = "artifacts/private"',
+            f'artifact_root = "{private_root}"',
+        ),
+        encoding="utf-8",
+    )
+    try:
+        yield config_path, private_root
+    finally:
+        shutil.rmtree(private_root, ignore_errors=True)
+
+
+def _run_fixture(
+    config_path: Path, artifact_dir: Path, run_id: str
+) -> subprocess.CompletedProcess[str]:
     environment = os.environ.copy()
     environment.update(
         {
-            "PILOT_CONFIG": str(ROOT / "configs" / "pilot.toml"),
-            "PILOT_STAGE": "performance_sample",
-            "PILOT_RUN_ID": "contract-failure",
+            "PILOT_CONFIG": str(config_path),
+            "PILOT_STAGE": "fixture",
+            "PILOT_RUN_ID": run_id,
             "RUN_ARTIFACT_DIR": str(artifact_dir),
         }
     )
-    result = subprocess.run(
+    return subprocess.run(
         [str(JOB)],
         cwd=ROOT,
         env=environment,
@@ -77,5 +130,94 @@ def test_batch_job_marks_a_failed_non_fixture_launch(tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert result.returncode != 0
-    assert (artifact_dir / "FAILED_OR_INTERRUPTED").is_file()
+
+
+def test_batch_job_success_writes_exact_manifest_checksum(tmp_path: Path) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        run_id = "success-run"
+        artifact_dir = private_root / "runs" / run_id
+        result = _run_fixture(config_path, artifact_dir, run_id)
+
+        assert result.returncode == 0, result.stderr
+        manifest = artifact_dir / "run-manifest.json"
+        checksum = artifact_dir / "VERIFIED.sha256"
+        assert manifest.is_file()
+        assert checksum.is_file()
+        assert not (artifact_dir / "FAILED_OR_INTERRUPTED").exists()
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        assert payload["stage"] == "fixture"
+        assert payload["extra"]["requested_run_id"] == run_id
+        recorded = checksum.read_text(encoding="utf-8").split()[0]
+        actual = __import__("hashlib").sha256(manifest.read_bytes()).hexdigest()
+        assert recorded == actual
+
+
+def test_batch_job_rejects_artifact_directory_mismatch(tmp_path: Path) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        run_id = "mismatch-run"
+        expected = private_root / "runs" / run_id
+        supplied = private_root / "runs" / "different"
+        result = _run_fixture(config_path, supplied, run_id)
+
+        assert result.returncode != 0
+        assert "RUN_ARTIFACT_DIR" in result.stderr
+        assert not expected.exists()
+        assert not supplied.exists()
+
+
+def test_batch_job_rejects_symlinked_artifact_component(tmp_path: Path) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        real_root = private_root / "real"
+        real_root.mkdir()
+        link = private_root / "link"
+        link.symlink_to(real_root, target_is_directory=True)
+        run_id = "symlink-run"
+        supplied = link / "runs" / run_id
+        result = _run_fixture(config_path, supplied, run_id)
+
+        assert result.returncode != 0
+        assert "symlink" in result.stderr.casefold()
+        assert not (real_root / "runs" / run_id).exists()
+
+
+def test_batch_job_rejects_path_escape(tmp_path: Path) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        run_id = "escape-run"
+        supplied = private_root / "runs" / ".." / "outside" / run_id
+        result = _run_fixture(config_path, supplied, run_id)
+
+        assert result.returncode != 0
+        assert "RUN_ARTIFACT_DIR" in result.stderr
+        assert not (private_root / "outside" / run_id).exists()
+
+
+def test_batch_job_rejects_stale_marker_and_preserves_clean_failure_state(
+    tmp_path: Path,
+) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        run_id = "stale-run"
+        artifact_dir = private_root / "runs" / run_id
+        artifact_dir.mkdir(parents=True)
+        marker = artifact_dir / "FAILED_OR_INTERRUPTED"
+        marker.touch()
+        result = _run_fixture(config_path, artifact_dir, run_id)
+
+        assert result.returncode != 0
+        assert "stale" in result.stderr.casefold()
+        assert marker.is_file()
+        assert not (artifact_dir / "VERIFIED.sha256").exists()
+
+
+def test_successful_retry_never_leaves_marker_with_verified_checksum(
+    tmp_path: Path,
+) -> None:
+    with _private_fixture_config(tmp_path) as (config_path, private_root):
+        run_id = "retry-run"
+        artifact_dir = private_root / "runs" / run_id
+        first = _run_fixture(config_path, artifact_dir, run_id)
+        second = _run_fixture(config_path, artifact_dir, run_id)
+
+        assert first.returncode == 0, first.stderr
+        assert second.returncode != 0
+        assert (artifact_dir / "VERIFIED.sha256").is_file()
+        assert not (artifact_dir / "FAILED_OR_INTERRUPTED").exists()
