@@ -120,6 +120,7 @@
     "blocked_before": "shard_chunk_sweep",
     "next_stage_arithmetic_range_usd": [5.738844506085751, 7.173555632607189, 8.966944540758987],
     "safe_next_stage_cap_usd": 10.0,
-    "safe_cap_note": "A $10.00 cap leaves at least $1.8377 against the conservative remaining-cap estimate; it is a budget ceiling for a separately approved shard sweep, not authorization to launch it now."
+    "safe_next_stage_margin_usd": 1.7276774,
+    "safe_cap_note": "A $10.00 cap leaves exactly $1.7276774 against the conservative $11.7276774 remaining-cap estimate; it is a budget ceiling for a separately approved shard sweep, not authorization to launch it now."
   }
 }

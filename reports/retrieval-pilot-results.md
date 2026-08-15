@@ -55,7 +55,7 @@ length strata. The sanitized manifest is
 
 | measurement | committed sampler / measured probe |
 | --- | ---: |
-| source tokens | 927,084 (p50 1,663 committed; raw probe p50 1,681) |
+| source tokens | 927,084 (p50 1,663 in the committed sampler) |
 | committed embedded tokens, 512/64 | 1,069,868 |
 | committed embedded tokens, 1024/128 | 1,054,828 |
 | committed embedded tokens, 2048/256 | 1,039,724 |
@@ -81,9 +81,19 @@ validated sample; no corpus/query/qrel plaintext transfer). The four-grid
 embedding rates were 5,184–5,351 tokens/s at 4,096 dimensions and 19,311,414,272
 CUDA peak bytes. The reranker measured 59.3939 pairs/s over 100 pairs with p50
 input length 523 tokens and 2,956,346,880 CUDA peak bytes. Raw/sanitized result
-hashes, script hash, model/runtime revisions, and the launch image digest are
-retained in the JSON manifests. This cross-check does not replace the prior
+hashes, executed-script hash, exact sanitized launch/transfer/execute/teardown
+commands, and the measured runtime versions are retained in
+[`task11-probe-audit.json`](manifests/task11-probe-audit.json). The pod-create
+command used the public image tag, so the launch-bound OCI digest is unavailable;
+the recorded digest is only a later registry lookup/injected metadata value and
+does not prove the launch image. This cross-check does not replace the prior
 200-document conservative rates used for cost arithmetic.
+
+The historical raw probe reported source-token p50 1,681 while the committed
+sampler reports 1,663. Both values are computed before chunking, so the 18-token
+disagreement cannot be attributed to paragraph-aware chunking. It remains
+unreconciled; the committed sampler is the planning input and both retained
+values are disclosed in the audit manifest.
 
 ## Cost gate arithmetic
 
@@ -113,8 +123,8 @@ cost `$0.07697777777777778` (conservative billing bound `$0.11`). The
 post-probe remaining cap is therefore `$11.7277–$11.8580`, with `$11.8093`
 central under actual probe arithmetic. A separately approved next-stage budget
 should be capped at
-`$10.00` to preserve margin; the Qwen shard-only estimate itself ranges
-`$5.74–$8.97`. No new paid job was started under this report.
+`$10.00`, leaving exactly `$1.7276774` against the conservative remaining cap;
+the Qwen shard-only estimate itself ranges `$5.74–$8.97`.
 
 ## Teardown and boundaries
 
@@ -127,6 +137,9 @@ freeze, the real performance probe, and the repaired structural replay. The
 following remain unrun: shard screening, chunk selection, model sweep,
 translation/BM25 comparisons, reranker finalists, full development
 confirmation, and final holdout.
+
+Those two paid probe attempts are the only round-3 paid activity. After the
+cost gate blocked, no later shard or evaluation job was launched.
 
 No relevance quality metrics or holdout-derived evidence exist. This is a
 legitimate cost-gate block, not a quality result.

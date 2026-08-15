@@ -61,7 +61,7 @@
       "2048-256": {"passage_count": 611, "embedded_token_count": 1032300},
       "4096-512": {"passage_count": 372, "embedded_token_count": 1015148}
     },
-    "note": "Raw A40 probe used token-slice accounting; committed sampler uses canonical paragraph-aware chunking and is authoritative for stored sample strata/counts."
+    "note": "Grid passage/token differences reflect token-slice versus committed paragraph-aware chunking. The retained 1,681 versus 1,663 source-token p50 discrepancy occurs before chunking, is not explained by chunking, and remains unreconciled; the committed sampler is the planning input."
   },
   "committed_sampler": {
     "script": "src/mast_retrieval/chunking.py::_token_offsets + chunk_document",
@@ -94,9 +94,10 @@
     "prompt": "Qwen model-card yes/no prompt"
   },
   "runtime": {
-    "image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
-    "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
-    "image_digest_capture": "public registry lookup after pod teardown; launch used the pinned public tag",
+    "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "launch_oci_digest": "unavailable",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "image_digest_capture": "Pod creation used the tag. The digest was resolved from the public registry later and is not launch-time binding.",
     "gpu": "NVIDIA A40",
     "gpu_memory_bytes": 47708110848,
     "python": "3.12.3",
@@ -162,20 +163,23 @@
       "batch_size": 4
     },
     "runtime": {
-      "image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
-      "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
-      "image_digest_capture": "registry manifest digest captured at launch; public tag was not mutable in the retained run record",
+      "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+      "launch_oci_digest": "unavailable",
+      "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+      "image_digest_capture": "Pod creation used the tag. The digest was resolved from the public registry later and is not launch-time binding.",
       "gpu": "NVIDIA A40",
       "python": "3.12.3",
       "torch": "2.9.1+cu128",
       "cuda": "12.8",
       "transformers": "4.51.3",
+      "transformers_version_evidence": "Exact remote version-probe command/output retained in task11-probe-audit.json",
       "management_port_only": true,
       "script_sha256": "3b72c8b8f8c8ec4676bd5ada66bb0b77a73ac2ccecf1d531fd05888a21e6210e",
       "raw_result_sha256": "409d22811d103a07c79c6cc6ac891d039605a3f7ad8869fd88de454a08cfb554",
       "sanitized_result_sha256": "8e8e4bc9e95764ef7b5860c1d3f7fe0b3f8f214cc797642c0811f9854559e583",
       "wall_seconds": 351.1386239659041
     },
+    "audit_manifest": "reports/manifests/task11-probe-audit.json",
     "cost": {
       "a40_rate_usd_per_hour": 0.44,
       "successful_pod_uptime_seconds": 626,

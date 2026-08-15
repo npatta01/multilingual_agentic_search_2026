@@ -12,7 +12,13 @@ import mast_retrieval.cli as cli_module
 from mast_retrieval.cli import app
 from mast_retrieval.experiment import write_selection_artifact, write_stage_record
 from mast_retrieval.manifest import canonical_json
-from mast_retrieval.workloads import execute_final_holdout, write_measured_workload
+from mast_retrieval.workloads import (
+    execute_final_holdout,
+    validate_workload_result,
+    write_measured_workload,
+)
+
+APPROVED_CHUNK_GRID = [[512, 64], [1024, 128], [2048, 256], [4096, 512]]
 
 
 def _config(tmp_path: Path) -> tuple[Path, Path]:
@@ -83,11 +89,81 @@ def _write_query_manifest(root: Path) -> None:
     )
 
 
+def _valid_performance_result() -> dict[str, object]:
+    return {
+        "schema": "mast-performance-sample-v2",
+        "sample_size": 100,
+        "strata": {
+            "length": {"short": 25, "median": 25, "long": 25, "extreme": 25},
+            "relevance": {"positive": 50, "distractor": 50},
+            "cells": {
+                "short_positive": 13,
+                "short_distractor": 12,
+                "median_positive": 12,
+                "median_distractor": 13,
+                "long_positive": 13,
+                "long_distractor": 12,
+                "extreme_positive": 12,
+                "extreme_distractor": 13,
+            },
+        },
+        "token_count": {"total": 1000, "p50": 8.0, "p95": 16.0, "maximum": 20.0},
+        "chunk_configs": [
+            {
+                "tokens": tokens,
+                "overlap": overlap,
+                "passage_count": 100,
+                "elapsed_seconds": 1.0,
+            }
+            for tokens, overlap in APPROVED_CHUNK_GRID
+        ],
+        "embedding": {
+            "chunk_tokens": 512,
+            "rows": 100,
+            "dimension": 4096,
+            "elapsed_seconds": 1.0,
+            "passages_per_second": 100.0,
+            "tokens_per_second": 1000.0,
+        },
+        "reranking": {
+            "candidate_documents": 100,
+            "pairs": 100,
+            "elapsed_seconds": 1.0,
+            "pairs_per_second": 100.0,
+        },
+        "peak_memory_bytes": {"rss": 1, "cuda_allocated": 0},
+        "projection": {"gpu_hours": None, "cost_usd": None},
+    }
+
+
+def _valid_retrieval_result(stage: str) -> dict[str, object]:
+    result: dict[str, object] = {
+        "schema": f"mast-{stage}-result-v1",
+        "corpus_scope": "shard" if stage == "shard_screen" else "full_corpus",
+        "candidate_documents": 200,
+        "passage_rows": 400,
+        "query_conditions": ["native"],
+        "coverage": {"query_rows": 30, "finite_metric_rows": 30, "fraction": 1.0},
+        "metrics": {
+            "recall_at_10": 0.5,
+            "recall_at_50": 0.6,
+            "recall_at_100": 0.7,
+            "ndcg_at_10": 0.4,
+        },
+    }
+    if stage == "shard_screen":
+        result["shard_id"] = "0000"
+    return result
+
+
 def test_non_fixture_stage_requires_completed_workload_artifact(tmp_path: Path) -> None:
     config, private_root = _config(tmp_path)
     _run_fixture(config)
     (private_root / "sources").mkdir(parents=True)
     (private_root / "sources" / "source-manifest.json").write_text("{}\n")
+    (private_root / "sources" / "performance-sample-input.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
     _write_query_manifest(private_root)
     split = {
         "schema": "mast-qid-partition-v1",
@@ -111,6 +187,8 @@ def test_non_fixture_stage_requires_completed_workload_artifact(tmp_path: Path) 
             "a" * 40,
             "--tokenizer-revision",
             "b" * 40,
+            "--reranker-revision",
+            "d" * 40,
             "--container-digest",
             "sha256:" + "c" * 64,
         ],
@@ -247,6 +325,8 @@ def test_non_fixture_stage_records_completed_workload_and_real_cost(
     config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
     source_hash = hashlib.sha256(source_manifest.read_bytes()).hexdigest()
     split_hash = hashlib.sha256(split_path.read_bytes()).hexdigest()
+    sample_path = private_root / "sources" / "performance-sample-input.json"
+    sample_path.write_text("{}\n", encoding="utf-8")
     provenance = {
         "config_sha256": config_hash,
         "source_manifest_sha256": source_hash,
@@ -257,7 +337,9 @@ def test_non_fixture_stage_records_completed_workload_and_real_cost(
         "upstream_manifest_ids": [fixture_record["run_id"]],
         "index_sha256": "not-applicable",
         "candidate_sha256": "not-applicable",
-        "sample_manifest_sha256": "1" * 64,
+        "sample_manifest_sha256": hashlib.sha256(sample_path.read_bytes()).hexdigest(),
+        "reranker_revision": "d" * 40,
+        "chunk_grid": APPROVED_CHUNK_GRID,
     }
     write_measured_workload(
         root=private_root,
@@ -266,27 +348,7 @@ def test_non_fixture_stage_records_completed_workload_and_real_cost(
         metrics={
             "schema": "mast-performance_sample-metrics-v1",
             "provenance": provenance,
-            "result": {
-                "schema": "mast-performance-sample-v2",
-                "sample_size": 100,
-                "strata": {
-                    "length": {"short": 25},
-                    "relevance": {"positive": 50},
-                    "cells": {},
-                },
-                "token_count": {"total": 100, "p50": 1.0, "p95": 2.0, "maximum": 3.0},
-                "chunk_configs": [
-                    {
-                        "tokens": 512,
-                        "overlap": 64,
-                        "passage_count": 100,
-                        "elapsed_seconds": 1.0,
-                    }
-                ],
-                "embedding": {"elapsed_seconds": 1.0, "tokens_per_second": 100.0},
-                "reranking": {"elapsed_seconds": 1.0, "pairs_per_second": 10.0},
-                "peak_memory_bytes": {"rss": 1.0, "cuda_allocated": 0.0},
-            },
+            "result": _valid_performance_result(),
         },
         work_seconds=2.0,
         gpu_hours=2.0 / 3600.0,
@@ -307,6 +369,8 @@ def test_non_fixture_stage_records_completed_workload_and_real_cost(
             "a" * 40,
             "--tokenizer-revision",
             "b" * 40,
+            "--reranker-revision",
+            "d" * 40,
             "--container-digest",
             "sha256:" + "c" * 64,
         ],
@@ -521,6 +585,8 @@ def test_workload_rejects_empty_or_unrelated_stage_results(tmp_path: Path) -> No
         "index_sha256": "not-applicable",
         "candidate_sha256": "not-applicable",
         "sample_manifest_sha256": "1" * 64,
+        "reranker_revision": "d" * 40,
+        "chunk_grid": APPROVED_CHUNK_GRID,
     }
     with pytest.raises(ValueError, match="performance_sample result"):
         write_measured_workload(
@@ -537,7 +603,13 @@ def test_workload_rejects_empty_or_unrelated_stage_results(tmp_path: Path) -> No
             cost_usd=0.44 / 3600,
         )
 
-    shard_provenance = {**provenance, "sample_manifest_sha256": None}
+    shard_provenance = {
+        **provenance,
+        "sample_manifest_sha256": None,
+        "index_sha256": "not-applicable",
+        "candidate_sha256": "not-applicable",
+        "reranker_revision": "not-applicable",
+    }
     shard_provenance.pop("sample_manifest_sha256")
     with pytest.raises(ValueError, match="index_sha256|candidate_sha256"):
         write_measured_workload(
@@ -566,6 +638,8 @@ def test_completed_workload_rejects_stale_sample_index_and_candidate_bindings(
         "tokenizer_revision": "e" * 40,
         "container_digest": "sha256:" + "f" * 64,
         "upstream_manifest_ids": ["fixture"],
+        "reranker_revision": "d" * 40,
+        "chunk_grid": APPROVED_CHUNK_GRID,
     }
     sample_provenance = {
         **common,
@@ -580,23 +654,7 @@ def test_completed_workload_rejects_stale_sample_index_and_candidate_bindings(
         metrics={
             "schema": "mast-performance_sample-metrics-v1",
             "provenance": sample_provenance,
-            "result": {
-                "schema": "mast-performance-sample-v2",
-                "sample_size": 100,
-                "strata": {"length": {"short": 25}, "relevance": {"positive": 50}},
-                "token_count": {"total": 100, "p50": 1, "p95": 2, "maximum": 3},
-                "chunk_configs": [
-                    {
-                        "tokens": 512,
-                        "overlap": 64,
-                        "passage_count": 100,
-                        "elapsed_seconds": 1,
-                    }
-                ],
-                "embedding": {"elapsed_seconds": 1, "tokens_per_second": 100},
-                "reranking": {"elapsed_seconds": 1, "pairs_per_second": 10},
-                "peak_memory_bytes": {"rss": 1, "cuda_allocated": 1},
-            },
+            "result": _valid_performance_result(),
         },
         work_seconds=1,
         gpu_hours=1 / 3600,
@@ -613,6 +671,8 @@ def test_completed_workload_rejects_stale_sample_index_and_candidate_bindings(
         **common,
         "index_sha256": "1" * 64,
         "candidate_sha256": "2" * 64,
+        "reranker_revision": "not-applicable",
+        "chunk_grid": APPROVED_CHUNK_GRID,
     }
     write_measured_workload(
         root=tmp_path,
@@ -621,15 +681,7 @@ def test_completed_workload_rejects_stale_sample_index_and_candidate_bindings(
         metrics={
             "schema": "mast-shard_screen-metrics-v1",
             "provenance": shard_provenance,
-            "result": {
-                "schema": "mast-shard_screen-result-v1",
-                "corpus_scope": "shard",
-                "shard_id": "0000",
-                "candidate_documents": 1,
-                "passage_rows": 1,
-                "coverage": {"doc_count": 1},
-                "metrics": {"recall": 0.5},
-            },
+            "result": _valid_retrieval_result("shard_screen"),
         },
         work_seconds=1,
         gpu_hours=1 / 3600,
@@ -649,12 +701,268 @@ def test_completed_workload_rejects_stale_sample_index_and_candidate_bindings(
         )
 
 
+def test_performance_schema_rejects_zero_rates_invalid_grid_and_strata() -> None:
+    zero_rate = _valid_performance_result()
+    zero_rate["embedding"] = {
+        **zero_rate["embedding"],  # type: ignore[misc]
+        "tokens_per_second": 0.0,
+    }
+    with pytest.raises(ValueError, match="tokens_per_second|positive"):
+        validate_workload_result("performance_sample", zero_rate)
+
+    invalid_grid = _valid_performance_result()
+    invalid_grid["chunk_configs"] = [
+        {
+            "tokens": 512,
+            "overlap": 512,
+            "passage_count": 100,
+            "elapsed_seconds": 1.0,
+        }
+    ]
+    with pytest.raises(ValueError, match="chunk|overlap|grid"):
+        validate_workload_result("performance_sample", invalid_grid)
+
+    inconsistent_strata = _valid_performance_result()
+    inconsistent_strata["strata"] = {
+        **inconsistent_strata["strata"],  # type: ignore[misc]
+        "length": {"short": 100},
+    }
+    with pytest.raises(ValueError, match="strata|length"):
+        validate_workload_result("performance_sample", inconsistent_strata)
+
+
+@pytest.mark.parametrize("stage", ["shard_screen", "full_dev"])
+def test_retrieval_schema_rejects_out_of_range_metrics_and_coverage(
+    stage: str,
+) -> None:
+    bad_recall = _valid_retrieval_result(stage)
+    bad_recall["metrics"] = {
+        **bad_recall["metrics"],  # type: ignore[misc]
+        "recall_at_100": 1.01,
+    }
+    with pytest.raises(ValueError, match="recall_at_100|range"):
+        validate_workload_result(stage, bad_recall)
+
+    bad_coverage = _valid_retrieval_result(stage)
+    bad_coverage["coverage"] = {
+        "query_rows": 30,
+        "finite_metric_rows": 31,
+        "fraction": -0.1,
+    }
+    with pytest.raises(ValueError, match="coverage"):
+        validate_workload_result(stage, bad_coverage)
+
+    unsupported_condition = _valid_retrieval_result(stage)
+    unsupported_condition["query_conditions"] = ["bm25_native"]
+    with pytest.raises(ValueError, match="condition"):
+        validate_workload_result(stage, unsupported_condition)
+
+
+def test_run_stage_rejects_stale_canonical_sample_through_cli(tmp_path: Path) -> None:
+    config, private_root = _config(tmp_path)
+    _run_fixture(config)
+    sources = private_root / "sources"
+    sources.mkdir(parents=True)
+    (sources / "source-manifest.json").write_text("{}\n", encoding="utf-8")
+    _write_query_manifest(private_root)
+    split = {
+        "schema": "mast-qid-partition-v1",
+        "seed": "mast-2026-pilot-v1",
+        "development": list(range(30)),
+        "holdout": list(range(30, 50)),
+    }
+    (private_root / "qid-partition.json").write_bytes(canonical_json(split) + b"\n")
+    sample = sources / "performance-sample-input.json"
+    sample.write_text('{"schema":"mast-performance-input-v1"}\n', encoding="utf-8")
+    fixture_record = json.loads(
+        (private_root / "runs" / "fixture-contract" / "stage-record.json").read_text()
+    )
+    provenance = {
+        "config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
+        "source_manifest_sha256": hashlib.sha256(
+            (sources / "source-manifest.json").read_bytes()
+        ).hexdigest(),
+        "qid_partition_sha256": hashlib.sha256(
+            (private_root / "qid-partition.json").read_bytes()
+        ).hexdigest(),
+        "model_revision": "a" * 40,
+        "tokenizer_revision": "b" * 40,
+        "reranker_revision": "d" * 40,
+        "container_digest": "sha256:" + "c" * 64,
+        "upstream_manifest_ids": [fixture_record["run_id"]],
+        "index_sha256": "not-applicable",
+        "candidate_sha256": "not-applicable",
+        "sample_manifest_sha256": "f" * 64,
+        "chunk_grid": APPROVED_CHUNK_GRID,
+    }
+    write_measured_workload(
+        root=private_root,
+        stage="performance_sample",
+        provenance=provenance,
+        metrics={
+            "schema": "mast-performance_sample-metrics-v1",
+            "provenance": provenance,
+            "result": _valid_performance_result(),
+        },
+        work_seconds=1.0,
+        gpu_hours=1.0 / 3600,
+        cost_usd=0.44 / 3600,
+    )
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "run-stage",
+            "--config",
+            str(config),
+            "--stage",
+            "performance_sample",
+            "--run-id",
+            "stale-sample",
+            "--model-revision",
+            "a" * 40,
+            "--tokenizer-revision",
+            "b" * 40,
+            "--reranker-revision",
+            "d" * 40,
+            "--container-digest",
+            "sha256:" + "c" * 64,
+        ],
+    )
+    assert result.exit_code != 0
+    assert "sample_manifest_sha256" in str(result.exception)
+
+
+@pytest.mark.parametrize(
+    ("stale_key", "stale_value"),
+    [("index_sha256", "1" * 64), ("candidate_sha256", "2" * 64)],
+)
+def test_run_stage_rejects_stale_index_and_candidates_through_cli(
+    tmp_path: Path, stale_key: str, stale_value: str
+) -> None:
+    config, private_root = _config(tmp_path)
+    _run_fixture(config)
+    sources = private_root / "sources"
+    sources.mkdir(parents=True)
+    source_manifest = sources / "source-manifest.json"
+    source_manifest.write_text("{}\n", encoding="utf-8")
+    _write_query_manifest(private_root)
+    split_path = private_root / "qid-partition.json"
+    split_path.write_bytes(
+        canonical_json(
+            {
+                "schema": "mast-qid-partition-v1",
+                "seed": "mast-2026-pilot-v1",
+                "development": list(range(30)),
+                "holdout": list(range(30, 50)),
+            }
+        )
+        + b"\n"
+    )
+    fixture_record = json.loads(
+        (private_root / "runs" / "fixture-contract" / "stage-record.json").read_text()
+    )
+    config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
+    write_stage_record(
+        private_root / "runs" / "performance-run" / "stage-record.json",
+        stage="performance_sample",
+        status="passed",
+        config_sha256=config_hash,
+        run_id="performance-run",
+        development_qids=[str(qid) for qid in range(30)],
+        holdout_qids=[str(qid) for qid in range(30, 50)],
+        upstream_manifest_ids=[fixture_record["run_id"]],
+    )
+    index = private_root / "index" / "index.manifest.json"
+    index.parent.mkdir(parents=True)
+    index.write_text("{}\n", encoding="utf-8")
+    candidates = private_root / "candidates" / "candidates.json"
+    candidates.parent.mkdir(parents=True)
+    candidates.write_text("[]\n", encoding="utf-8")
+    provenance = {
+        "config_sha256": config_hash,
+        "source_manifest_sha256": hashlib.sha256(
+            source_manifest.read_bytes()
+        ).hexdigest(),
+        "qid_partition_sha256": hashlib.sha256(split_path.read_bytes()).hexdigest(),
+        "model_revision": "a" * 40,
+        "tokenizer_revision": "b" * 40,
+        "reranker_revision": "not-applicable",
+        "container_digest": "sha256:" + "c" * 64,
+        "upstream_manifest_ids": [fixture_record["run_id"], "performance-run"],
+        "index_sha256": hashlib.sha256(index.read_bytes()).hexdigest(),
+        "candidate_sha256": hashlib.sha256(candidates.read_bytes()).hexdigest(),
+        "chunk_grid": APPROVED_CHUNK_GRID,
+    }
+    provenance[stale_key] = stale_value
+    workload = write_measured_workload(
+        root=private_root,
+        stage="shard_screen",
+        provenance=provenance,
+        metrics={
+            "schema": "mast-shard_screen-metrics-v1",
+            "provenance": provenance,
+            "result": _valid_retrieval_result("shard_screen"),
+        },
+        work_seconds=1.0,
+        gpu_hours=1.0 / 3600,
+        cost_usd=0.44 / 3600,
+    )
+    result = CliRunner().invoke(
+        app,
+        [
+            "run-stage",
+            "--config",
+            str(config),
+            "--stage",
+            "shard_screen",
+            "--run-id",
+            f"stale-{stale_key}",
+            "--workload-id",
+            str(workload["workload_id"]),
+            "--model-revision",
+            "a" * 40,
+            "--tokenizer-revision",
+            "b" * 40,
+            "--container-digest",
+            "sha256:" + "c" * 64,
+        ],
+    )
+    assert result.exit_code != 0
+    assert stale_key in str(result.exception)
+
+
 def test_final_holdout_executor_locks_before_reader_and_cleans_failed_retry(
     tmp_path: Path,
 ) -> None:
     root = tmp_path / "private"
     root.mkdir()
     reads = []
+
+    stale_rows = root / "runs" / "final_holdout" / "rows.json"
+    stale_rows.parent.mkdir(parents=True)
+    stale_rows.write_text("[]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="created fresh"):
+        execute_final_holdout(
+            root=root,
+            config_sha256="a" * 64,
+            source_manifest_sha256="b" * 64,
+            qid_partition_sha256="c" * 64,
+            selected_config_id="config-1",
+            selection_id="selection-1",
+            selected_full_dev_run_id="full-dev-1",
+            model_revision="d" * 40,
+            tokenizer_revision="e" * 40,
+            container_digest="sha256:" + "f" * 64,
+            upstream_manifest_ids=("fixture-1", "full-dev-1"),
+            index_sha256="1" * 64,
+            candidate_sha256="2" * 64,
+            reranker_revision="3" * 40,
+            chunk_grid=APPROVED_CHUNK_GRID,
+            read_and_execute=lambda: {},
+        )
+    assert not (root / "holdout.lock").exists()
+    stale_rows.unlink()
 
     def reader() -> dict[str, object]:
         reads.append((root / "holdout.lock").is_file())
@@ -673,6 +981,10 @@ def test_final_holdout_executor_locks_before_reader_and_cleans_failed_retry(
             tokenizer_revision="e" * 40,
             container_digest="sha256:" + "f" * 64,
             upstream_manifest_ids=("fixture-1", "full-dev-1"),
+            index_sha256="1" * 64,
+            candidate_sha256="2" * 64,
+            reranker_revision="3" * 40,
+            chunk_grid=APPROVED_CHUNK_GRID,
             read_and_execute=reader,
         )
     assert reads == [True]
@@ -694,11 +1006,16 @@ def test_final_holdout_executor_finalizes_immutable_result_once(tmp_path: Path) 
         "tokenizer_revision": "e" * 40,
         "container_digest": "sha256:" + "f" * 64,
         "upstream_manifest_ids": ["fixture-1", "full-dev-1"],
-        "index_sha256": "not-applicable",
-        "candidate_sha256": "not-applicable",
+        "index_sha256": "1" * 64,
+        "candidate_sha256": "2" * 64,
+        "reranker_revision": "3" * 40,
+        "chunk_grid": APPROVED_CHUNK_GRID,
     }
 
     def reader() -> dict[str, object]:
+        rows = root / "runs" / "final_holdout" / "rows.json"
+        rows.parent.mkdir(parents=True, exist_ok=True)
+        rows.write_text('[{"qid":"30","metric":0.5}]\n', encoding="utf-8")
         return {
             "schema": "mast-final_holdout-metrics-v1",
             "provenance": provenance,
@@ -710,6 +1027,7 @@ def test_final_holdout_executor_finalizes_immutable_result_once(tmp_path: Path) 
                 "coverage": {"query_rows": 1, "finite_metric_rows": 1, "fraction": 1.0},
                 "recall_at_10": 0.5,
                 "recall_at_50": 0.5,
+                "recall_at_100": 0.5,
                 "ndcg_at_10": 0.5,
             },
         }
@@ -726,6 +1044,10 @@ def test_final_holdout_executor_finalizes_immutable_result_once(tmp_path: Path) 
         tokenizer_revision=provenance["tokenizer_revision"],
         container_digest=provenance["container_digest"],
         upstream_manifest_ids=provenance["upstream_manifest_ids"],
+        index_sha256=provenance["index_sha256"],
+        candidate_sha256=provenance["candidate_sha256"],
+        reranker_revision=provenance["reranker_revision"],
+        chunk_grid=APPROVED_CHUNK_GRID,
         read_and_execute=reader,
     )
     assert result["workload_id"]
@@ -745,6 +1067,10 @@ def test_final_holdout_executor_finalizes_immutable_result_once(tmp_path: Path) 
             tokenizer_revision=provenance["tokenizer_revision"],
             container_digest=provenance["container_digest"],
             upstream_manifest_ids=provenance["upstream_manifest_ids"],
+            index_sha256=provenance["index_sha256"],
+            candidate_sha256=provenance["candidate_sha256"],
+            reranker_revision=provenance["reranker_revision"],
+            chunk_grid=APPROVED_CHUNK_GRID,
             read_and_execute=reader,
         )
 
@@ -762,6 +1088,10 @@ def test_final_holdout_run_stage_then_report_publishes_marker_once(
     _run_fixture(config)
     (private_root / "sources").mkdir(parents=True)
     (private_root / "sources" / "source-manifest.json").write_text("{}\n")
+    (private_root / "index").mkdir(parents=True)
+    (private_root / "index" / "index.manifest.json").write_text("{}\n")
+    (private_root / "candidates").mkdir(parents=True)
+    (private_root / "candidates" / "candidates.json").write_text("[]\n")
     _write_query_manifest(private_root)
     split = {
         "schema": "mast-qid-partition-v1",
@@ -852,8 +1182,10 @@ provenance = {
     'tokenizer_revision': os.environ['MAST_HOLDOUT_TOKENIZER_REVISION'],
     'container_digest': os.environ['MAST_HOLDOUT_CONTAINER_DIGEST'],
     'upstream_manifest_ids': json.loads(os.environ['MAST_HOLDOUT_UPSTREAM_IDS']),
-    'index_sha256': 'not-applicable',
-    'candidate_sha256': 'not-applicable',
+    'index_sha256': os.environ['MAST_HOLDOUT_INDEX_SHA256'],
+    'candidate_sha256': os.environ['MAST_HOLDOUT_CANDIDATE_SHA256'],
+    'reranker_revision': os.environ['MAST_HOLDOUT_RERANKER_REVISION'],
+    'chunk_grid': [[512, 64], [1024, 128], [2048, 256], [4096, 512]],
 }
 print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': provenance,
                   'work_seconds': 1.0, 'gpu_hours': 1/3600, 'cost_usd': 0.44/3600,
@@ -864,12 +1196,14 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
                                   'fraction': 1.0
                               },
                               'recall_at_10': 0.5, 'recall_at_50': 0.5,
+                              'recall_at_100': 0.5,
                               'ndcg_at_10': 0.5}}))
 """,
         encoding="utf-8",
     )
     model_revision = "a" * 40
     tokenizer_revision = "b" * 40
+    reranker_revision = "d" * 40
     container_digest = "sha256:" + "c" * 64
     command = (
         "python producer.py"
@@ -888,6 +1222,8 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
         model_revision,
         "--tokenizer-revision",
         tokenizer_revision,
+        "--reranker-revision",
+        reranker_revision,
         "--container-digest",
         container_digest,
         "--holdout-command",
@@ -909,7 +1245,14 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
                 "MAST_HOLDOUT_FULL_DEV_RUN_ID": "full-dev-run",
                 "MAST_HOLDOUT_MODEL_REVISION": model_revision,
                 "MAST_HOLDOUT_TOKENIZER_REVISION": tokenizer_revision,
+                "MAST_HOLDOUT_RERANKER_REVISION": reranker_revision,
                 "MAST_HOLDOUT_CONTAINER_DIGEST": container_digest,
+                "MAST_HOLDOUT_INDEX_SHA256": hashlib.sha256(
+                    (private_root / "index" / "index.manifest.json").read_bytes()
+                ).hexdigest(),
+                "MAST_HOLDOUT_CANDIDATE_SHA256": hashlib.sha256(
+                    (private_root / "candidates" / "candidates.json").read_bytes()
+                ).hexdigest(),
                 "MAST_HOLDOUT_UPSTREAM_IDS": json.dumps(
                     sorted(
                         [
@@ -929,6 +1272,58 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
         assert run_result.exit_code == 0, run_result.stdout
         marker = private_root / "reports" / "final_holdout" / "holdout-result.json"
         assert not marker.exists()
+        bound_rows = private_root / "runs" / "final_holdout" / "rows.json"
+        original_rows = bound_rows.read_bytes()
+        binding_path = (
+            private_root
+            / "reports"
+            / "final_holdout"
+            / "holdout-stage-binding.json"
+        )
+        binding = json.loads(binding_path.read_text(encoding="utf-8"))
+        assert binding["producer_rows"] == "runs/final_holdout/rows.json"
+        assert binding["producer_rows_sha256"] == hashlib.sha256(
+            original_rows
+        ).hexdigest()
+
+        alternate_rows = private_root / "runs" / "final_holdout" / "alternate.json"
+        alternate_rows.write_bytes(original_rows)
+        substituted = CliRunner().invoke(
+            app,
+            [
+                "report",
+                "--config",
+                str(config),
+                "--stage",
+                "final_holdout",
+                "--rows",
+                str(alternate_rows),
+                "--selection-artifact",
+                str(selection),
+            ],
+        )
+        assert substituted.exit_code != 0
+        assert "producer rows" in str(substituted.exception).casefold()
+        assert not marker.exists()
+
+        bound_rows.write_text("[]\n", encoding="utf-8")
+        mutated = CliRunner().invoke(
+            app,
+            [
+                "report",
+                "--config",
+                str(config),
+                "--stage",
+                "final_holdout",
+                "--selection-artifact",
+                str(selection),
+            ],
+        )
+        assert mutated.exit_code != 0
+        assert "producer rows" in str(mutated.exception).casefold()
+        assert not marker.exists()
+        bound_rows.write_bytes(original_rows)
+
         report_result = CliRunner().invoke(
             app,
             [
@@ -943,6 +1338,13 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
         )
         assert report_result.exit_code == 0, report_result.stdout
         assert marker.exists()
+        final_marker = json.loads(marker.read_text(encoding="utf-8"))
+        assert final_marker["artifacts"]["holdout_stage_binding"] == hashlib.sha256(
+            binding_path.read_bytes()
+        ).hexdigest()
+        assert final_marker["artifacts"]["producer_rows"] == hashlib.sha256(
+            original_rows
+        ).hexdigest()
         second_report = CliRunner().invoke(
             app,
             [

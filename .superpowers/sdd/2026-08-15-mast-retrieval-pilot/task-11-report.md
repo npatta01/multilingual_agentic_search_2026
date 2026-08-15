@@ -139,8 +139,9 @@ and the round-3 probe leaves `$11.7277–$11.8580`; `$10.00` is the
 safe cap for a separately approved next-stage run. No shard, model, full-dev,
 or holdout GPU work was launched. The pod list was explicitly confirmed empty.
 
-Final verification: `uv run pytest -q` — 163 passed; `uv run ruff check .` —
-all checks passed; `uv run mypy src` — no issues in 23 source files.
+Historical round-2 verification: `uv run pytest -q` — 163 passed;
+`uv run ruff check .` — all checks passed; `uv run mypy src` — no issues in
+23 source files. Current verification is recorded in the latest fix round.
 
 ## Fix round 3 — transactional holdout and corrected 41-condition gate
 
@@ -196,12 +197,14 @@ tokens/s across the four grids, 4,096-dimensional vectors, 19,311,414,272
 CUDA peak bytes, and Qwen3-Reranker-0.6B at 59.39392904636414 pairs/s on 100
 realistic-length synthetic pairs (p50 523 input tokens; 2,956,346,880 CUDA
 peak bytes). The prior 200-document measured rates remain the conservative
-cost-model basis. Runtime provenance is pinned to the public image digest
-`sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f`,
-Python 3.12.3, torch 2.9.1+cu128, CUDA 12.8, Transformers 4.51.3, float16,
-batch 4, and the pinned model revisions. Raw and sanitized result hashes,
-input hash, and the exact executed script hash are in the ignored private
-probe artifacts and tracked performance manifests.
+cost-model basis. The pod-create command used the public image tag, not an
+`@sha256` reference, and the provider output did not retain a resolved launch
+digest. The recorded `sha256:60baa…` value is a later registry cross-check and
+injected probe metadata, not launch-time binding. Retained version output
+supports Python 3.12.3, torch 2.9.1+cu128, CUDA 12.8, and Transformers 4.51.3.
+Raw and sanitized result hashes, input hash, the exact executed script hash,
+and sanitized create/transfer/execute/teardown commands are recorded in
+`reports/manifests/task11-probe-audit.json`.
 
 The successful probe pod ran for 626 seconds at `$0.44/hour`, giving an
 arithmetic cost of `$0.07648888888888889`; a four-second failed port-declaration
@@ -210,7 +213,46 @@ is `$0.07697777777777778`, with a conservative billing bound of `$0.11` pending
 provider history. Both pod IDs (`t5k58rh2kj1701`, `awsd9d1i6zh81h`) were
 explicitly deleted and `runpodctl pod list --all` returned `[]`.
 
-Round-3 verification after the code changes: `.venv/bin/pytest -q` — 167
-passed; `.venv/bin/ruff check .` — all checks passed; `.venv/bin/mypy src` —
-no issues in 23 source files; JSON manifests parse and `git diff --check`
-passes. Holdout plaintext, metrics, and derived artifacts remain unopened.
+Historical round-3 verification after the code changes:
+`.venv/bin/pytest -q` — 167 passed; `.venv/bin/ruff check .` — all checks
+passed; `.venv/bin/mypy src` — no issues in 23 source files. Current
+verification is recorded in the latest fix round. Holdout plaintext, metrics,
+and derived artifacts remain unopened.
+
+## Fix round 4 — producer binding, semantic gates, and audit correction
+
+The final-holdout stage binding now includes the producer rows' private relative
+path and SHA-256. Reporting accepts only that exact unchanged artifact: an
+alternate path, post-stage mutation, stale producer file, or second report is
+rejected. A failed unbound execution removes its lock and rows so a fresh retry
+can proceed. The final marker carries the same stage-binding and producer-row
+checksums.
+
+Before accepting a completed workload, the production `run-stage` CLI now
+calculates the canonical performance sample, index manifest, and candidate
+artifact checksums and compares them with workload provenance. The measured
+schemas require the approved explicit four-grid chunk configuration and the
+applicable reranker revision. Performance results reject zero rates, invalid
+token/overlap grids, and missing or inconsistent length/relevance strata.
+Shard and full-development results require stage-specific scope, coverage, and
+metric fields and reject negative or out-of-range recall/nDCG values. CLI tests
+exercise stale sample, index, and candidate artifacts.
+
+Probe claims were corrected from retained evidence without a paid relaunch.
+The tracked audit preserves sanitized exact commands and the raw double-prefix
+digest bug, while normalizing the sanitized value. It states that a launch-bound
+OCI digest is unavailable, records the actual Transformers version probe, and
+corrects the false explanation for the 1,681-versus-1,663 source-token p50
+discrepancy: source p50 precedes chunking, so the difference remains
+unreconciled. There were two paid probe attempts, but no later evaluation job;
+both pods were deleted and the final live-pod list is empty.
+
+The 41-condition projection remains exactly `$37.420758913120075 /
+$46.858448641400095 / $58.65556080175012`. A separately approved `$10.00`
+next-stage ceiling leaves exactly `$1.7276774` against the conservative
+`$11.7276774` remaining cap. The 30/20 split remains frozen and the holdout
+remains unopened.
+
+Fix-round-4 verification: `uv run pytest -q` — 174 passed in 1.95s;
+`uv run ruff check .` — all checks passed; `uv run mypy src` — no issues in
+23 source files.

@@ -1,0 +1,103 @@
+{
+  "schema": "mast-task11-probe-audit-v1",
+  "status": "corrected_from_retained_evidence_without_relaunch",
+  "scope": "Round-3 public A40 token-count-only probe; no later shard or evaluation job",
+  "pod_attempts": [
+    {
+      "pod_id": "t5k58rh2kj1701",
+      "outcome": "port_declaration_failure_then_deleted"
+    },
+    {
+      "pod_id": "awsd9d1i6zh81h",
+      "outcome": "probe_completed_then_deleted"
+    }
+  ],
+  "launch_image": {
+    "reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "oci_digest": "unavailable",
+    "binding_note": "Both pod-create commands used the mutable tag, not an @sha256 reference. The retained provider command/result did not report the resolved launch digest.",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "post_teardown_digest_note": "Registry lookup evidence is retained only as a later tag-resolution cross-check. It is not launch-time OCI binding.",
+    "probe_environment_value": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "probe_environment_note": "TASK11_IMAGE_DIGEST was injected into probe output metadata; this does not prove which OCI manifest the tag resolved to at pod creation."
+  },
+  "runtime_versions": {
+    "python": "3.12.3",
+    "torch": "2.9.1+cu128",
+    "cuda": "12.8",
+    "transformers": "4.51.3",
+    "version_probe_output": "VERSIONS 4.51.3 2.9.1+cu128 12.8",
+    "version_probe_retained": true
+  },
+  "raw_result": {
+    "sha256": "409d22811d103a07c79c6cc6ac891d039605a3f7ad8869fd88de454a08cfb554",
+    "executed_script_sha256": "3b72c8b8f8c8ec4676bd5ada66bb0b77a73ac2ccecf1d531fd05888a21e6210e",
+    "emitted_container_digest": "sha256:sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "immutability_note": "The raw result and executed-script copy retain the historical double-prefix bug exactly; they were not rewritten after execution."
+  },
+  "sanitized_result": {
+    "sha256": "8e8e4bc9e95764ef7b5860c1d3f7fe0b3f8f214cc797642c0811f9854559e583",
+    "container_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "normalization": "Removed exactly one duplicate sha256: prefix and preserved the raw hash plus executed-script hash. The normalized value remains a post-teardown registry cross-check, not launch binding."
+  },
+  "p50_correction": {
+    "committed_sampler_source_tokens_p50": 1663,
+    "historical_raw_probe_source_tokens_p50": 1681,
+    "explanation": "The retained producers disagree by 18 source tokens. Source-token p50 is computed before chunking, so paragraph-aware chunking cannot explain the difference. The records are kept separate and the committed sampler remains the planning input."
+  },
+  "command_evidence": {
+    "source": "Exact task-scoped command records retained by the local Codex session; secrets and connection coordinates replaced with named placeholders.",
+    "sanitization": {
+      "<POD_IP>": "successful pod SSH address",
+      "<POD_PORT>": "successful pod SSH port",
+      "<SSH_KEY>": "local Runpod SSH private-key path"
+    },
+    "failed_create": {
+      "retained": true,
+      "command": "runpodctl pod create --image runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404 --gpu-id 'NVIDIA A40' --container-disk-in-gb 30 --volume-in-gb 0 --name task11-round3-probe --terminate-after \"$(date -u -d '+15 minutes' +%Y-%m-%dT%H:%M:%SZ)\" --wait --wait-timeout 10m"
+    },
+    "failed_teardown": {
+      "retained": true,
+      "command": "runpodctl pod delete t5k58rh2kj1701; runpodctl pod list --all"
+    },
+    "successful_create": {
+      "retained": true,
+      "command": "runpodctl pod create --image runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404 --gpu-id 'NVIDIA A40' --container-disk-in-gb 30 --name task11-round3-probe --ports '22/tcp' --terminate-after \"$(date -u -d '+15 minutes' +%Y-%m-%dT%H:%M:%SZ)\" --wait --wait-timeout 5m"
+    },
+    "connection_manifest": {
+      "retained": true,
+      "command": "runpodctl pod get awsd9d1i6zh81h; runpodctl ssh info awsd9d1i6zh81h"
+    },
+    "runtime_setup_and_version_probe": {
+      "retained": true,
+      "command": "ssh -i <SSH_KEY> -p <POD_PORT> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<POD_IP> 'python -m venv --system-site-packages /workspace/venv && /workspace/venv/bin/pip install --no-cache-dir -q transformers==4.51.3 sentencepiece safetensors && /workspace/venv/bin/python - <<\"PY\"\nimport transformers, torch\nprint(\"VERSIONS\",transformers.__version__,torch.__version__,torch.version.cuda)\nPY'"
+    },
+    "transfer": {
+      "retained": true,
+      "command": "scp -i <SSH_KEY> -P <POD_PORT> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null artifacts/private/probe/task11_probe.py artifacts/private/probe/input.json root@<POD_IP>:/workspace/task11_probe/"
+    },
+    "final_input_transfer": {
+      "retained": true,
+      "command": "scp -i <SSH_KEY> -P <POD_PORT> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null artifacts/private/probe/input-100.json root@<POD_IP>:/workspace/task11_probe/"
+    },
+    "successful_execute": {
+      "retained": true,
+      "command": "ssh -i <SSH_KEY> -p <POD_PORT> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<POD_IP> 'rm -f /workspace/task11_probe/result-100.json /workspace/task11_probe/error-100.log /workspace/task11_probe/status-100; nohup env TASK11_IMAGE_DIGEST=sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f /workspace/venv/bin/python /workspace/task11_probe/task11_probe.py --input /workspace/task11_probe/input-100.json --batch-size 4 > /workspace/task11_probe/result-100.json 2> /workspace/task11_probe/error-100.log; echo $? > /workspace/task11_probe/status-100 & echo STARTED:$!'"
+    },
+    "copyback": {
+      "retained": true,
+      "command": "scp -i <SSH_KEY> -P <POD_PORT> -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@<POD_IP>:/workspace/task11_probe/result-100.json artifacts/private/probe/result-100.json; sha256sum artifacts/private/probe/result-100.json"
+    },
+    "teardown": {
+      "retained": true,
+      "command": "runpodctl pod delete awsd9d1i6zh81h; runpodctl pod list --all",
+      "observed_final_list": []
+    }
+  },
+  "unavailable_without_relaunch": [
+    "OCI digest bound by @sha256 in the pod-create request",
+    "provider invoice for the two probe attempts"
+  ],
+  "relaunch_authorized": false,
+  "holdout_opened": false
+}

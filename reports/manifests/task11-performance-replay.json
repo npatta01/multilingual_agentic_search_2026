@@ -28,7 +28,10 @@
     "raw_result_sha256": "409d22811d103a07c79c6cc6ac891d039605a3f7ad8869fd88de454a08cfb554",
     "sanitized_result_sha256": "8e8e4bc9e95764ef7b5860c1d3f7fe0b3f8f214cc797642c0811f9854559e583",
     "script_sha256": "3b72c8b8f8c8ec4676bd5ada66bb0b77a73ac2ccecf1d531fd05888a21e6210e",
-    "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "launch_oci_digest": "unavailable",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "audit_manifest": "reports/manifests/task11-probe-audit.json",
     "embedding_tokens_per_second_by_grid": {
       "512-64": 5266.315337065754,
       "1024-128": 5263.61916228493,

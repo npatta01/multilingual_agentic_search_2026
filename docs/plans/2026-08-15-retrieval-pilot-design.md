@@ -284,18 +284,24 @@ Holdout text and metrics were not read.
 A 200-document actual shard sample was measured on an auto-terminating public
 A40 using the pinned Qwen3 revisions. It records all four chunk grids,
 measured token strata, positive/distractor balance, realistic reranking
-lengths, CUDA peaks, runtime/image/script provenance, and checksums. The
+lengths, CUDA peaks, runtime/script provenance, and checksums. The round-3
+pod-create command used a public image tag, so a launch-bound OCI digest is not
+available; the later registry digest is retained only as a cross-check. The
 repaired non-fixture stage runner requires checksum-valid measured workload
 artifacts, and the performance CLI writes the private content-addressed
 workload record.
 
-The run stopped before shard GPU work because the revised lower/central/upper
-planned-job estimate is $36.33 / $45.49 / $56.95 versus a conservative
-$11.8377 remaining cap. The estimate weights committed sample token totals to
-validated shard/full populations, counts all 20 native variants plus MT/oracle,
-and uses explicit proxies for unmeasured models and translation. A repaired
-CLI/stage structural replay is retained separately from the real A40
-throughput probe. The public A40 pod was explicitly deleted and
-`runpodctl pod list` returned `[]`. No shard, model, reranker, full-development,
-or holdout metrics exist. See `reports/retrieval-pilot-results.md`, its JSON
-aggregate, and sanitized manifests for the evidence and gate arithmetic.
+The run stopped before shard GPU work because the corrected 41-condition
+lower/central/upper planned-job estimate is $37.420758913120075 /
+$46.858448641400095 / $58.65556080175012 versus a conservative $11.7276774
+post-probe remaining cap. The separately approved next-stage ceiling is $10,
+leaving exactly $1.7276774 margin. The estimate weights committed sample token
+totals to validated shard/full populations, counts 20 native + 20 MT + one
+oracle condition, and uses explicit proxies for unmeasured models and
+translation. A repaired CLI/stage structural replay is retained separately
+from the real A40 throughput probe. Both paid round-3 probe attempts were
+deleted and `runpodctl pod list --all` returned `[]`; after the cost gate, no
+later evaluation job was launched. No shard, model, reranker,
+full-development, or holdout metrics exist. See
+`reports/retrieval-pilot-results.md`, its JSON aggregate, and sanitized
+manifests for the evidence and gate arithmetic.

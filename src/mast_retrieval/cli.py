@@ -524,6 +524,13 @@ def run_stage_command(
         str | None,
         typer.Option("--tokenizer-revision", help="Resolved tokenizer commit."),
     ] = None,
+    reranker_revision: Annotated[
+        str | None,
+        typer.Option(
+            "--reranker-revision",
+            help="Resolved reranker commit, or omit only for pre-reranking shard work.",
+        ),
+    ] = None,
     container_digest: Annotated[
         str | None,
         typer.Option("--container-digest", help="Immutable container digest."),
@@ -588,6 +595,16 @@ def run_stage_command(
     model_revisions, container = _require_runtime_provenance(
         stage, model_revision, tokenizer_revision, container_digest
     )
+    if stage in {"performance_sample", "full_dev", "final_holdout"}:
+        if reranker_revision is None or not re.fullmatch(
+            r"[0-9a-f]{40}", reranker_revision
+        ):
+            raise ValueError("resolved reranker provenance is required for this stage")
+    elif stage == "shard_screen" and reranker_revision is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", reranker_revision):
+            raise ValueError("reranker revision must be a resolved commit")
+    if reranker_revision is not None:
+        model_revisions["reranker"] = reranker_revision
 
     started = time.monotonic()
     git_commit, git_dirty = _git_metadata()
@@ -605,6 +622,15 @@ def run_stage_command(
     workload: dict[str, Any] | None = None
     workload_path: Path | None = None
     final_holdout_execution: dict[str, Any] | None = None
+    chunk_grid = [list(pair) for pair in loaded.chunks]
+    expected_index_hash = _file_sha256(
+        root / "index" / "index.manifest.json",
+        required=stage in {"shard_screen", "full_dev", "final_holdout"},
+    )
+    expected_candidate_hash = _file_sha256(
+        root / "candidates" / "candidates.json",
+        required=stage in {"shard_screen", "full_dev", "final_holdout"},
+    )
     if stage == "final_holdout":
         if not holdout_command:
             raise ValueError(
@@ -612,8 +638,6 @@ def run_stage_command(
                 "workload is accepted"
             )
         assert selection is not None
-        extra_index_hash = _file_sha256(root / "index" / "index.manifest.json")
-        extra_candidate_hash = _file_sha256(root / "candidates" / "candidates.json")
         expected_provenance = {
             "config_sha256": config_hash,
             "source_manifest_sha256": source_manifest_hash,
@@ -622,8 +646,10 @@ def run_stage_command(
             "tokenizer_revision": tokenizer_revision,
             "container_digest": container_digest,
             "upstream_manifest_ids": list(upstream_ids),
-            "index_sha256": extra_index_hash,
-            "candidate_sha256": extra_candidate_hash,
+            "index_sha256": expected_index_hash,
+            "candidate_sha256": expected_candidate_hash,
+            "reranker_revision": reranker_revision,
+            "chunk_grid": chunk_grid,
             "selected_config_id": str(selection["selected_config_id"]),
             "selection_id": str(selection["selection_id"]),
             "selected_full_dev_run_id": str(selection["selected_run_id"]),
@@ -636,6 +662,9 @@ def run_stage_command(
                     "MAST_HOLDOUT_LOCK": str(root / "holdout.lock"),
                     "MAST_HOLDOUT_ROOT": str(root),
                     "MAST_HOLDOUT_SELECTION_ID": str(selection["selection_id"]),
+                    "MAST_HOLDOUT_ROWS": str(
+                        root / "runs" / "final_holdout" / "rows.json"
+                    ),
                 }
             )
             completed_process = subprocess.run(
@@ -670,8 +699,11 @@ def run_stage_command(
             tokenizer_revision=str(tokenizer_revision),
             container_digest=str(container_digest),
             upstream_manifest_ids=upstream_ids,
-            index_sha256=extra_index_hash,
-            candidate_sha256=extra_candidate_hash,
+            index_sha256=expected_index_hash,
+            candidate_sha256=expected_candidate_hash,
+            reranker_revision=reranker_revision,
+            chunk_grid=chunk_grid,
+            producer_rows_path=root / "runs" / "final_holdout" / "rows.json",
             read_and_execute=run_holdout_command,
         )
         workload, workload_path = _load_completed_workload(
@@ -689,7 +721,20 @@ def run_stage_command(
             "tokenizer_revision": tokenizer_revision,
             "container_digest": container_digest,
             "upstream_manifest_ids": list(upstream_ids),
+            "index_sha256": expected_index_hash,
+            "candidate_sha256": expected_candidate_hash,
+            "reranker_revision": (
+                reranker_revision
+                if reranker_revision is not None
+                else "not-applicable"
+            ),
+            "chunk_grid": chunk_grid,
         }
+        if stage == "performance_sample":
+            expected_provenance["sample_manifest_sha256"] = _file_sha256(
+                root / "sources" / "performance-sample-input.json",
+                required=True,
+            )
         workload, workload_path = _load_completed_workload(
             root,
             stage,
@@ -700,8 +745,8 @@ def run_stage_command(
         "upstream_manifest_ids": list(upstream_ids),
         "source_manifest_sha256": source_manifest_hash,
         "qid_partition_sha256": split_hash,
-        "index_sha256": _file_sha256(root / "index" / "index.manifest.json"),
-        "candidate_sha256": _file_sha256(root / "candidates" / "candidates.json"),
+        "index_sha256": expected_index_hash,
+        "candidate_sha256": expected_candidate_hash,
         "report_sha256": _file_sha256(root / "reports" / stage / "aggregate.json"),
     }
     if workload is not None and workload_path is not None:
@@ -824,6 +869,7 @@ def report_command(
     if stage == "final_holdout" and not getattr(loaded, "allow_holdout", False):
         raise ValueError("holdout is locked outside final_holdout stage")
     selection: dict[str, Any] | None = None
+    final_binding: dict[str, Any] | None = None
     locked_run_id: str | None = None
     lock_record: dict[str, Any] | None = None
     completed = _read_stage_status(_private_stage_status(loaded))
@@ -863,7 +909,16 @@ def report_command(
         if lock_record.get("selected_config_id") != selection.get("selected_config_id"):
             raise ValueError("selected config does not match holdout lock")
         final_binding = read_final_holdout_binding(root)
-    input_path = rows or (root / "runs" / stage / "rows.json")
+    if stage == "final_holdout":
+        assert final_binding is not None
+        bound_rows_path = Path(final_binding["producer_rows_path"])
+        if rows is not None and rows.resolve() != bound_rows_path.resolve():
+            raise ValueError(
+                "final holdout report must use the bound producer rows artifact"
+            )
+        input_path = bound_rows_path
+    else:
+        input_path = rows or (root / "runs" / stage / "rows.json")
     try:
         input_path.resolve().relative_to(root.resolve())
     except ValueError as exc:
@@ -871,7 +926,14 @@ def report_command(
             "report input must be under the approved private root"
         ) from exc
     try:
-        payload = json.loads(input_path.read_text(encoding="utf-8"))
+        input_bytes = input_path.read_bytes()
+        if stage == "final_holdout":
+            assert final_binding is not None
+            if hashlib.sha256(input_bytes).hexdigest() != str(
+                final_binding["producer_rows_sha256"]
+            ):
+                raise ValueError("final holdout producer rows checksum mismatch")
+        payload = json.loads(input_bytes)
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError("private metric rows artifact is required") from exc
     if isinstance(payload, dict):
@@ -911,6 +973,10 @@ def report_command(
         if stage == "final_holdout":
             assert claim is not None
             assert final_binding is not None
+            if hashlib.sha256(input_path.read_bytes()).hexdigest() != str(
+                final_binding["producer_rows_sha256"]
+            ):
+                raise ValueError("final holdout producer rows changed during reporting")
             finalize_holdout_result(
                 claim,
                 {
@@ -919,6 +985,8 @@ def report_command(
                     "markdown": markdown_path,
                     "run_manifest": final_binding["run_manifest_path"],
                     "stage_record": final_binding["stage_record_path"],
+                    "holdout_stage_binding": final_binding["binding_path"],
+                    "producer_rows": final_binding["producer_rows_path"],
                 },
             )
             finalized = True
@@ -1282,6 +1350,7 @@ def performance_sample_command(
         "index_sha256": "not-applicable",
         "candidate_sha256": "not-applicable",
         "sample_manifest_sha256": _file_sha256(sample_manifest, required=True),
+        "chunk_grid": [list(pair) for pair in loaded.chunks],
     }
     metrics = {
         "schema": "mast-performance_sample-metrics-v1",

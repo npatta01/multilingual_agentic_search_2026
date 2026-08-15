@@ -6,7 +6,7 @@
   "next_stage": "shard_screen",
   "local_verification": {
     "status": "passed",
-    "pytest": "163 passed in 1.85s",
+    "pytest": "174 passed in 1.95s",
     "ruff": "All checks passed",
     "mypy": "Success: no issues found in 23 source files",
     "commands": ["uv run pytest -q", "uv run ruff check .", "uv run mypy src"]
@@ -70,7 +70,10 @@
     "embedding_cuda_peak_bytes": 16221561856,
     "reranking_cuda_peak_bytes": 4600354816,
     "working_set_peak_bytes": 20748472320,
-    "runtime_image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "launch_oci_digest": "unavailable",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "probe_audit_manifest": "reports/manifests/task11-probe-audit.json",
     "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
     "dependency_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751",
     "corrected_sample_workload_cost_usd": 0.0325226,
@@ -97,6 +100,8 @@
   "resources": {
     "prior_performance_pod": "ags4hvgils04z6",
     "round3_probe_pods": ["t5k58rh2kj1701", "awsd9d1i6zh81h"],
+    "paid_probe_attempt_count": 2,
+    "later_evaluation_job_count": 0,
     "auto_termination_guard": "15 minutes",
     "deleted": true,
     "round3_added_arithmetic_cost_usd": 0.07697777777777778,
@@ -105,7 +110,7 @@
   "concerns": [
     "The corrected CLI replay uses deterministic contract adapters; the real A40 probe is the only model-throughput evidence.",
     "Unmeasured embedding models, the 4B reranker, and NLLB translation are represented by explicit ranges, not claimed measurements.",
-    "The planned job range exceeds the remaining cap before any shard/model/full/holdout GPU work, so no new pod was launched.",
+    "Two paid round-3 probe pod attempts preceded the final correction; after the cost gate was recomputed, no later shard/model/full/holdout evaluation job was launched.",
     "No holdout plaintext, holdout metrics, or holdout-derived artifact was opened."
   ]
 }

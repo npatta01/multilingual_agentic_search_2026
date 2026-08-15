@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -18,6 +19,15 @@ _FINAL_METRICS_SCHEMA = "mast-final_holdout-metrics-v1"
 _WORKLOAD_SCHEMA = "mast-stage-workload-v2"
 _PENDING_SCHEMA = "mast-final-holdout-pending-v1"
 _BINDING_SCHEMA = "mast-final-holdout-binding-v1"
+_APPROVED_CHUNK_GRID = ((512, 64), (1024, 128), (2048, 256), (4096, 512))
+_LENGTH_STRATA = ("short", "median", "long", "extreme")
+_RELEVANCE_STRATA = ("positive", "distractor")
+_RETRIEVAL_METRICS = (
+    "recall_at_10",
+    "recall_at_50",
+    "recall_at_100",
+    "ndcg_at_10",
+)
 _DIGEST_KEYS = (
     "config_sha256",
     "source_manifest_sha256",
@@ -77,21 +87,65 @@ def _validate_provenance(
         result["sample_manifest_sha256"] = _digest(
             result["sample_manifest_sha256"], "sample_manifest_sha256"
         )
-    if stage == "performance_sample" and "sample_manifest_sha256" not in result:
-        raise ValueError(
-            "performance_sample provenance requires sample_manifest_sha256"
-        )
-    if stage in {"shard_screen", "full_dev"}:
+    if stage == "performance_sample":
+        if "sample_manifest_sha256" not in result:
+            raise ValueError(
+                "performance_sample provenance requires sample_manifest_sha256"
+            )
+        if any(
+            result[key] != "not-applicable"
+            for key in ("index_sha256", "candidate_sha256")
+        ):
+            raise ValueError(
+                "performance_sample provenance cannot bind index or candidates"
+            )
+    elif "sample_manifest_sha256" in result:
+        raise ValueError(f"{stage} provenance cannot bind a performance sample")
+    if stage in {"shard_screen", "full_dev", "final_holdout"}:
         for key in ("index_sha256", "candidate_sha256"):
             if result.get(key) == "not-applicable":
                 raise ValueError(f"{stage} provenance requires {key}")
+    if stage in {"performance_sample", "shard_screen", "full_dev", "final_holdout"}:
+        grid = result.get("chunk_grid")
+        if not isinstance(grid, (tuple, list)) or not grid:
+            raise ValueError(f"{stage} provenance requires an explicit chunk_grid")
+        normalized_grid: list[tuple[int, int]] = []
+        for pair in grid:
+            if (
+                not isinstance(pair, (tuple, list))
+                or len(pair) != 2
+                or any(
+                    isinstance(value, bool) or not isinstance(value, int)
+                    for value in pair
+                )
+            ):
+                raise ValueError(f"{stage} provenance chunk_grid is malformed")
+            tokens, overlap = pair
+            if tokens <= overlap or overlap <= 0:
+                raise ValueError(f"{stage} provenance chunk_grid is invalid")
+            normalized_grid.append((tokens, overlap))
+        if tuple(normalized_grid) != _APPROVED_CHUNK_GRID:
+            raise ValueError(f"{stage} provenance chunk_grid is not approved")
+        result["chunk_grid"] = tuple(normalized_grid)
     result["model_revision"] = _revision(result.get("model_revision"), "model_revision")
     result["tokenizer_revision"] = _revision(
         result.get("tokenizer_revision"), "tokenizer_revision"
     )
-    if "reranker_revision" in result:
+    reranker_revision = result.get("reranker_revision")
+    if stage in {"performance_sample", "full_dev", "final_holdout"}:
         result["reranker_revision"] = _revision(
-            result["reranker_revision"], "reranker_revision"
+            reranker_revision, "reranker_revision"
+        )
+    elif stage == "shard_screen":
+        if reranker_revision == "not-applicable":
+            result["reranker_revision"] = reranker_revision
+        else:
+            result["reranker_revision"] = _revision(
+                reranker_revision, "reranker_revision"
+            )
+    elif "reranker_revision" in result:
+        result["reranker_revision"] = _revision(
+            reranker_revision, "reranker_revision"
         )
     container = result.get("container_digest")
     if not isinstance(container, str) or not container.startswith("sha256:"):
@@ -132,10 +186,54 @@ def _positive_int(value: Any, name: str) -> int:
     return int(value)
 
 
+def _nonnegative_int(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return int(value)
+
+
+def _unit_interval(value: Any, name: str) -> float:
+    result = _finite_nonnegative(value, name)
+    if result > 1:
+        raise ValueError(f"{name} must be in the inclusive range [0, 1]")
+    return result
+
+
 def _require_mapping(value: Any, name: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping) or not value:
         raise ValueError(f"{name} must be a non-empty object")
     return value
+
+
+def _validate_coverage(value: Any, name: str) -> None:
+    coverage = _require_mapping(value, name)
+    query_rows = _nonnegative_int(coverage.get("query_rows"), f"{name}.query_rows")
+    finite_rows = _nonnegative_int(
+        coverage.get("finite_metric_rows"), f"{name}.finite_metric_rows"
+    )
+    fraction = _unit_interval(coverage.get("fraction"), f"{name}.fraction")
+    if finite_rows > query_rows:
+        raise ValueError(f"{name} finite_metric_rows exceeds query_rows")
+    expected = finite_rows / query_rows if query_rows else 0.0
+    if not math.isclose(fraction, expected, rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError(f"{name} fraction does not match its counts")
+
+
+def _validate_conditions(value: Any, name: str) -> None:
+    allowed = {"native", "mt_en", "oracle_en"}
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(not isinstance(item, str) or item not in allowed for item in value)
+        or len(set(value)) != len(value)
+    ):
+        raise ValueError(f"{name} must contain unique supported conditions")
+
+
+def _validate_retrieval_metrics(value: Any, name: str) -> None:
+    metrics = _require_mapping(value, name)
+    for key in _RETRIEVAL_METRICS:
+        _unit_interval(metrics.get(key), f"{name}.{key}")
 
 
 def validate_workload_result(stage: str, result: Any) -> None:
@@ -150,7 +248,13 @@ def validate_workload_result(stage: str, result: Any) -> None:
     if body.get("schema") != expected_schema:
         raise ValueError(f"{stage} result schema is invalid")
     if stage == "performance_sample":
-        _positive_int(body.get("sample_size"), "performance_sample sample_size")
+        sample_size = _positive_int(
+            body.get("sample_size"), "performance_sample sample_size"
+        )
+        if not 100 <= sample_size <= 500:
+            raise ValueError(
+                "performance_sample sample_size must be between 100 and 500"
+            )
         for key in (
             "strata",
             "token_count",
@@ -159,37 +263,111 @@ def validate_workload_result(stage: str, result: Any) -> None:
             "peak_memory_bytes",
         ):
             _require_mapping(body.get(key), f"performance_sample {key}")
+        strata = _require_mapping(body["strata"], "performance_sample strata")
+        length = _require_mapping(
+            strata.get("length"), "performance_sample strata.length"
+        )
+        relevance = _require_mapping(
+            strata.get("relevance"), "performance_sample strata.relevance"
+        )
+        cells = _require_mapping(
+            strata.get("cells"), "performance_sample strata.cells"
+        )
+        if set(length) != set(_LENGTH_STRATA) or set(relevance) != set(
+            _RELEVANCE_STRATA
+        ):
+            raise ValueError("performance_sample strata mappings are incomplete")
+        expected_cells = {
+            f"{length_name}_{relevance_name}"
+            for length_name in _LENGTH_STRATA
+            for relevance_name in _RELEVANCE_STRATA
+        }
+        if set(cells) != expected_cells:
+            raise ValueError("performance_sample strata.cells mapping is incomplete")
+        length_counts = {
+            key: _nonnegative_int(value, f"performance_sample strata.length.{key}")
+            for key, value in length.items()
+        }
+        relevance_counts = {
+            key: _nonnegative_int(
+                value, f"performance_sample strata.relevance.{key}"
+            )
+            for key, value in relevance.items()
+        }
+        cell_counts = {
+            key: _nonnegative_int(value, f"performance_sample strata.cells.{key}")
+            for key, value in cells.items()
+        }
+        if sum(length_counts.values()) != sample_size or sum(
+            relevance_counts.values()
+        ) != sample_size or sum(cell_counts.values()) != sample_size:
+            raise ValueError("performance_sample strata counts must equal sample_size")
+        for length_name in _LENGTH_STRATA:
+            if sum(
+                cell_counts[f"{length_name}_{label}"]
+                for label in _RELEVANCE_STRATA
+            ) != length_counts[length_name]:
+                raise ValueError(
+                    "performance_sample strata cell margins are inconsistent"
+                )
+        for relevance_name in _RELEVANCE_STRATA:
+            if sum(
+                cell_counts[f"{length_name}_{relevance_name}"]
+                for length_name in _LENGTH_STRATA
+            ) != relevance_counts[relevance_name]:
+                raise ValueError(
+                    "performance_sample strata cell margins are inconsistent"
+                )
         token_count = _require_mapping(
             body["token_count"], "performance_sample token_count"
         )
-        for key in ("total", "p50", "p95", "maximum"):
-            _finite_nonnegative(
+        token_values = {
+            key: _finite_positive(
                 token_count.get(key), f"performance_sample token_count.{key}"
             )
+            for key in ("total", "p50", "p95", "maximum")
+        }
+        if not (
+            token_values["p50"]
+            <= token_values["p95"]
+            <= token_values["maximum"]
+            <= token_values["total"]
+        ):
+            raise ValueError("performance_sample token_count ordering is invalid")
         chunks = body.get("chunk_configs")
         if not isinstance(chunks, list) or not chunks:
             raise ValueError("performance_sample chunk_configs must be non-empty")
+        grid: list[tuple[int, int]] = []
         for chunk in chunks:
             chunk_map = _require_mapping(chunk, "performance_sample chunk config")
-            _positive_int(chunk_map.get("tokens"), "performance_sample chunk tokens")
-            _positive_int(chunk_map.get("overlap"), "performance_sample chunk overlap")
+            tokens = _positive_int(
+                chunk_map.get("tokens"), "performance_sample chunk tokens"
+            )
+            overlap = _positive_int(
+                chunk_map.get("overlap"), "performance_sample chunk overlap"
+            )
+            if tokens <= overlap:
+                raise ValueError("performance_sample chunk tokens must exceed overlap")
+            grid.append((tokens, overlap))
             _positive_int(
                 chunk_map.get("passage_count"), "performance_sample passage_count"
             )
-            _finite_nonnegative(
+            _finite_positive(
                 chunk_map.get("elapsed_seconds"),
                 "performance_sample chunk elapsed_seconds",
             )
-        for name, values in (
-            ("embedding", body["embedding"]),
-            ("reranking", body["reranking"]),
-        ):
-            values_map = _require_mapping(values, f"performance_sample {name}")
-            for key in values_map:
-                if key.endswith("seconds") or key.endswith("per_second"):
-                    _finite_nonnegative(
-                        values_map[key], f"performance_sample {name}.{key}"
-                    )
+        if tuple(grid) != _APPROVED_CHUNK_GRID:
+            raise ValueError("performance_sample chunk grid is not approved")
+        embedding = _require_mapping(body["embedding"], "performance_sample embedding")
+        for key in ("chunk_tokens", "rows", "dimension"):
+            _positive_int(embedding.get(key), f"performance_sample embedding.{key}")
+        for key in ("elapsed_seconds", "passages_per_second", "tokens_per_second"):
+            _finite_positive(embedding.get(key), f"performance_sample embedding.{key}")
+        reranking = _require_mapping(body["reranking"], "performance_sample reranking")
+        for key in ("candidate_documents", "pairs"):
+            _positive_int(reranking.get(key), f"performance_sample reranking.{key}")
+        for key in ("elapsed_seconds", "pairs_per_second"):
+            _finite_positive(reranking.get(key), f"performance_sample reranking.{key}")
         for key in ("rss", "cuda_allocated"):
             _finite_nonnegative(
                 _require_mapping(
@@ -197,34 +375,42 @@ def validate_workload_result(stage: str, result: Any) -> None:
                 ).get(key),
                 f"performance_sample peak_memory_bytes.{key}",
             )
+        projection = _require_mapping(
+            body.get("projection"), "performance_sample projection"
+        )
+        for key in ("gpu_hours", "cost_usd"):
+            value = projection.get(key)
+            if value is not None:
+                _finite_nonnegative(value, f"performance_sample projection.{key}")
     elif stage == "shard_screen":
         if body.get("corpus_scope") != "shard":
             raise ValueError("shard_screen result corpus_scope must be shard")
-        if not isinstance(body.get("shard_id"), str) or not body["shard_id"]:
-            raise ValueError("shard_screen result shard_id is required")
+        if not isinstance(body.get("shard_id"), str) or not re.fullmatch(
+            r"\d{4}", body["shard_id"]
+        ):
+            raise ValueError("shard_screen result shard_id must be four digits")
         _positive_int(
             body.get("candidate_documents"), "shard_screen candidate_documents"
         )
         _positive_int(body.get("passage_rows"), "shard_screen passage_rows")
-        _require_mapping(body.get("coverage"), "shard_screen coverage")
-        _require_mapping(body.get("metrics"), "shard_screen metrics")
+        _validate_conditions(
+            body.get("query_conditions"), "shard_screen query_conditions"
+        )
+        _validate_coverage(body.get("coverage"), "shard_screen coverage")
+        _validate_retrieval_metrics(body.get("metrics"), "shard_screen metrics")
     elif stage == "full_dev":
         if body.get("corpus_scope") != "full_corpus":
             raise ValueError("full_dev result corpus_scope must be full_corpus")
         _positive_int(body.get("candidate_documents"), "full_dev candidate_documents")
         _positive_int(body.get("passage_rows"), "full_dev passage_rows")
-        conditions = body.get("query_conditions")
-        if not isinstance(conditions, list) or not conditions:
-            raise ValueError("full_dev result query_conditions must be non-empty")
-        if any(not isinstance(condition, str) for condition in conditions):
-            raise ValueError("full_dev result query_conditions are malformed")
-        _require_mapping(body.get("coverage"), "full_dev coverage")
-        _require_mapping(body.get("metrics"), "full_dev metrics")
+        _validate_conditions(body.get("query_conditions"), "full_dev query_conditions")
+        _validate_coverage(body.get("coverage"), "full_dev coverage")
+        _validate_retrieval_metrics(body.get("metrics"), "full_dev metrics")
     elif stage == "final_holdout":
         metrics = body
-        _require_mapping(metrics.get("coverage"), "final_holdout coverage")
-        for key in ("recall_at_10", "recall_at_50", "ndcg_at_10"):
-            _finite_nonnegative(metrics.get(key), f"final_holdout metrics.{key}")
+        _validate_coverage(metrics.get("coverage"), "final_holdout coverage")
+        for key in _RETRIEVAL_METRICS:
+            _unit_interval(metrics.get(key), f"final_holdout metrics.{key}")
     else:
         raise ValueError(f"unsupported semantic workload stage: {stage}")
 
@@ -324,6 +510,9 @@ def execute_final_holdout(
     read_and_execute: Callable[[], Mapping[str, Any]],
     index_sha256: str = "not-applicable",
     candidate_sha256: str = "not-applicable",
+    reranker_revision: str | None = None,
+    chunk_grid: Sequence[Sequence[int]] = _APPROVED_CHUNK_GRID,
+    producer_rows_path: Path | None = None,
 ) -> dict[str, Any]:
     """Lock, execute, and atomically finalize exactly one holdout workload.
 
@@ -347,12 +536,31 @@ def execute_final_holdout(
             "upstream_manifest_ids": tuple(upstream_manifest_ids),
             "index_sha256": index_sha256,
             "candidate_sha256": candidate_sha256,
+            "reranker_revision": reranker_revision,
+            "chunk_grid": tuple(tuple(pair) for pair in chunk_grid),
         },
         stage="final_holdout",
     )
     planned_run_id = hashlib.sha256(canonical_json(provenance)).hexdigest()
     result_root = root / "reports" / "final_holdout"
     lock_path = root / "holdout.lock"
+    if lock_path.exists():
+        acquire_holdout_lock(
+            lock_path,
+            planned_run_id,
+            selected_config_id=selected_config_id,
+            result_path=result_root,
+            selection_id=selection_id,
+            selected_full_dev_run_id=selected_full_dev_run_id,
+        )
+    rows_path = producer_rows_path or root / "runs" / "final_holdout" / "rows.json"
+    resolved_rows_path = rows_path.resolve(strict=False)
+    try:
+        relative_rows_path = resolved_rows_path.relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError("final holdout producer rows must be private") from exc
+    if rows_path.is_symlink() or rows_path.exists():
+        raise ValueError("final holdout producer rows artifact must be created fresh")
     acquire_holdout_lock(
         lock_path,
         planned_run_id,
@@ -365,6 +573,10 @@ def execute_final_holdout(
     pending_path: Path | None = None
     try:
         raw = read_and_execute()
+        if rows_path.is_symlink() or not rows_path.is_file():
+            raise ValueError("final holdout producer rows artifact is required")
+        rows_bytes = rows_path.read_bytes()
+        rows_sha256 = hashlib.sha256(rows_bytes).hexdigest()
         if not isinstance(raw, Mapping) or raw.get("schema") != _FINAL_METRICS_SCHEMA:
             raise ValueError("final holdout producer returned the wrong metrics schema")
         returned_provenance = raw.get("provenance")
@@ -400,6 +612,8 @@ def execute_final_holdout(
             "workload_id": workload_id,
             "metrics_sha256": metrics_sha256,
             "provenance": provenance,
+            "producer_rows": str(relative_rows_path),
+            "producer_rows_sha256": rows_sha256,
         }
         result_root.mkdir(parents=True, exist_ok=True)
         pending_path = result_root / "holdout-pending.json"
@@ -409,6 +623,9 @@ def execute_final_holdout(
             "workload_dir": workload_dir,
             "pending_path": pending_path,
             "metrics_sha256": metrics_sha256,
+            "producer_rows_path": rows_path,
+            "producer_rows": str(relative_rows_path),
+            "producer_rows_sha256": rows_sha256,
         }
     except BaseException:
         if pending_path is not None:
@@ -418,6 +635,10 @@ def execute_final_holdout(
                 pass
         if workload_dir is not None:
             shutil.rmtree(workload_dir, ignore_errors=True)
+        try:
+            rows_path.unlink()
+        except FileNotFoundError:
+            pass
         try:
             lock_path.unlink()
         except FileNotFoundError:
@@ -439,6 +660,18 @@ def bind_final_holdout_execution(
     result_root = root / "reports" / "final_holdout"
     if not pending.is_file():
         raise ValueError("final holdout pending workload is missing")
+    rows_path = (root / str(execution["producer_rows"])).resolve()
+    try:
+        rows_path.relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError("final holdout producer rows must be private") from exc
+    if (
+        not rows_path.is_file()
+        or rows_path.is_symlink()
+        or hashlib.sha256(rows_path.read_bytes()).hexdigest()
+        != execution["producer_rows_sha256"]
+    ):
+        raise ValueError("final holdout producer rows checksum mismatch")
     for artifact in (run_manifest_path, stage_record_path):
         try:
             Path(artifact).resolve().relative_to(root.resolve())
@@ -460,6 +693,8 @@ def bind_final_holdout_execution(
         "pending_sha256": hashlib.sha256(pending.read_bytes()).hexdigest(),
         "workload_id": str(execution["workload_id"]),
         "outer_run_id": outer_run_id,
+        "producer_rows": str(execution["producer_rows"]),
+        "producer_rows_sha256": str(execution["producer_rows_sha256"]),
         "run_manifest": str(
             Path(run_manifest_path).resolve().relative_to(root.resolve())
         ),
@@ -499,6 +734,26 @@ def read_final_holdout_binding(root: Path) -> dict[str, Any]:
         raise ValueError("final holdout pending workload checksum mismatch")
     if binding.get("workload_id") != pending.get("workload_id"):
         raise ValueError("final holdout pending workload identity mismatch")
+    if (
+        binding.get("producer_rows") != pending.get("producer_rows")
+        or binding.get("producer_rows_sha256")
+        != pending.get("producer_rows_sha256")
+    ):
+        raise ValueError("final holdout producer rows binding mismatch")
+    producer_rows_path = (root / str(binding.get("producer_rows", ""))).resolve()
+    try:
+        producer_rows_path.relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "final holdout producer rows are outside private root"
+        ) from exc
+    if (
+        not producer_rows_path.is_file()
+        or producer_rows_path.is_symlink()
+        or hashlib.sha256(producer_rows_path.read_bytes()).hexdigest()
+        != binding.get("producer_rows_sha256")
+    ):
+        raise ValueError("final holdout producer rows checksum mismatch")
     workload_id = binding.get("workload_id")
     if not isinstance(workload_id, str) or len(workload_id) != 64:
         raise ValueError("final holdout workload identity is malformed")
@@ -561,6 +816,8 @@ def read_final_holdout_binding(root: Path) -> dict[str, Any]:
     ):
         raise ValueError("final holdout outer run manifest is not bound")
     result["pending_path"] = pending_path
+    result["binding_path"] = binding_path
+    result["producer_rows_path"] = producer_rows_path
     return result
 
 
@@ -574,6 +831,10 @@ def abort_final_holdout_execution(root: Path, execution: Mapping[str, Any]) -> N
         except FileNotFoundError:
             pass
     shutil.rmtree(Path(str(execution["workload_dir"])), ignore_errors=True)
+    try:
+        Path(str(execution["producer_rows_path"])).unlink()
+    except FileNotFoundError:
+        pass
     try:
         (root / "holdout.lock").unlink()
     except FileNotFoundError:
