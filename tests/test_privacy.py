@@ -33,6 +33,11 @@ def test_decrypt_rejects_invalid_ciphertext() -> None:
         decrypt_string("not-base64", "test-canary")
 
 
+def test_decrypt_matches_fixed_compatibility_vector() -> None:
+    # This vector is fixed independently of decrypt_string or the helper above.
+    assert decrypt_string("+VSySGVoUO5pUznB", "test-canary") == "fixed vector"
+
+
 def test_safe_sha256_is_stable_without_logging_plaintext(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
