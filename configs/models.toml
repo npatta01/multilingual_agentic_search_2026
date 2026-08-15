@@ -3,42 +3,53 @@
 
 [embeddings.qwen3_8b]
 model_id = "Qwen/Qwen3-Embedding-8B"
-revision = "main"
-query_instruction = ""
+revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+tokenizer_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery:{text}"
 document_prefix = ""
 pooling = "model_card"
 normalize = true
+max_input_tokens = 40960
 
 [embeddings.harrier_0_6b]
 model_id = "microsoft/harrier-oss-v1-0.6b"
-revision = "main"
-query_instruction = ""
+revision = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"
+tokenizer_revision = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
 document_prefix = ""
 pooling = "model_card"
 normalize = true
+max_input_tokens = 32768
 
 [embeddings.octen_8b]
 model_id = "Octen/Octen-Embedding-8B"
-revision = "main"
+revision = "5adcfa292e712091dfc30f0e97f0b2282e6cc66c"
+tokenizer_revision = "5adcfa292e712091dfc30f0e97f0b2282e6cc66c"
 query_instruction = ""
-document_prefix = ""
+document_prefix = "- "
 pooling = "model_card"
 normalize = true
+max_input_tokens = 40960
 
 [embeddings.qwen_indic_v1]
 model_id = "LingoIITGN/qwen-indic-v1"
-revision = "main"
-query_instruction = ""
+revision = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+tokenizer_revision = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
 document_prefix = ""
 pooling = "model_card"
 normalize = true
+max_input_tokens = 40960
 
 [rerankers.qwen3_0_6b]
 model_id = "Qwen/Qwen3-Reranker-0.6B"
-revision = "main"
+revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
 prompt = "model_card"
 
 [rerankers.qwen3_4b]
 model_id = "Qwen/Qwen3-Reranker-4B"
-revision = "main"
+revision = "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
 prompt = "model_card"

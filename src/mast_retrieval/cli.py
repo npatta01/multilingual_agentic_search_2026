@@ -20,6 +20,12 @@ from mast_retrieval.data import (
     prepare_sources,
     secure_artifact_root,
 )
+from mast_retrieval.embedding import embed_shards
+from mast_retrieval.models.hf_embedding import (
+    load_embedding_model,
+    load_model_registry,
+    resolve_hub_revision,
+)
 from mast_retrieval.queries import build_query_catalog, qid_partition
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -180,10 +186,92 @@ def _load_qwen_tokenizer() -> object:
         raise RuntimeError(
             "transformers is required for chunking; install the pinned model runtime"
         ) from exc
+    spec = load_model_registry()["qwen3_8b"]
+    revision = resolve_hub_revision(
+        spec.model_id, spec.tokenizer_revision or spec.revision
+    )
     return AutoTokenizer.from_pretrained(
-        "Qwen/Qwen3-Embedding-8B",
-        revision="main",
+        spec.model_id,
+        revision=revision,
         trust_remote_code=True,
+    )
+
+
+@app.command("model-smoke")
+def model_smoke_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    model: Annotated[str, typer.Option(..., "--model")],
+) -> None:
+    """Resolve and load one embedding model, then run a tiny private smoke."""
+
+    # Loading resolves immutable model and tokenizer commits before either
+    # AutoTokenizer or AutoModel is allowed to download files.
+    load_config(config)
+    adapter = load_embedding_model(model)
+    query = adapter.embed_queries(["smoke query"])
+    passage = adapter.embed_passages(["smoke passage"])
+    if query.shape != (1, adapter.dimension) or passage.shape != (1, adapter.dimension):
+        raise ValueError("model smoke returned an unexpected embedding shape")
+    typer.echo(
+        f"model smoke: model={adapter.model_id} dimension={adapter.dimension} "
+        f"model_revision={adapter.model_revision} "
+        f"tokenizer_revision={adapter.tokenizer_revision}"
+    )
+
+
+@app.command("embed")
+def embed_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    model: Annotated[str, typer.Option(..., "--model")],
+    tokens: Annotated[
+        int,
+        typer.Option(..., "--tokens", help="Canonical passage token target."),
+    ],
+    shard: Annotated[
+        str,
+        typer.Option(..., "--shard", help="Four-digit corpus shard, for example 0000."),
+    ],
+    batch_size: int = typer.Option(32, "--batch-size", min=1),
+) -> None:
+    """Embed one private canonical passage shard with resumable batches."""
+
+    loaded = load_config(config)
+    try:
+        shard_number = int(shard)
+    except ValueError as exc:
+        raise ValueError("shard must be an integer") from exc
+    if shard_number < 0 or shard_number > 6 or f"{shard_number:04d}" != shard:
+        raise ValueError("shard must be a four-digit value from 0000 through 0006")
+    if tokens not in {size for size, _overlap in loaded.chunks}:
+        raise ValueError("tokens must match an approved chunk size")
+    passage_root = secure_artifact_root(loaded) / "passages" / f"shard-{shard}"
+    passage_path = passage_root / f"tokens-{tokens}.parquet"
+    metadata_path = passage_root / f"tokens-{tokens}.manifest.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("passage manifest is required; run chunk first") from exc
+    passage_hash = metadata.get("manifest_sha256")
+    if not isinstance(passage_hash, str) or not passage_hash:
+        raise ValueError("passage manifest has no manifest hash")
+    adapter = load_embedding_model(model)
+    output = (
+        secure_artifact_root(loaded)
+        / "embeddings"
+        / model.replace("/", "_")
+        / f"shard-{shard}"
+        / f"tokens-{tokens}"
+    )
+    manifest = embed_shards(
+        adapter,
+        passage_path,
+        output,
+        batch_size=batch_size,
+        passage_manifest_hash=passage_hash,
+    )
+    typer.echo(
+        f"embedded shard={shard} tokens={tokens} rows={manifest.total_rows} "
+        f"batches={len(manifest.batches)} manifest={manifest.path}"
     )
 
 
