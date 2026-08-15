@@ -262,3 +262,42 @@ def test_prepare_queries_cli_persists_private_metadata_only(
     assert '"text"' not in query_manifest
     assert '"text_sha256":' in query_manifest
     assert '"development":' in partition and '"holdout":' in partition
+
+
+def test_prepare_queries_cli_can_freeze_metadata_without_decryption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    query_path = tmp_path / "multilingual_queries" / "data" / "de" / "queries.jsonl"
+    query_path.parent.mkdir(parents=True)
+    query_path.write_text(
+        json.dumps({"qid": "1", "query": "ciphertext-only"}) + "\n",
+        encoding="utf-8",
+    )
+    manifest = SourceManifest(
+        root=tmp_path,
+        revisions={},
+        files={
+            "multilingual_queries": (
+                SourceFile(path=query_path, revision=""),
+            )
+        },
+    )
+    config = type("Config", (), {"split_seed": "seed"})()
+    config_path = tmp_path / "config.toml"
+    config_path.write_text("# synthetic\n", encoding="utf-8")
+    monkeypatch.setattr(cli_module, "load_config", lambda _path: config)
+    monkeypatch.setattr(
+        cli_module, "_load_query_source_manifest", lambda _config: manifest
+    )
+    result = CliRunner().invoke(
+        cli_module.app,
+        [
+            "prepare-queries",
+            "--config",
+            str(config_path),
+            "--metadata-only",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout
+    query_manifest = json.loads((tmp_path / "query-manifest.json").read_text())
+    assert query_manifest["rows"][0]["text_sha256"] is None

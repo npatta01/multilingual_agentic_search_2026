@@ -2,40 +2,127 @@
 
 ## Status: BLOCKED
 
-Task 11 stopped safely after the performance-sample gate. The private corpus,
-encrypted query rows, and qrels were not available in the approved artifact
-root, so no relevance-aware stage was opened and no holdout result was read.
+The corrected run stopped at the paid cost gate. Full revision-pinned source
+acquisition and query preparation succeeded, and a real 200-document sample
+was measured on an auto-terminating public A40. The measured projection for
+the complete staged plan is **$43.2111**, while the remaining cap is at most
+**$11.87**. No shard, model, reranker, full-development, or holdout GPU job
+was launched.
 
-## Verified work
+## Corrected source and split evidence
 
-- Local gate: `uv run ruff check .`, `uv run mypy src`, and `uv run pytest -q`
-  passed (`150 passed`).
-- The missing performance-sample orchestration was implemented test-first in
-  `mast_retrieval.performance`; its output is metadata-only. The RED test
-  failed on the absent module, then GREEN passed before the full gate.
-- A local synthetic proxy used 200 documents, 361,000 source tokens, 950
-  passages, 100 fixed reranking pairs, and 58,208,256 bytes peak RSS. It has
-  no benchmark labels or relevance claims.
-- A public Runpod A40 probe used generated synthetic text only. Qwen3-
-  Embedding-8B produced 4,905.95 embedded tokens/s (4096 dimensions) over
-  475 passages; Qwen3-Reranker-0.6B measured 183.94 pairs/s over 100 pairs.
-  The copied metadata manifest passed `sha256sum -c`.
-- The 30/20 development/holdout split was frozen before relevance-aware work.
-  Only counts and digests are recorded; holdout contents were not inspected.
+- `prepare-sources --config configs/pilot.toml` performed full downloads and
+  validation: 100,195 documents, 50 source qids, and five pinned source
+  revisions. The source manifest SHA-256 is
+  `3f7db77dfe97c72830db6c331dd3a0f371fecc321e66901b0e0c5b817b8ef85c`.
+- `prepare-queries --metadata-only` built metadata from the validated catalog
+  without decrypting or writing query text. All 21 language catalogs contain
+  the same 50 source qids. The exact seed is `mast-2026-pilot-v1`.
+- The frozen split is 30 development / 20 holdout. Development digest:
+  `e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`.
+  Holdout digest:
+  `900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+  Only counts and digests are tracked; holdout text and metrics were not read.
+- The old tracked result/manifests that represented `range(50)` as a
+  benchmark split were replaced. Private source, query, qrel, and sample
+  files remain ignored under `artifacts/private`.
 
-## Stage boundary
+## Verification and implementation fixes
 
-Completed: fixture and performance sample. Not run: shard Qwen chunk sweep,
-non-dominated selection, embedding-model sweep, native/MT/oracle/BM25
-comparisons, reranker finalists, full-corpus development confirmation, and
-the exactly-once holdout evaluation.
+The local gate passed:
 
-The full-plan cost projection is therefore unknown rather than invented: the
-private corpus token-count sample and exact public runtime image digest are
-missing. The paid pod was deleted immediately; `runpodctl pod list` returned
-`[]`. The A40 catalog rate was $0.44/hour and the 15-minute guard capped the
-Task 11 pod estimate at $0.11, leaving at most $11.87 of the $11.98 remaining
-cap after the Task 10 smoke estimate.
+```text
+uv run ruff check .  -> All checks passed!
+uv run mypy src      -> Success: no issues found in 22 source files
+uv run pytest -q     -> 156 passed
+```
 
-See the machine-readable aggregate and checksummed manifests in
-`reports/retrieval-pilot-results.json` and `reports/manifests/`.
+The performance path and stage runner were repaired test-first. Non-fixture
+`run-stage` now requires a completed workload, a positive measured work/GPU
+cost record, and a checksum-valid metrics artifact. The performance command
+writes a private content-addressed workload record. The performance module
+derives length strata from measured tokenizer lengths and relevance labels,
+validates nonzero declared dimensions and exact returned vector shapes, and
+does not accept an untrusted `sample_label`. Metadata-safe adversarial tests
+cover missing/unknown labels and wrong vector shapes. Holdout remains
+fail-closed; no final-holdout workload can pass without the lock/selection
+path immediately adjacent to the one-shot operation.
+
+## Representative actual sample
+
+The sample contains 200 validated shard-0000 documents: 100 qrel positives
+and 100 distractors, balanced across short, median, long, and extreme measured
+token strata. Its private input SHA-256 is
+`d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c`.
+Sanitized measurements are in
+`reports/manifests/task11-performance-sample.json`.
+
+| measurement | result |
+| --- | ---: |
+| source tokens | 927,084 (p50 1,681; p95 17,939.45; max 92,861) |
+| 512/64 passages; embedded tokens | 2,144; 1,051,500 |
+| 1024/128 passages; embedded tokens | 1,113; 1,043,948 |
+| 2048/256 passages; embedded tokens | 611; 1,032,300 |
+| 4096/512 passages; embedded tokens | 372; 1,015,148 |
+| Qwen3-Embedding-8B throughput | 5,099.693 tokens/s; 4,096 dimensions |
+| Qwen3-Reranker-0.6B | 174 realistic pairs; 47.556 pairs/s |
+| CUDA peak allocation | 15.10 GiB embedding; 4.28 GiB reranking |
+| measured workload wall time | 247.2405 s |
+
+The remote runtime used the public image tag
+`runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404`. A public registry lookup
+after teardown resolved that tag to OCI digest
+`sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f`;
+the digest was not captured inside the ephemeral pod, so the tag-to-digest
+association is recorded as post-run provenance rather than asserted as an
+in-pod capture.
+It used an A40, Python 3.12.3, Torch 2.9.1+cu128, CUDA 12.8,
+Transformers 4.51.3, float16, batch size 8, model-card last-token pooling
+and normalization for embedding. The measured script SHA-256 and lockfile
+SHA-256 are recorded in the manifest. No service port beyond management SSH
+was exposed.
+
+## Cost gate arithmetic
+
+The projection is content-addressed in
+`reports/manifests/task11-cost-projection.json`. It scales each grid's
+measured embedded tokens by the exact validated shard/full-corpus document
+counts and divides by the measured 5,099.693 tokens/s, then multiplies GPU
+hours by $0.44. It uses the measured 47.556 pairs/s for reranking. The
+unmeasured models use that measured rate only as an explicit proxy; this is
+already sufficient to stop safely.
+
+| planned paid stage | projected USD |
+| --- | ---: |
+| Qwen four-grid shard sweep | 7.1063 |
+| three remaining embedding models × two selected grids | 10.7829 |
+| translation/BM25 controls (no paid GPU launched) | 0.0000 |
+| two rerankers × two finalists on shard development | 0.0617 |
+| two finalists on full development corpus | 25.2500 |
+| one holdout reranking pass (index reused) | 0.0103 |
+| total arithmetic projection | **43.2111** |
+
+Even the known subset consisting of the four-grid shard sweep plus one
+full-corpus Qwen finalist is $19.7313, above the $11.87 cap before any
+unmeasured model work. The minimal recommended next-stage budget is $7.11
+for the shard chunk sweep alone, followed by a new gate.
+
+The actual Task 11 sample workload cost computed from 247.2405 seconds at
+$0.44/hour is $0.0302183. The observed same-day provider billing bucket was
+266,094 ms, or $0.0325226 at the same rate; Task 10's prior smoke estimate was
+$0.0198. The provider bucket is retained as an audit value, not substituted
+for the arithmetic projection.
+
+## Teardown and boundaries
+
+Pod `ags4hvgils04z6` had an automatic 15-minute termination guard, was
+explicitly deleted after the manifest was copied and checksum-verified, and
+`runpodctl pod list` returned `[]`. No credentials or private plaintext were
+transferred to tracked artifacts. Completed stages are fixture validation,
+full source validation/query metadata preparation, corrected split freeze,
+and the representative performance sample. The following remain unrun:
+shard screening, chunk selection, model sweep, translation/BM25 comparisons,
+reranker finalists, full development confirmation, and final holdout.
+
+No relevance quality metrics or holdout-derived evidence exist. This is a
+legitimate cost-gate block, not a quality result.

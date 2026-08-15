@@ -1,6 +1,10 @@
 # Task 11 report — staged experiment execution
 
-## Outcome: BLOCKED
+## Outcome: BLOCKED (fix round 1)
+
+The initial result below is historical and was invalidated because it used a
+fabricated `range(50)` split and synthetic-only input. The corrected evidence
+and stopping decision are appended in **Fix round 1** below.
 
 Stopped safely after the performance-sample gate. No Qwen chunk sweep, model
 sweep, translation/BM25 comparison, reranking finalist, full-development, or
@@ -67,3 +71,38 @@ exposed.
 
 The full sanitized aggregate and manifests are in `reports/`. No decrypted
 query, corpus passage, credential, or raw log is tracked.
+
+## Fix round 1 — corrected source, runner, and cost gate
+
+The earlier `range(50)` result/manifests were invalidated and replaced. Full
+`prepare-sources` acquisition and row-level validation now records 100,195
+documents and the five configured source revisions. Query metadata was built
+from the actual catalog; all 21 language catalogs share the same 50 source
+qids. The frozen split uses seed `mast-2026-pilot-v1`, with 30 development and
+20 holdout IDs. The development digest is
+`e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`; the
+holdout digest is
+`900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+Only counts and digests were retained; holdout text and metrics were not read.
+
+The stage runner and performance path were repaired TDD-first. Every
+non-fixture stage now requires a checksum-valid completed workload with
+positive measured work, GPU-hours, and cost; the performance command writes a
+private content-addressed workload record. Performance strata use measured
+token lengths and relevance labels, vector shapes/dimensions are validated,
+and untrusted sample labels are rejected. The adversarial metadata and
+non-fixture synthetic contract tests are included in the 156-test full gate.
+
+The actual sample used 200 private shard-0000 documents (100 positives and
+100 distractors), balanced over four measured length strata. Qwen3-Embedding-
+8B measured 5,099.693 tokens/s and 4,096-dimensional vectors on a public A40;
+Qwen3-Reranker-0.6B measured 47.556 realistic pairs/s. The four grids,
+realistic reranking lengths, CUDA peaks, runtime digest, script hash, and
+cost arithmetic are recorded in `reports/manifests/`.
+
+The corrected run is **BLOCKED** at the arithmetic cost gate before shard GPU
+work. The complete staged projection is $43.2111 against at most $11.87
+remaining. Even the measured-Qwen four-grid shard sweep plus one full-corpus
+finalist is $19.7313. The pod was auto-terminated/deleted, and the final
+Runpod list was empty. See the corrected sanitized report and JSON aggregate
+under `reports/`.

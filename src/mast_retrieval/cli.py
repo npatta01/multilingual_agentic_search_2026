@@ -38,13 +38,14 @@ from mast_retrieval.experiment import (
     write_stage_record,
 )
 from mast_retrieval.lexical import BM25Index, bm25_documents
-from mast_retrieval.manifest import RunManifest, write_manifest
+from mast_retrieval.manifest import RunManifest, canonical_json, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
     load_model_registry,
     resolve_hub_revision,
 )
 from mast_retrieval.models.qwen_reranker import QwenReranker
+from mast_retrieval.performance import run_performance_sample
 from mast_retrieval.queries import QueryPartition, build_query_catalog, qid_partition
 from mast_retrieval.reporting import (
     aggregate_rows,
@@ -61,7 +62,13 @@ from mast_retrieval.translation import (
     read_translation_manifest,
     translate_catalog,
 )
-from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
+from mast_retrieval.types import (
+    Document,
+    Passage,
+    QueryRecord,
+    RankedDocument,
+    ScoredPassage,
+)
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -238,6 +245,64 @@ def _require_runtime_provenance(
     )
 
 
+def _load_completed_workload(
+    root: Path, stage: str
+) -> tuple[dict[str, Any], Path]:
+    """Require an immutable, measured workload before recording a stage."""
+
+    if stage == "final_holdout":
+        raise ValueError(
+            "final_holdout workload must acquire its lock immediately before access"
+        )
+    path = root / "runs" / "workloads" / stage / "workload-result.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"completed {stage} workload artifact is required before run-stage"
+        ) from exc
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") != "mast-stage-workload-v1"
+    ):
+        raise ValueError("stage workload artifact schema is invalid")
+    if payload.get("stage") != stage or payload.get("status") != "completed":
+        raise ValueError("stage workload artifact is not completed for this stage")
+    metrics_value = payload.get("metrics_artifact")
+    metrics_sha256 = payload.get("metrics_sha256")
+    if not isinstance(metrics_value, str) or not isinstance(metrics_sha256, str):
+        raise ValueError("stage workload metrics artifact is missing")
+    metrics = Path(metrics_value)
+    try:
+        metrics.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "stage workload metrics must be under the private root"
+        ) from exc
+    if not metrics.is_file() or _file_sha256(metrics) != metrics_sha256:
+        raise ValueError("stage workload metrics checksum is invalid")
+    work_seconds = payload.get("work_seconds")
+    gpu_hours = payload.get("gpu_hours")
+    cost_usd = payload.get("cost_usd")
+    if (
+        isinstance(work_seconds, bool)
+        or not isinstance(work_seconds, (int, float))
+        or float(work_seconds) <= 0
+        or isinstance(gpu_hours, bool)
+        or not isinstance(gpu_hours, (int, float))
+        or float(gpu_hours) <= 0
+        or isinstance(cost_usd, bool)
+        or not isinstance(cost_usd, (int, float))
+        or float(cost_usd) <= 0
+    ):
+        raise ValueError(
+            "stage workload must report positive work, GPU hours, and cost"
+        )
+    payload["metrics_artifact"] = str(metrics)
+    payload["metrics_sha256"] = metrics_sha256
+    return payload, path
+
+
 @app.command("run-stage")
 def run_stage_command(
     config: Annotated[Path, _CONFIG_OPTION],
@@ -280,7 +345,7 @@ def run_stage_command(
         typer.Option("--container-digest", help="Immutable container digest."),
     ] = None,
 ) -> None:
-    """Run orchestration gates and write a provenance-only stage manifest."""
+    """Run orchestration gates and record a measured stage workload."""
 
     loaded = load_config(config)
     root = secure_artifact_root(loaded)
@@ -295,6 +360,10 @@ def run_stage_command(
     statuses_path = _private_stage_status(loaded)
     completed = _read_stage_status(statuses_path)
     assert_stage_ready(stage, completed, config_sha256=config_hash)
+    workload: dict[str, Any] | None = None
+    workload_path: Path | None = None
+    if stage != "fixture":
+        workload, workload_path = _load_completed_workload(root, stage)
     development_qids, holdout_qids, split_hash = _load_split_provenance(
         root, required=stage != "fixture"
     )
@@ -350,6 +419,13 @@ def run_stage_command(
         "candidate_sha256": _file_sha256(root / "candidates" / "candidates.json"),
         "report_sha256": _file_sha256(root / "reports" / stage / "aggregate.json"),
     }
+    if workload is not None and workload_path is not None:
+        extra.update(
+            {
+                "workload_sha256": _file_sha256(workload_path, required=True),
+                "metrics_sha256": workload["metrics_sha256"],
+            }
+        )
     if selection is not None:
         extra.update(
             {
@@ -370,9 +446,15 @@ def run_stage_command(
         source_revisions=dict(loaded.source_revisions),
         model_revisions=model_revisions,
         seeds={"split": loaded.split_seed},
-        timings={"elapsed_seconds": time.monotonic() - started},
-        gpu_hours=0.0,
-        cost_usd=0.0,
+        timings={
+            "elapsed_seconds": float(
+                workload["work_seconds"]
+                if workload is not None
+                else time.monotonic() - started
+            )
+        },
+        gpu_hours=float(workload["gpu_hours"] if workload is not None else 0.0),
+        cost_usd=float(workload["cost_usd"] if workload is not None else 0.0),
         hardware={"host": platform.node(), "platform": platform.platform()},
         container=container,
         upstream_hashes={
@@ -718,6 +800,135 @@ def model_smoke_command(
     )
 
 
+def _load_performance_input(
+    root: Path, path: Path
+) -> tuple[tuple[Document, ...], dict[str, str]]:
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise ValueError(
+            "performance sample input must be under the private root"
+        ) from exc
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("performance sample input is unreadable") from exc
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") != "mast-performance-input-v1"
+    ):
+        raise ValueError("performance sample input schema is invalid")
+    values = payload.get("documents")
+    if not isinstance(values, list) or not 100 <= len(values) <= 500:
+        raise ValueError("performance sample must contain 100 to 500 documents")
+    documents: list[Document] = []
+    labels: dict[str, str] = {}
+    for value in values:
+        if not isinstance(value, dict):
+            raise ValueError("performance sample document is malformed")
+        docid = value.get("docid")
+        text_value = value.get("text")
+        label = value.get("relevance")
+        if (
+            not isinstance(docid, str)
+            or not docid
+            or not isinstance(text_value, str)
+            or not text_value
+            or label not in {"positive", "distractor"}
+            or docid in labels
+        ):
+            raise ValueError("performance sample document fields are invalid")
+        documents.append(
+            Document(docid=docid, text=text_value, url=str(value.get("url", "")))
+        )
+        labels[docid] = str(label)
+    return tuple(documents), labels
+
+
+@app.command("performance")
+def performance_sample_command(
+    config: Annotated[Path, _CONFIG_OPTION],
+    sample_manifest: Annotated[
+        Path,
+        typer.Option("--sample-manifest", exists=True, readable=True),
+    ],
+    model: Annotated[str, typer.Option(..., "--model")],
+    reranker: Annotated[str, typer.Option(..., "--reranker")],
+    container_digest: Annotated[
+        str,
+        typer.Option("--container-digest", help="Immutable runtime image digest."),
+    ],
+    gpu_rate_usd: Annotated[float, typer.Option("--gpu-rate-usd")] = 0.44,
+    cost_cap_usd: Annotated[float, typer.Option("--cost-cap-usd")] = 11.87,
+    batch_size: Annotated[int, typer.Option("--batch-size", min=1)] = 8,
+) -> None:
+    """Run and persist the measured performance_sample workload."""
+
+    loaded = load_config(config)
+    root = secure_artifact_root(loaded)
+    config_hash = hashlib.sha256(Path(config).read_bytes()).hexdigest()
+    completed = _read_stage_status(_private_stage_status(loaded))
+    assert_stage_ready("performance_sample", completed, config_sha256=config_hash)
+    _load_split_provenance(root, required=True)
+    if gpu_rate_usd <= 0 or cost_cap_usd <= 0:
+        raise ValueError("GPU rate and cost cap must be positive")
+    documents, labels = _load_performance_input(root, sample_manifest)
+    started = time.monotonic()
+    tokenizer = _load_qwen_tokenizer()
+    adapter = load_embedding_model(model)
+    reranker_adapter = QwenReranker.from_registry(reranker)
+    _require_runtime_provenance(
+        "performance_sample",
+        model_revision=str(adapter.model_revision),
+        tokenizer_revision=str(adapter.tokenizer_revision),
+        container_digest=container_digest,
+    )
+    result = run_performance_sample(
+        documents,
+        tokenizer,
+        adapter,
+        reranker_adapter,
+        relevance_labels=labels,
+        embedding_batch_size=batch_size,
+        target_gpu_rate_usd=gpu_rate_usd,
+    )
+    work_seconds = time.monotonic() - started
+    gpu_hours = work_seconds / 3600.0
+    cost_usd = gpu_hours * gpu_rate_usd
+    if cost_usd > cost_cap_usd:
+        raise ValueError(
+            f"performance sample exceeds cost cap: {cost_usd:.6f} > "
+            f"{cost_cap_usd:.6f} USD"
+        )
+    workload_root = root / "runs" / "workloads" / "performance_sample"
+    workload_root.mkdir(parents=True, exist_ok=True)
+    metrics_path = workload_root / "metrics.json"
+    metrics_bytes = canonical_json(result) + b"\n"
+    metrics_path.write_bytes(metrics_bytes)
+    workload = {
+        "schema": "mast-stage-workload-v1",
+        "stage": "performance_sample",
+        "status": "completed",
+        "metrics_artifact": str(metrics_path),
+        "metrics_sha256": hashlib.sha256(metrics_bytes).hexdigest(),
+        "sample_manifest_sha256": _file_sha256(sample_manifest, required=True),
+        "work_seconds": work_seconds,
+        "gpu_hours": gpu_hours,
+        "cost_usd": cost_usd,
+        "model_revision": str(adapter.model_revision),
+        "tokenizer_revision": str(adapter.tokenizer_revision),
+        "reranker_revision": str(reranker_adapter.model_revision),
+        "container_digest": container_digest,
+    }
+    workload_path = workload_root / "workload-result.json"
+    workload_path.write_bytes(canonical_json(workload) + b"\n")
+    typer.echo(
+        f"performance workload complete: documents={len(documents)} "
+        f"gpu_hours={gpu_hours:.8f} cost_usd={cost_usd:.6f} "
+        f"workload={workload_path}"
+    )
+
+
 @app.command("embed")
 def embed_command(
     config: Annotated[Path, _CONFIG_OPTION],
@@ -836,22 +1047,42 @@ def chunk_command(
 def prepare_queries_command(
     config: Annotated[Path, _CONFIG_OPTION],
     canary: Annotated[str, _CANARY_OPTION] = "",
+    metadata_only: Annotated[
+        bool,
+        typer.Option(
+            "--metadata-only",
+            help="Freeze qid/language metadata without decrypting query text.",
+        ),
+    ] = False,
 ) -> None:
-    """Build encrypted query metadata and persist the locked qid split."""
+    """Build query metadata and persist the locked qid split."""
 
     loaded = load_config(config)
     # Query preparation consumes the already validated private source files;
     # unlike source acquisition it must never trigger another corpus download.
     source_manifest = _load_query_source_manifest(loaded)
-    catalog = build_query_catalog(source_manifest, canary=canary)
+    catalog = build_query_catalog(
+        source_manifest,
+        canary=canary if canary else "metadata-only",
+    )
     partition = qid_partition(catalog.qids, loaded.split_seed)
-    # Populate hashes through the same lazy model-input path used by later
-    # stages, while retaining no plaintext beyond the yielded record lifetime.
-    for _record in catalog.iter_condition("native", partition):
-        pass
-    if "en" in catalog.languages:
-        for _record in catalog.iter_condition("oracle_en", partition):
+    language_qids: dict[str, set[int]] = {
+        language: set() for language in catalog.languages
+    }
+    for qid in catalog.qids:
+        for metadata in catalog.rows_for(qid):
+            language_qids[metadata.language].add(metadata.source_qid)
+    source_qids = {int(item) for item in catalog.qids}
+    if any(values != source_qids for values in language_qids.values()):
+        raise ValueError("every language must contain the same source qid set")
+    if not metadata_only:
+        # Populate hashes through the same lazy model-input path used by later
+        # stages, while retaining no plaintext beyond the yielded record lifetime.
+        for _record in catalog.iter_condition("native", partition):
             pass
+        if "en" in catalog.languages:
+            for _record in catalog.iter_condition("oracle_en", partition):
+                pass
     catalog.write_manifest(source_manifest.root / "query-manifest.json", partition)
     catalog.write_partition(
         source_manifest.root / "qid-partition.json",

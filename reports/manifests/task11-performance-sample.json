@@ -1,31 +1,100 @@
 {
-  "schema": "mast-task11-performance-sample-manifest-v1",
-  "scope": "synthetic_proxy_only",
-  "remote_manifest_sha256": "a721079141ab61e1fac7ee0ebd855f144239440e816bad8097dca5dd3b88a9aa",
-  "remote_integrity_sha256": "f089f3365cda6a5de779064629e3142d530be166119b16f64f9cf73baccd525e",
-  "model_revisions": {
-    "Qwen/Qwen3-Embedding-8B": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
-    "Qwen/Qwen3-Reranker-0.6B": "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+  "schema": "mast-task11-performance-sample-manifest-v2",
+  "scope": "validated_mast_corpus_shard_0000_sample",
+  "sample_sha256": "d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c",
+  "sample_documents": 200,
+  "relevance_labels": {
+    "positive": 100,
+    "distractor": 100
+  },
+  "length_strata": {
+    "short": 50,
+    "median": 50,
+    "long": 50,
+    "extreme": 50
+  },
+  "source_token_count": {
+    "total": 927084,
+    "p50": 1681,
+    "p95": 17939.45,
+    "max": 92861
+  },
+  "chunk_grids": {
+    "512-64": {
+      "passage_count": 2144,
+      "embedded_token_count": 1051500
+    },
+    "1024-128": {
+      "passage_count": 1113,
+      "embedded_token_count": 1043948
+    },
+    "2048-256": {
+      "passage_count": 611,
+      "embedded_token_count": 1032300
+    },
+    "4096-512": {
+      "passage_count": 372,
+      "embedded_token_count": 1015148
+    }
+  },
+  "embedding": {
+    "model_id": "Qwen/Qwen3-Embedding-8B",
+    "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "tokenizer_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "measured_grid": "512-64",
+    "dimension": 4096,
+    "inference_seconds": 206.18887730687857,
+    "tokens_per_second": 5099.693124741222,
+    "passages_per_second": 10.398233057009206,
+    "cuda_peak_memory_allocated_bytes": 16221561856,
+    "dtype": "float16",
+    "pooling": "last_non_padding_hidden_state",
+    "normalized": true,
+    "batch_size": 8
+  },
+  "reranking": {
+    "model_id": "Qwen/Qwen3-Reranker-0.6B",
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "tokenizer_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "documents": 100,
+    "pairs": 174,
+    "input_token_count": {
+      "min": 85,
+      "p50": 586.0,
+      "max": 587
+    },
+    "inference_seconds": 3.6588108353316784,
+    "pairs_per_second": 47.5564350908091,
+    "cuda_peak_memory_allocated_bytes": 4600354816,
+    "dtype": "float16",
+    "batch_size": 8,
+    "prompt": "Qwen model-card yes/no prompt"
   },
   "runtime": {
-    "image": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
-    "image_digest": "not-captured",
+    "image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "image_digest_capture": "public registry lookup after pod teardown; launch used the pinned public tag",
     "gpu": "NVIDIA A40",
+    "gpu_memory_bytes": 47708110848,
+    "python": "3.12.3",
     "torch": "2.9.1+cu128",
     "cuda": "12.8",
-    "python": "3.12.3"
+    "transformers": "4.51.3",
+    "management_port_only": true,
+    "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
+    "uv_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751"
   },
-  "counts": {
-    "documents": 100,
-    "source_tokens": 180700,
-    "embedded_tokens": 204700,
-    "passages": 475,
-    "embedding_dimension": 4096,
-    "rerank_pairs": 100
+  "integrity": {
+    "remote_manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee",
+    "remote_manifest_integrity_sha256": "34e208ae5da6ba4a81f655068aa2ad3f8eeb7f0c743d3b55b255f13c75afacd6",
+    "remote_verified_sha256_file": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee"
   },
-  "rates": {
-    "embedding_tokens_per_second": 4905.9459770685735,
-    "embedding_passages_per_second": 11.384095452306315,
-    "rerank_pairs_per_second": 183.93751922343725
-  }
+  "cost": {
+    "measured_work_seconds": 247.24053215608,
+    "measured_gpu_hours": 0.06867792559891112,
+    "arithmetic_cost_usd_at_0_44_per_hour": 0.030218287263520893,
+    "provider_billing_bucket_ms": 266094,
+    "provider_billing_bucket_cost_usd": 0.0325226
+  },
+  "holdout_opened": false
 }

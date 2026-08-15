@@ -1,9 +1,18 @@
 {
-  "schema": "mast-qid-partition-manifest-v1",
+  "schema": "mast-qid-partition-manifest-v2",
+  "seed": "mast-2026-pilot-v1",
+  "source_validation": "validated",
+  "source_manifest_sha256": "3f7db77dfe97c72830db6c331dd3a0f371fecc321e66901b0e0c5b817b8ef85c",
+  "query_manifest_sha256": "b47e3864d64bfbb729872ae7071d953e6ff540cbd3c6cb59cd19a4999f70eb8c",
+  "partition_artifact_sha256": "0217adcd76337513397be768eac0f2aa21be82a96012355a9d76f55d4bc4d86d",
   "development_count": 30,
   "holdout_count": 20,
-  "partition_artifact_sha256": "fc5973e343872dd1b45aa8a3b0b3a30d8423c6739f90cb239bcd98d556d376be",
-  "development_sha256": "31b03a36ed954f2db63ba82368f07343d073b304023337df8aa2136cb2451725",
-  "holdout_sha256": "2b88d514f810cd7aa163cc41c798cf0d165c220cbaa994d929eea1dbfce9c4c0",
-  "holdout_opened": false
+  "qid_count": 50,
+  "language_count": 21,
+  "all_languages_share_exact_qid_set": true,
+  "development_sha256": "e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de",
+  "holdout_sha256": "900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
+  "holdout_opened": false,
+  "holdout_metrics_read": false,
+  "holdout_text_read": false
 }

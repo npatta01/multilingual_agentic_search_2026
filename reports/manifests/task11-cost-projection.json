@@ -1,0 +1,84 @@
+{
+  "schema": "mast-task11-cost-projection-v2",
+  "status": "BLOCKED_COST_GATE",
+  "currency": "USD",
+  "rate": {
+    "gpu": "NVIDIA A40",
+    "usd_per_gpu_hour": 0.44,
+    "remaining_cap_usd": 11.87
+  },
+  "measured_basis": {
+    "sample_documents": 200,
+    "sample_source_tokens": 927084,
+    "embedding_model": "Qwen/Qwen3-Embedding-8B",
+    "embedding_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "embedding_tokens_per_second": 5099.693124741222,
+    "reranker_model": "Qwen/Qwen3-Reranker-0.6B",
+    "reranker_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "reranker_pairs_per_second": 47.5564350908091,
+    "sample_manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee"
+  },
+  "assumptions": {
+    "shard_documents": 14314,
+    "full_corpus_documents": 100195,
+    "selected_chunk_sizes_for_worst_case": ["512-64", "1024-128"],
+    "remaining_embedding_models_after_qwen_chunk_sweep": 3,
+    "full_dev_finalists": 2,
+    "rerank_finalists": 2,
+    "development_qids": 30,
+    "holdout_qids": 20,
+    "rerank_documents_per_query": 100,
+    "rerank_passages_per_document": 2,
+    "translation_and_bm25_paid_gpu_cost_usd": 0.0,
+    "proxy_note": "Unmeasured embedding and 4B reranker jobs use the measured Qwen/A40 rates only as a conservative arithmetic proxy; the gate is already exceeded by measured-Qwen work alone. Translation/BM25 are listed as zero paid GPU cost because no paid GPU job is launched for them before the gate."
+  },
+  "jobs": [
+    {
+      "stage": "shard_chunk_sweep",
+      "work": "Qwen 4 grids on shard0000",
+      "projected_gpu_hours": 16.1505,
+      "projected_cost_usd": 7.106261438221354,
+      "arithmetic": "sum(grid_embedded_tokens * 14314 / 200 / 5099.693124741222 / 3600 * 0.44)"
+    },
+    {
+      "stage": "shard_model_sweep",
+      "work": "3 remaining embedding models on 2 selected grids",
+      "projected_gpu_hours": 24.5066,
+      "projected_cost_usd": 10.782892921906363,
+      "arithmetic": "3 * sum(selected_grid_embedded_tokens * 14314 / 200 / 5099.693124741222 / 3600 * 0.44)"
+    },
+    {
+      "stage": "translation_and_bm25",
+      "work": "native/MT/oracle/BM25 controls",
+      "projected_gpu_hours": 0.0,
+      "projected_cost_usd": 0.0,
+      "arithmetic": "no paid GPU job is authorized or launched before the gate"
+    },
+    {
+      "stage": "reranker_finalists",
+      "work": "2 rerankers x 2 finalists x 30 qids x 100 docs x 2 passages",
+      "projected_gpu_hours": 0.1402,
+      "projected_cost_usd": 0.06168110243661556,
+      "arithmetic": "24000 / 47.5564350908091 / 3600 * 0.44"
+    },
+    {
+      "stage": "full_dev",
+      "work": "2 finalists re-embedded on full corpus; worst selected grid",
+      "projected_gpu_hours": 57.3864,
+      "projected_cost_usd": 25.25000446437663,
+      "arithmetic": "2 * max(selected_grid_embedded_tokens * 100195 / 200 / 5099.693124741222 / 3600 * 0.44)"
+    },
+    {
+      "stage": "final_holdout",
+      "work": "1 selected system x 20 qids x 100 docs x 2 passages; reuses full index",
+      "projected_gpu_hours": 0.0234,
+      "projected_cost_usd": 0.010280183739435925,
+      "arithmetic": "4000 / 47.5564350908091 / 3600 * 0.44"
+    }
+  ],
+  "total_projected_cost_usd": 43.21112011040999,
+  "minimum_known_cost_before_unmeasured_jobs_usd": 19.731263670409668,
+  "over_cap_usd": 31.34112011040999,
+  "recommended_minimum_next_stage_budget_usd": 7.11,
+  "recommendation": "Approve at least 7.11 USD to run only the four-grid shard chunk sweep, then re-gate before any model sweep."
+}

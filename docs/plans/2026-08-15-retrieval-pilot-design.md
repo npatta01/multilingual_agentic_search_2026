@@ -1,6 +1,6 @@
 # MAST 2026 Retrieval Pilot Design
 
-**Status:** Approved direction; Task 11 execution blocked after the synthetic performance gate
+**Status:** Approved direction; Task 11 execution blocked by the measured paid cost gate before shard GPU work
 **Date:** 2026-08-15  
 **Phase:** Experiment  
 
@@ -273,14 +273,26 @@ Large corpora, decrypted queries, embeddings, and indexes remain untracked and p
 
 ## Task 11 execution status (2026-08-15)
 
-The staged execution stopped after local verification and a metadata-only
-performance sample. The private corpus, encrypted query rows, and qrels were
-not present in the approved artifact root, so no shard screening, full-corpus
-development confirmation, or holdout evaluation was opened. The 30/20 split
-was frozen before relevance-aware work; only its counts and digests are
-recorded. One public tag-based A40 pod ran synthetic inputs for the pinned
-Qwen3 embedding and reranker revisions, then was explicitly deleted; the
-final resource list was empty. The exact project OCI image was not executed
-remotely and the public tag digest was not captured. See
-`reports/retrieval-pilot-results.md` and its JSON/manifests for sanitized
-evidence and the stopping rationale.
+The corrected staged execution completed full revision-pinned source
+acquisition and validation (100,195 documents), built query metadata from the
+actual catalog, and froze the 30/20 split before relevance-aware work. All 21
+language catalogs share the same 50 source qids. Development digest:
+`e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de`;
+holdout digest: `900e1554cca53a51f6b1576c564f373a8dfab6c30a60dbec741b37202bfbfbb33`.
+Holdout text and metrics were not read.
+
+A 200-document actual shard sample was measured on an auto-terminating public
+A40 using the pinned Qwen3 revisions. It records all four chunk grids,
+measured token strata, positive/distractor balance, realistic reranking
+lengths, CUDA peaks, runtime/image/script provenance, and checksums. The
+repaired non-fixture stage runner requires checksum-valid measured workload
+artifacts, and the performance CLI writes the private content-addressed
+workload record.
+
+The run stopped before shard GPU work because the arithmetic full-plan
+projection is $43.2111 versus at most $11.87 remaining. Even the known
+four-grid shard sweep plus one full-corpus Qwen finalist is $19.7313. The
+public A40 pod was explicitly deleted and `runpodctl pod list` returned `[]`.
+No shard, model, reranker, full-development, or holdout metrics exist. See
+`reports/retrieval-pilot-results.md`, its JSON aggregate, and sanitized
+manifests for the evidence and gate arithmetic.
