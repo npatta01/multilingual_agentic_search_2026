@@ -78,10 +78,10 @@
   },
   "cost": {
     "projection_manifest": "reports/manifests/task11-cost-projection.json",
-    "planned_paid_jobs_lower_usd": 36.32694736735451,
-    "planned_paid_jobs_central_usd": 45.491184209193136,
-    "planned_paid_jobs_upper_usd": 56.94648026149142,
-    "remaining_cap_conservative_usd": 11.8376774,
+    "planned_paid_jobs_lower_usd": 37.420758913120075,
+    "planned_paid_jobs_central_usd": 46.858448641400095,
+    "planned_paid_jobs_upper_usd": 58.65556080175012,
+    "remaining_cap_conservative_usd": 11.7276774,
     "safe_next_stage_cap_usd": 10.0,
     "unsupported_exact_minimum_removed": true
   },
@@ -96,8 +96,10 @@
   ],
   "resources": {
     "prior_performance_pod": "ags4hvgils04z6",
+    "round3_probe_pods": ["t5k58rh2kj1701", "awsd9d1i6zh81h"],
     "auto_termination_guard": "15 minutes",
     "deleted": true,
+    "round3_added_arithmetic_cost_usd": 0.07697777777777778,
     "final_pod_list": []
   },
   "concerns": [

@@ -130,13 +130,87 @@ and embedded totals to 1,069,868 / 1,054,828 / 1,039,724 / 1,017,708 for the
 four grids; the raw probe's token-slice counts are retained separately.
 
 The revised projection uses measured sample totals weighted to validated
-shard/full populations, all 20 native variants plus MT/oracle, 100 candidates
-and two passages per query, and explicit ranges for unmeasured models and
-translation. Planned paid jobs are `$36.33 / $45.49 / $56.95` lower/central/
-upper. Including Task 10, the unconfirmed invalid-first-run range, and the
-corrected sample billing bucket leaves `$11.8377–$11.9350`; `$10.00` is the
+shard/full populations, all 20 native variants plus 20 MT and one oracle
+condition, 100 candidates and two passages per query, and explicit ranges for
+unmeasured models and translation. The round-2 values `$36.33 / $45.49 /
+$56.95` are superseded by fix round 3 and must not be used. Including Task 10,
+the unconfirmed invalid-first-run range, the corrected sample billing bucket,
+and the round-3 probe leaves `$11.7277–$11.8580`; `$10.00` is the
 safe cap for a separately approved next-stage run. No shard, model, full-dev,
 or holdout GPU work was launched. The pod list was explicitly confirmed empty.
 
 Final verification: `uv run pytest -q` — 163 passed; `uv run ruff check .` —
 all checks passed; `uv run mypy src` — no issues in 23 source files.
+
+## Fix round 3 — transactional holdout and corrected 41-condition gate
+
+Status remains **BLOCKED** at the cost gate. No shard screen, embedding-model
+sweep, translation/MT, BM25, finalist reranking, full-development run, or
+holdout access was performed.
+
+The final holdout choreography is now one-way and retryable before final
+publication. `run-stage --stage final_holdout` acquires the exclusive lock,
+executes the real producer subprocess, validates the stage-specific metrics
+and provenance, and writes an exclusive pending workload. It then writes the
+outer RunManifest and passed StageRecord and binds their checksums into one
+stage-binding artifact. `report --stage final_holdout` consumes that binding,
+writes immutable aggregate/parquet/markdown artifacts, and only then publishes
+the immutable `holdout-result.json` marker. A second report is rejected. Any
+failure before the binding/final marker removes only the unbound workload and
+lock so a retry can acquire the lock. The full CLI integration test exercises
+`run-stage -> report -> second report` and verifies the marker is absent until
+the report commit.
+
+Measured workload contracts are stage-specific. Performance samples require
+the measured sample manifest hash, non-empty strata/token/chunk/embedding/
+reranking/memory fields, positive counts, and finite rates. Shard and full
+development results require their corpus scope, non-empty coverage and metrics,
+positive candidate/passage counts, and real index/candidate hashes. The loader
+revalidates those contracts and rejects stale sample, index, or candidate
+bindings. No hand-authored stage unlock is accepted; shard/full producers must
+write the content-addressed workload or the runner fails clearly.
+
+The cost population is now 20 native variants + 20 MT variants + 1 oracle = 41
+conditions per qid. That gives 984,000 development rerank pairs and 164,000
+holdout pairs under the approved 100 candidates × 2 passages assumption. Using
+the measured sample totals, validated shard/full populations, and the committed
+A40 rates, the arithmetic planned paid-job range is exactly:
+
+```text
+lower   $37.420758913120075
+central $46.858448641400095
+upper   $58.65556080175012
+```
+
+This exceeds the conservative post-probe remaining cap of `$11.7276774`, so
+the gate remains blocked before `shard_chunk_sweep`. The recommended next-stage
+ceiling remains `$10.00`; it is not authorization to launch a job.
+
+Because the historical probe executable was unavailable, one fresh public
+runtime A40 probe was run using a one-time transfer of token-count metadata
+only. The validated 200-document sample remains the relevance/length-stratified
+source of truth (100 positive, 100 distractor; short/median/long/extreme
+strata). The fresh probe used 100 of those metadata rows without transferring
+corpus/query/qrel plaintext. It measured Qwen3-Embedding-8B at 5,184–5,351
+tokens/s across the four grids, 4,096-dimensional vectors, 19,311,414,272
+CUDA peak bytes, and Qwen3-Reranker-0.6B at 59.39392904636414 pairs/s on 100
+realistic-length synthetic pairs (p50 523 input tokens; 2,956,346,880 CUDA
+peak bytes). The prior 200-document measured rates remain the conservative
+cost-model basis. Runtime provenance is pinned to the public image digest
+`sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f`,
+Python 3.12.3, torch 2.9.1+cu128, CUDA 12.8, Transformers 4.51.3, float16,
+batch 4, and the pinned model revisions. Raw and sanitized result hashes,
+input hash, and the exact executed script hash are in the ignored private
+probe artifacts and tracked performance manifests.
+
+The successful probe pod ran for 626 seconds at `$0.44/hour`, giving an
+arithmetic cost of `$0.07648888888888889`; a four-second failed port-declaration
+pod cost `$0.0004888888888888889` arithmetically. Round-3 added arithmetic cost
+is `$0.07697777777777778`, with a conservative billing bound of `$0.11` pending
+provider history. Both pod IDs (`t5k58rh2kj1701`, `awsd9d1i6zh81h`) were
+explicitly deleted and `runpodctl pod list --all` returned `[]`.
+
+Round-3 verification after the code changes: `.venv/bin/pytest -q` — 167
+passed; `.venv/bin/ruff check .` — all checks passed; `.venv/bin/mypy src` —
+no issues in 23 source files; JSON manifests parse and `git diff --check`
+passes. Holdout plaintext, metrics, and derived artifacts remain unopened.

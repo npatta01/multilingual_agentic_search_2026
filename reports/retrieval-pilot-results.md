@@ -4,9 +4,10 @@
 
 The corrected run stopped at the paid cost gate before shard GPU work. Full
 revision-pinned source acquisition, query-catalog validation, the exact frozen
-split, and a 200-document performance sample completed. The planned paid jobs
-are estimated at **$36.33 / $45.49 / $56.95** lower/central/upper, while the
-conservative remaining cap is **$11.8377**. No shard, model, reranker,
+split, and a 200-document performance sample completed. With 20 native, 20 MT,
+and 1 oracle condition, the planned paid jobs are **$37.420758913120075 /
+$46.858448641400095 / $58.65556080175012** lower/central/upper, while the
+conservative post-probe remaining cap is **$11.7276774**. No shard, model, reranker,
 full-development, or holdout GPU job was launched.
 
 ## Corrected source and split evidence
@@ -74,13 +75,23 @@ manifest hashes are retained in
 [`task11-performance-replay.json`](manifests/task11-performance-replay.json);
 that replay is orchestration evidence, not model-throughput evidence.
 
+Because the historical probe executable was unavailable, round 3 ran one
+fresh public A40 probe using token-count metadata only (100 rows from this
+validated sample; no corpus/query/qrel plaintext transfer). The four-grid
+embedding rates were 5,184–5,351 tokens/s at 4,096 dimensions and 19,311,414,272
+CUDA peak bytes. The reranker measured 59.3939 pairs/s over 100 pairs with p50
+input length 523 tokens and 2,956,346,880 CUDA peak bytes. Raw/sanitized result
+hashes, script hash, model/runtime revisions, and the launch image digest are
+retained in the JSON manifests. This cross-check does not replace the prior
+200-document conservative rates used for cost arithmetic.
+
 ## Cost gate arithmetic
 
 The content-addressed projection is in
 [`task11-cost-projection.json`](manifests/task11-cost-projection.json). It
 weights the committed sample grid token totals by the validated shard/full
 document populations, uses the measured Qwen and reranker rates, counts all 20
-native variants plus MT and oracle conditions, and includes 100 documents × 2
+native variants plus 20 MT and one oracle condition, and includes 100 documents × 2
 passages per query. Translation is an explicit measured/proxy range; oracle
 and BM25 paid GPU cost is zero. Unmeasured models use explicit throughput
 proxies rather than fabricated measurements.
@@ -90,23 +101,26 @@ proxies rather than fabricated measurements.
 | Qwen four-grid shard sweep | $5.74 | $7.17 | $8.97 |
 | three-model shard sweep | $8.75 | $10.93 | $13.67 |
 | native + MT + oracle/BM25 controls | $0.02 | $0.11 | $0.22 |
-| two rerankers × two finalists | $1.09 | $1.36 | $1.70 |
+| two rerankers × two finalists | $2.02 | $2.53 | $3.16 |
 | two full-development finalists | $20.55 | $25.69 | $32.11 |
-| one selected-system holdout pass | $0.18 | $0.23 | $0.28 |
-| **planned jobs total** | **$36.33** | **$45.49** | **$56.95** |
+| one selected-system holdout pass | $0.34 | $0.42 | $0.53 |
+| **planned jobs total** | **$37.420758913120075** | **$46.858448641400095** | **$58.65556080175012** |
 
 Accounting includes Task 10's `$0.0198` smoke estimate, an invalid first
-Task 11 range of `$0.01272–$0.11` (no confirmed invoice), and the corrected
-sample's observed provider bucket of `$0.0325226` (arithmetic workload cost
-`$0.0302183`). The remaining cap is therefore `$11.8377–$11.9350`, with
-`$11.8863` central. A separately approved next-stage budget should be capped at
+Task 11 range of `$0.01272–$0.11` (no confirmed invoice), the corrected
+sample's observed provider bucket of `$0.0325226`, and round-3 probe arithmetic
+cost `$0.07697777777777778` (conservative billing bound `$0.11`). The
+post-probe remaining cap is therefore `$11.7277–$11.8580`, with `$11.8093`
+central under actual probe arithmetic. A separately approved next-stage budget
+should be capped at
 `$10.00` to preserve margin; the Qwen shard-only estimate itself ranges
 `$5.74–$8.97`. No new paid job was started under this report.
 
 ## Teardown and boundaries
 
-The prior A40 pod had a 15-minute auto-termination guard, was explicitly
-deleted, and `runpodctl pod list` returned `[]`. No credentials or private
+Both round-3 A40 pod attempts had a 15-minute auto-termination guard; the
+port-declaration attempt was deleted, the successful probe was explicitly
+deleted, and `runpodctl pod list --all` returned `[]`. No credentials or private
 plaintext were transferred to tracked artifacts. Completed stages are fixture
 validation, full source validation/query metadata preparation, corrected split
 freeze, the real performance probe, and the repaired structural replay. The

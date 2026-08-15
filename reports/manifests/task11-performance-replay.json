@@ -22,6 +22,31 @@
     "reranker_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
     "holdout_opened": false
   },
+  "round3_probe": {
+    "status": "completed",
+    "input_sha256": "7609c8a799d9ce6f931131cfcac14c187e596c5a955d50620653a4e737fbb2a2",
+    "raw_result_sha256": "409d22811d103a07c79c6cc6ac891d039605a3f7ad8869fd88de454a08cfb554",
+    "sanitized_result_sha256": "8e8e4bc9e95764ef7b5860c1d3f7fe0b3f8f214cc797642c0811f9854559e583",
+    "script_sha256": "3b72c8b8f8c8ec4676bd5ada66bb0b77a73ac2ccecf1d531fd05888a21e6210e",
+    "image_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "embedding_tokens_per_second_by_grid": {
+      "512-64": 5266.315337065754,
+      "1024-128": 5263.61916228493,
+      "2048-256": 5351.093278193547,
+      "4096-512": 5184.114562176598
+    },
+    "embedding_dimension": 4096,
+    "embedding_cuda_peak_bytes": 19311414272,
+    "reranking_pairs": 100,
+    "reranking_pairs_per_second": 59.39392904636414,
+    "reranking_cuda_peak_bytes": 2956346880,
+    "sample_source_p50_tokens": 1310.0,
+    "sample_source_total_tokens": 374023,
+    "source_transfer": "token-count metadata only; corpus/query/qrel plaintext was not transferred",
+    "pod_ids": ["t5k58rh2kj1701", "awsd9d1i6zh81h"],
+    "added_arithmetic_cost_usd": 0.07697777777777778,
+    "holdout_opened": false
+  },
   "privacy": {
     "tracked_plaintext": false,
     "tracked_credentials": false,

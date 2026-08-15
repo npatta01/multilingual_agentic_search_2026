@@ -8,7 +8,12 @@
     "embedding_tokens_per_second_measured": 5099.693124741222,
     "rerank_pairs_per_second_measured": 47.5564350908091,
     "embedding_rate_source": "public A40 corrected sample",
-    "rerank_rate_source": "public A40 corrected sample"
+    "rerank_rate_source": "public A40 corrected sample",
+    "round3_probe_rate_cross_check": {
+      "embedding_tokens_per_second_by_grid": [5266.315337065754, 5263.61916228493, 5351.093278193547, 5184.114562176598],
+      "reranking_pairs_per_second": 59.39392904636414,
+      "note": "Fresh 100-document public-runtime probe; conservative planning retains the earlier 200-document measured rates above."
+    }
   },
   "population_weighting": {
     "sample_documents": 200,
@@ -28,15 +33,18 @@
   },
   "conditions": {
     "native_language_variants": 20,
-    "mt_condition": "measured/proxy translation for the 20 native variants",
-    "oracle_condition": "English oracle query control; no separate corpus re-embedding",
+    "mt_language_variants": 20,
+    "oracle_conditions": 1,
+    "conditions_per_qid": 41,
+    "mt_condition": "one measured/proxy MT variant for each of the 20 language variants",
+    "oracle_condition": "one English oracle query control; no separate corpus re-embedding",
     "rerank_candidates_per_query": 100,
     "passages_per_candidate_document": 2,
     "development_qids": 30,
     "holdout_qids": 20,
-    "development_rerank_pairs_per_finalist_per_reranker": 132000,
-    "development_rerank_pairs_total": 528000,
-    "holdout_rerank_pairs_for_one_selected_system": 88000,
+    "development_rerank_pairs_per_finalist_per_reranker": 246000,
+    "development_rerank_pairs_total": 984000,
+    "holdout_rerank_pairs_for_one_selected_system": 164000,
     "translation_gpu_hours_range": [0.05, 0.25, 0.5],
     "translation_cost_note": "NLLB translation throughput was not measured in the stopped run; the stated GPU-hour range is an explicit proxy. Oracle and BM25 CPU controls are zero paid GPU cost in this gate."
   },
@@ -61,9 +69,9 @@
     },
     {
       "stage": "reranker_finalists",
-      "work": "two rerankers x two finalists x 30 qids x 22 conditions x 100 docs x 2 passages",
-      "cost_usd_range": [1.0855873988049242, 1.3569842485061552, 1.696230310632694],
-      "arithmetic": "528000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range for unmeasured finalist reranker throughput"
+      "work": "two rerankers x two finalists x 30 qids x 41 conditions x 100 docs x 2 passages",
+      "cost_usd_range": [2.0231401523182675, 2.5289251903978345, 3.1611564879972933],
+      "arithmetic": "984000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range for unmeasured finalist reranker throughput"
     },
     {
       "stage": "full_dev",
@@ -73,15 +81,15 @@
     },
     {
       "stage": "final_holdout",
-      "work": "one selected system x 20 qids x 22 conditions x 100 docs x 2 passages; index reuse",
-      "cost_usd_range": [0.180931233134154, 0.2261640414176925, 0.2827050517721156],
-      "arithmetic": "88000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range; holdout was not opened"
+      "work": "one selected system x 20 qids x 41 conditions x 100 docs x 2 passages; index reuse",
+      "cost_usd_range": [0.337190025386378, 0.42148753173297243, 0.5268594146662156],
+      "arithmetic": "164000 / 47.5564350908091 / 3600 * 0.44, with 0.8x/1x/1.25x cost range; holdout was not opened"
     }
   ],
   "planned_paid_jobs_total_usd": {
-    "lower": 36.32694736735451,
-    "central": 45.491184209193136,
-    "upper": 56.94648026149142,
+    "lower": 37.420758913120075,
+    "central": 46.858448641400095,
+    "upper": 58.65556080175012,
     "note": "These are arithmetic lower/central/upper estimates under the stated measured-rate and unmeasured-model proxies; none is an observed invoice."
   },
   "prior_billing_and_remaining_cap": {
@@ -90,6 +98,8 @@
     "invalid_first_task11_note": "The prior synthetic-only attempt has no confirmed invoice; lower is inference-only time and upper is its 15-minute auto-termination cap.",
     "corrected_sample_provider_billing_usd": 0.0325226,
     "corrected_sample_arithmetic_cost_usd": 0.030218287263520893,
+    "round3_probe_arithmetic_cost_usd": 0.07697777777777778,
+    "round3_probe_conservative_billing_bound_usd": 0.11,
     "remaining_after_task10_usd": 11.9802,
     "remaining_cap_usd_range_after_prior_and_corrected_sample": {
       "optimistic": 11.9349574,
@@ -97,10 +107,16 @@
       "conservative": 11.8376774
     },
     "calculation": "12.00 - 0.0198 - invalid_first_task11_range - 0.0325226"
+    ,"remaining_after_round3_probe_usd": {
+      "optimistic_actual_cost": 11.857979622222223,
+      "central_actual_cost": 11.809339622222223,
+      "conservative_billing_bound": 11.7276774
+    },
+    "calculation_after_round3": "prior remaining-cap range minus 0.07697777777777778 arithmetic probe cost; conservative bound subtracts 0.11"
   },
   "gate_decision": {
-    "remaining_cap_conservative_usd": 11.8376774,
-    "planned_upper_usd": 56.94648026149142,
+    "remaining_cap_conservative_usd": 11.7276774,
+    "planned_upper_usd": 58.65556080175012,
     "blocked_before": "shard_chunk_sweep",
     "next_stage_arithmetic_range_usd": [5.738844506085751, 7.173555632607189, 8.966944540758987],
     "safe_next_stage_cap_usd": 10.0,

@@ -72,7 +72,15 @@ from mast_retrieval.types import (
     RankedDocument,
     ScoredPassage,
 )
-from mast_retrieval.workloads import execute_final_holdout, write_measured_workload
+from mast_retrieval.workloads import (
+    abort_final_holdout_execution,
+    bind_final_holdout_execution,
+    execute_final_holdout,
+    read_final_holdout_binding,
+    validate_workload_provenance,
+    validate_workload_result,
+    write_measured_workload,
+)
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -418,14 +426,17 @@ def _load_completed_workload(
     ):
         raise ValueError("stage workload metrics schema or provenance is invalid")
     metric_body_key = "metrics" if stage == "final_holdout" else "result"
+    _ensure_finite_json(payload, "workload")
     if not isinstance(metric_payload.get(metric_body_key), dict):
         raise ValueError(
             f"stage workload metrics must contain a {metric_body_key} object"
         )
     _ensure_finite_json(metric_payload)
+    validate_workload_result(stage, metric_payload[metric_body_key])
     workload_provenance = payload.get("provenance")
     if not isinstance(workload_provenance, dict):
         raise ValueError("stage workload provenance is missing")
+    validate_workload_provenance(stage, workload_provenance)
     if workload_provenance != metric_payload["provenance"]:
         raise ValueError("stage workload and metrics provenance differ")
     required_provenance = {
@@ -593,6 +604,7 @@ def run_stage_command(
     )
     workload: dict[str, Any] | None = None
     workload_path: Path | None = None
+    final_holdout_execution: dict[str, Any] | None = None
     if stage == "final_holdout":
         if not holdout_command:
             raise ValueError(
@@ -745,17 +757,39 @@ def run_stage_command(
     # explicit execution label only chooses the stable private directory used
     # by terminal jobs and does not replace the integrity identifier.
     run_root = run_root_override or root / "runs" / (run_id or manifest.run_id)
-    manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
-    write_stage_record(
-        run_root / "stage-record.json",
-        stage=stage,
-        status="passed",
-        config_sha256=config_hash,
-        run_id=manifest.run_id,
-        development_qids=development_qids,
-        holdout_qids=holdout_qids,
-        upstream_manifest_ids=upstream_ids,
-    )
+    manifest_path: Path | None = None
+    stage_record_path = run_root / "stage-record.json"
+    try:
+        manifest_path = write_manifest(run_root / "run-manifest.json", manifest)
+        write_stage_record(
+            stage_record_path,
+            stage=stage,
+            status="passed",
+            config_sha256=config_hash,
+            run_id=manifest.run_id,
+            development_qids=development_qids,
+            holdout_qids=holdout_qids,
+            upstream_manifest_ids=upstream_ids,
+        )
+        if final_holdout_execution is not None:
+            bind_final_holdout_execution(
+                root=root,
+                execution=final_holdout_execution,
+                run_manifest_path=manifest_path,
+                stage_record_path=stage_record_path,
+                outer_run_id=manifest.run_id,
+            )
+    except BaseException:
+        if final_holdout_execution is not None:
+            abort_final_holdout_execution(root, final_holdout_execution)
+        for artifact in (manifest_path, stage_record_path):
+            if artifact is not None:
+                try:
+                    artifact.unlink()
+                except FileNotFoundError:
+                    pass
+        raise
+    assert manifest_path is not None
     typer.echo(
         f"stage complete: stage={stage} run_id={manifest.run_id} "
         f"manifest={manifest_path}"
@@ -794,6 +828,9 @@ def report_command(
     lock_record: dict[str, Any] | None = None
     completed = _read_stage_status(_private_stage_status(loaded))
     if stage == "final_holdout":
+        canonical_destination = (root / "reports" / "final_holdout").resolve()
+        if (canonical_destination / "holdout-result.json").exists():
+            raise FileExistsError("final holdout already finalized")
         lock_record = read_holdout_lock_record(root / "holdout.lock")
         locked_run_id = str(lock_record["selected_final_run_id"])
         if selection_artifact is None:
@@ -815,7 +852,6 @@ def report_command(
             config_sha256=config_hash,
             stage_records=completed,
         )
-        canonical_destination = (root / "reports" / "final_holdout").resolve()
         if lock_record.get("result_path") != str(canonical_destination):
             raise ValueError("holdout lock does not bind the canonical result path")
         if lock_record.get("selection_id") != selection.get("selection_id"):
@@ -826,6 +862,7 @@ def report_command(
             raise ValueError("selected full-dev run does not match holdout lock")
         if lock_record.get("selected_config_id") != selection.get("selected_config_id"):
             raise ValueError("selected config does not match holdout lock")
+        final_binding = read_final_holdout_binding(root)
     input_path = rows or (root / "runs" / stage / "rows.json")
     try:
         input_path.resolve().relative_to(root.resolve())
@@ -873,12 +910,15 @@ def report_command(
         )
         if stage == "final_holdout":
             assert claim is not None
+            assert final_binding is not None
             finalize_holdout_result(
                 claim,
                 {
                     "json": paths["json"],
                     "parquet": paths["parquet"],
                     "markdown": markdown_path,
+                    "run_manifest": final_binding["run_manifest_path"],
+                    "stage_record": final_binding["stage_record_path"],
                 },
             )
             finalized = True
