@@ -8,6 +8,7 @@ dependencies = [
     "huggingface-hub>=0.31,<1",
     "numpy>=2.0,<3",
     "pyarrow>=18,<22",
+    "semantic-text-splitter==0.32.0",
     "typer>=0.15,<1",
 ]
 

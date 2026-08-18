@@ -28,13 +28,13 @@ def _config(tmp_path: Path) -> tuple[Path, Path]:
         "\n".join(
             (
                 'stage = "shard_screen"',
-                'allow_holdout = false',
+                "allow_holdout = false",
                 f'artifact_root = "{private_root}"',
                 'split_seed = "seed"',
-                'retrieved_unique_docs = 200',
-                'rerank_unique_docs = 100',
-                'passages_per_document = 2',
-                'chunks = [[512, 64], [1024, 128], [2048, 256], [4096, 512]]',
+                "retrieved_unique_docs = 200",
+                "rerank_unique_docs = 100",
+                "passages_per_document = 2",
+                "chunks = [[512, 64], [1024, 128], [2048, 256], [4096, 512]]",
                 "",
                 "[source_revisions]",
                 f'mast_corpus = "{"a" * 40}"',
@@ -68,8 +68,27 @@ def _run_fixture(config: Path) -> None:
 
 def _write_query_manifest(root: Path) -> None:
     languages = [
-        "ar", "bn", "cy", "de", "en", "es", "fi", "fr", "gu", "hi",
-        "kn", "ml", "or", "pa", "ru", "sw", "ta", "te", "th", "ur", "zh",
+        "ar",
+        "bn",
+        "cy",
+        "de",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "or",
+        "pa",
+        "ru",
+        "sw",
+        "ta",
+        "te",
+        "th",
+        "ur",
+        "zh",
     ]
     qids = list(range(50))
     (root / "sources" / "query-manifest.json").write_bytes(
@@ -137,13 +156,24 @@ def _valid_performance_result() -> dict[str, object]:
 
 
 def _valid_retrieval_result(stage: str) -> dict[str, object]:
+    conditions = ["native"]
+    condition_rows: dict[str, int] | None = None
+    query_rows = 30
+    if stage == "full_dev":
+        conditions = ["native", "mt_en", "oracle_en"]
+        condition_rows = {"native": 600, "mt_en": 600, "oracle_en": 30}
+        query_rows = 1230
     result: dict[str, object] = {
         "schema": f"mast-{stage}-result-v1",
         "corpus_scope": "shard" if stage == "shard_screen" else "full_corpus",
         "candidate_documents": 200,
         "passage_rows": 400,
-        "query_conditions": ["native"],
-        "coverage": {"query_rows": 30, "finite_metric_rows": 30, "fraction": 1.0},
+        "query_conditions": conditions,
+        "coverage": {
+            "query_rows": query_rows,
+            "finite_metric_rows": query_rows,
+            "fraction": 1.0,
+        },
         "metrics": {
             "recall_at_10": 0.5,
             "recall_at_50": 0.6,
@@ -153,6 +183,8 @@ def _valid_retrieval_result(stage: str) -> dict[str, object]:
     }
     if stage == "shard_screen":
         result["shard_id"] = "0000"
+    if condition_rows is not None:
+        result["condition_rows"] = condition_rows
     return result
 
 
@@ -280,9 +312,7 @@ def test_performance_input_binds_doc_text_hashes_and_development_qrels(
         json.dumps({"schema": "mast-performance-input-v1", "documents": documents}),
         encoding="utf-8",
     )
-    corpus_hashes = {
-        item["docid"]: item["text_sha256"] for item in documents
-    }
+    corpus_hashes = {item["docid"]: item["text_sha256"] for item in documents}
     with pytest.raises(ValueError, match="qrel"):
         cli_module._load_performance_input(
             root,
@@ -510,11 +540,7 @@ def test_workload_rejects_nonfinite_metrics_and_missing_provenance(
 ) -> None:
     config, private_root = _config(tmp_path)
     workload_dir = (
-        private_root
-        / "runs"
-        / "workloads"
-        / "performance_sample"
-        / ("d" * 64)
+        private_root / "runs" / "workloads" / "performance_sample" / ("d" * 64)
     )
     workload_dir.mkdir(parents=True)
     metrics = workload_dir / "metrics.json"
@@ -554,9 +580,7 @@ def test_workload_rejects_nonfinite_metrics_and_missing_provenance(
     workload_dir.rename(workload_dir.parent / workload_id)
     workload_dir = workload_dir.parent / workload_id
     payload["workload_id"] = workload_id
-    (workload_dir / "workload-result.json").write_bytes(
-        canonical_json(payload) + b"\n"
-    )
+    (workload_dir / "workload-result.json").write_bytes(canonical_json(payload) + b"\n")
     with pytest.raises(ValueError, match="finite|provenance"):
         cli_module._load_completed_workload(
             private_root,
@@ -756,6 +780,20 @@ def test_retrieval_schema_rejects_out_of_range_metrics_and_coverage(
     unsupported_condition["query_conditions"] = ["bm25_native"]
     with pytest.raises(ValueError, match="condition"):
         validate_workload_result(stage, unsupported_condition)
+
+
+def test_completed_full_dev_requires_nonzero_complete_condition_population() -> None:
+    zero = _valid_retrieval_result("full_dev")
+    zero["coverage"] = {
+        "query_rows": 0,
+        "finite_metric_rows": 0,
+        "fraction": 0.0,
+    }
+    zero["condition_rows"] = {"native": 0, "mt_en": 0, "oracle_en": 0}
+    with pytest.raises(ValueError, match="coverage|population|positive|complete"):
+        validate_workload_result("full_dev", zero)
+
+    validate_workload_result("full_dev", _valid_retrieval_result("full_dev"))
 
 
 def test_run_stage_rejects_stale_canonical_sample_through_cli(tmp_path: Path) -> None:
@@ -1024,7 +1062,13 @@ def test_final_holdout_executor_finalizes_immutable_result_once(tmp_path: Path) 
             "cost_usd": 2.0 / 3600.0 * 0.44,
             "metrics": {
                 "schema": "mast-final_holdout-result-v1",
-                "coverage": {"query_rows": 1, "finite_metric_rows": 1, "fraction": 1.0},
+                "query_conditions": ["native", "mt_en", "oracle_en"],
+                "condition_rows": {"native": 1, "mt_en": 1, "oracle_en": 1},
+                "coverage": {
+                    "query_rows": 3,
+                    "finite_metric_rows": 3,
+                    "fraction": 1.0,
+                },
                 "recall_at_10": 0.5,
                 "recall_at_50": 0.5,
                 "recall_at_100": 0.5,
@@ -1080,9 +1124,9 @@ def test_final_holdout_run_stage_then_report_publishes_marker_once(
 ) -> None:
     config, private_root = _config(tmp_path)
     config.write_text(
-        config.read_text().replace(
-            'stage = "shard_screen"', 'stage = "final_holdout"'
-        ).replace('allow_holdout = false', 'allow_holdout = true'),
+        config.read_text()
+        .replace('stage = "shard_screen"', 'stage = "final_holdout"')
+        .replace("allow_holdout = false", "allow_holdout = true"),
         encoding="utf-8",
     )
     _run_fixture(config)
@@ -1099,9 +1143,7 @@ def test_final_holdout_run_stage_then_report_publishes_marker_once(
         "development": list(range(30)),
         "holdout": list(range(30, 50)),
     }
-    (private_root / "qid-partition.json").write_bytes(
-        canonical_json(split) + b"\n"
-    )
+    (private_root / "qid-partition.json").write_bytes(canonical_json(split) + b"\n")
     config_hash = hashlib.sha256(config.read_bytes()).hexdigest()
     qids = [str(qid) for qid in range(30)], [str(qid) for qid in range(30, 50)]
     stage_records = []
@@ -1146,10 +1188,7 @@ def test_final_holdout_run_stage_then_report_publishes_marker_once(
         stage_records=[
             json.loads(
                 (
-                    private_root
-                    / "runs"
-                    / "fixture-contract"
-                    / "stage-record.json"
+                    private_root / "runs" / "fixture-contract" / "stage-record.json"
                 ).read_text()
             ),
             *stage_records,
@@ -1168,9 +1207,37 @@ from pathlib import Path
 root = Path(os.environ['MAST_HOLDOUT_ROOT'])
 rows = root / 'runs' / 'final_holdout' / 'rows.json'
 rows.parent.mkdir(parents=True, exist_ok=True)
-rows.write_text(json.dumps([{
-    'qid': '30', 'language': 'en', 'condition': 'native', 'metric': 0.5
-}]))
+languages = [
+    'ar', 'bn', 'cy', 'de', 'es', 'fi', 'fr', 'gu', 'hi', 'kn',
+    'ml', 'or', 'pa', 'ru', 'sw', 'ta', 'te', 'th', 'ur', 'zh'
+]
+row_metrics = {
+    'metric': 0.5, 'recall_at_10': 0.5, 'recall_at_50': 0.5,
+    'recall_at_100': 0.5, 'ndcg_at_10': 0.5,
+}
+payload_rows = []
+for qid in range(30, 50):
+    for language in languages:
+        payload_rows.append({
+            'qid': str(qid), 'language': language, 'condition': 'native',
+            **row_metrics,
+        })
+        payload_rows.append({
+            'qid': str(qid), 'language': language, 'condition': 'mt_en',
+            **row_metrics,
+        })
+    payload_rows.append({
+        'qid': str(qid), 'language': 'en', 'condition': 'oracle_en',
+        **row_metrics,
+    })
+rows.write_text(json.dumps(payload_rows))
+claimed_rows = int(os.environ['MAST_TEST_CLAIMED_ROWS'])
+condition_rows = (
+    {'native': 400, 'mt_en': 400, 'oracle_en': 20}
+    if claimed_rows == 820
+    else {'native': max(claimed_rows - 420, 1),
+          'mt_en': 400, 'oracle_en': 20}
+)
 provenance = {
     'config_sha256': os.environ['MAST_HOLDOUT_CONFIG_SHA256'],
     'source_manifest_sha256': os.environ['MAST_HOLDOUT_SOURCE_SHA256'],
@@ -1190,10 +1257,12 @@ provenance = {
 print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': provenance,
                   'work_seconds': 1.0, 'gpu_hours': 1/3600, 'cost_usd': 0.44/3600,
                   'metrics': {'schema': 'mast-final_holdout-result-v1',
+                              'query_conditions': ['native', 'mt_en', 'oracle_en'],
+                              'condition_rows': condition_rows,
                               'coverage': {
-                                  'query_rows': 1,
-                                  'finite_metric_rows': 1,
-                                  'fraction': 1.0
+                                  'query_rows': claimed_rows,
+                                  'finite_metric_rows': claimed_rows,
+                                  'fraction': 1.0 if claimed_rows else 0.0
                               },
                               'recall_at_10': 0.5, 'recall_at_50': 0.5,
                               'recall_at_100': 0.5,
@@ -1205,9 +1274,7 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
     tokenizer_revision = "b" * 40
     reranker_revision = "d" * 40
     container_digest = "sha256:" + "c" * 64
-    command = (
-        "python producer.py"
-    )
+    command = "python producer.py"
     args = [
         "run-stage",
         "--config",
@@ -1233,6 +1300,7 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
     # run-stage; the command itself remains a real subprocess boundary.
     monkeypatch = pytest.MonkeyPatch()
     original_run = cli_module.subprocess.run
+    producer_claim = {"rows": "0"}
 
     def run_with_provenance(*run_args: object, **run_kwargs: object) -> object:
         env = dict(run_kwargs.get("env", {}))
@@ -1261,6 +1329,7 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
                         ]
                     )
                 ),
+                "MAST_TEST_CLAIMED_ROWS": producer_claim["rows"],
             }
         )
         run_kwargs["env"] = env
@@ -1268,6 +1337,22 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
 
     monkeypatch.setattr(cli_module.subprocess, "run", run_with_provenance)
     try:
+        zero_claim = CliRunner().invoke(app, args)
+        assert zero_claim.exit_code != 0
+        assert "population" in str(zero_claim.exception).casefold()
+        assert not (
+            private_root / "reports" / "final_holdout" / "holdout-result.json"
+        ).exists()
+
+        producer_claim["rows"] = "819"
+        different_claim = CliRunner().invoke(app, args)
+        assert different_claim.exit_code != 0
+        assert "population" in str(different_claim.exception).casefold()
+        assert not (
+            private_root / "reports" / "final_holdout" / "holdout-result.json"
+        ).exists()
+
+        producer_claim["rows"] = "820"
         run_result = CliRunner().invoke(app, args)
         assert run_result.exit_code == 0, run_result.stdout
         marker = private_root / "reports" / "final_holdout" / "holdout-result.json"
@@ -1275,16 +1360,13 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
         bound_rows = private_root / "runs" / "final_holdout" / "rows.json"
         original_rows = bound_rows.read_bytes()
         binding_path = (
-            private_root
-            / "reports"
-            / "final_holdout"
-            / "holdout-stage-binding.json"
+            private_root / "reports" / "final_holdout" / "holdout-stage-binding.json"
         )
         binding = json.loads(binding_path.read_text(encoding="utf-8"))
         assert binding["producer_rows"] == "runs/final_holdout/rows.json"
-        assert binding["producer_rows_sha256"] == hashlib.sha256(
-            original_rows
-        ).hexdigest()
+        assert (
+            binding["producer_rows_sha256"] == hashlib.sha256(original_rows).hexdigest()
+        )
 
         alternate_rows = private_root / "runs" / "final_holdout" / "alternate.json"
         alternate_rows.write_bytes(original_rows)
@@ -1339,12 +1421,14 @@ print(json.dumps({'schema': 'mast-final_holdout-metrics-v1', 'provenance': prove
         assert report_result.exit_code == 0, report_result.stdout
         assert marker.exists()
         final_marker = json.loads(marker.read_text(encoding="utf-8"))
-        assert final_marker["artifacts"]["holdout_stage_binding"] == hashlib.sha256(
-            binding_path.read_bytes()
-        ).hexdigest()
-        assert final_marker["artifacts"]["producer_rows"] == hashlib.sha256(
-            original_rows
-        ).hexdigest()
+        assert (
+            final_marker["artifacts"]["holdout_stage_binding"]
+            == hashlib.sha256(binding_path.read_bytes()).hexdigest()
+        )
+        assert (
+            final_marker["artifacts"]["producer_rows"]
+            == hashlib.sha256(original_rows).hexdigest()
+        )
         second_report = CliRunner().invoke(
             app,
             [

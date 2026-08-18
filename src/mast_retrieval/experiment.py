@@ -381,18 +381,33 @@ def _exclusive_json(
     return path
 
 
-def finalize_holdout_result(claim_path: Path, artifacts: Mapping[str, Path]) -> Path:
+def finalize_holdout_result(
+    claim_path: Path,
+    artifacts: Mapping[str, Path],
+    *,
+    expected_artifacts: Mapping[str, tuple[Path, str]] | None = None,
+) -> Path:
     """Atomically publish one immutable result marker after artifact writes."""
 
     claim = Path(claim_path)
     if not claim.is_file():
         raise ValueError("holdout result claim is required")
+    expected = dict(expected_artifacts or {})
+    if not set(expected).issubset(artifacts):
+        raise ValueError("expected holdout artifact is absent from finalization")
     checksums: dict[str, str] = {}
     for name, artifact in sorted(artifacts.items()):
         value = Path(artifact)
         if not value.is_file():
             raise ValueError(f"holdout artifact is missing: {name}")
-        checksums[str(name)] = hashlib.sha256(value.read_bytes()).hexdigest()
+        digest = hashlib.sha256(value.read_bytes()).hexdigest()
+        if name in expected:
+            expected_path, expected_digest = expected[name]
+            if value.resolve() != Path(expected_path).resolve():
+                raise ValueError(f"holdout artifact path mismatch: {name}")
+            if digest != expected_digest:
+                raise ValueError(f"holdout artifact checksum mismatch: {name}")
+        checksums[str(name)] = digest
     marker = claim.parent / "holdout-result.json"
     payload = {
         "schema": "mast-holdout-result-v1",

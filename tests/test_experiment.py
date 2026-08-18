@@ -9,6 +9,7 @@ from mast_retrieval.experiment import (
     acquire_holdout_lock,
     assert_stage_ready,
     claim_holdout_result,
+    finalize_holdout_result,
     read_holdout_lock_record,
     read_selection_artifact,
     require_holdout_lock,
@@ -147,6 +148,33 @@ def test_holdout_result_claim_rejects_replay_and_wrong_config(tmp_path: Path) ->
             selected_run_id="run-final-1",
             selected_config_id="cfg-a",
         )
+
+
+def test_holdout_finalizer_rechecks_bound_artifact_digest(tmp_path: Path) -> None:
+    lock = tmp_path / "holdout.lock"
+    result = tmp_path / "result"
+    acquire_holdout_lock(lock, "run-final-1", selected_config_id="cfg-a")
+    claim = claim_holdout_result(
+        lock,
+        result,
+        selected_run_id="run-final-1",
+        selected_config_id="cfg-a",
+    )
+    rows = tmp_path / "rows.json"
+    original = b'[{"metric":0.5}]\n'
+    rows.write_bytes(original)
+    expected = hashlib.sha256(original).hexdigest()
+
+    # This mutation models the report-row race after aggregation but immediately
+    # before the final marker boundary.
+    rows.write_text("[]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="checksum|digest"):
+        finalize_holdout_result(
+            claim,
+            {"producer_rows": rows},
+            expected_artifacts={"producer_rows": (rows, expected)},
+        )
+    assert not (result / "holdout-result.json").exists()
 
 
 def test_holdout_claim_binds_canonical_result_and_selection_identity(

@@ -89,7 +89,7 @@ Lexical controls:
 
 ### Chunk sweep
 
-Use four target sizes with 12.5% overlap:
+Use four target sizes with up to 12.5% semantic overlap:
 
 | Target tokens | Overlap tokens |
 | ---: | ---: |
@@ -98,12 +98,12 @@ Use four target sizes with 12.5% overlap:
 | 2,048 | 256 |
 | 4,096 | 512 |
 
-Use Qwen3's tokenizer to create one canonical set of passage text spans for the chunk-size sweep and reuse those exact spans across embedding models. This keeps model comparisons from being confounded by different passage boundaries.
+Use Qwen3's tokenizer with `semantic-text-splitter==0.32.0` to create one canonical set of passage text spans for the chunk-size sweep and reuse those exact spans across embedding models. This keeps model comparisons from being confounded by different passage boundaries. Call `chunk_indices()` sequentially for each document; do not use the package's parallel batch API, and do not load spaCy.
 
 Chunking behavior:
 
-- Prefer paragraph boundaries near the target endpoint.
-- Fall back to sentence and then hard token boundaries for oversized paragraphs.
+- Let the pinned library prefer progressively smaller semantic units: paragraph/newline, Unicode sentence, Unicode word, then grapheme/character boundaries.
+- Treat configured overlap as a maximum target. Whole semantic units may yield less overlap, including zero at some boundaries; measure and report the realized overlap distribution.
 - Preserve deterministic character offsets, `docid`, passage ordinal, and source-text hash.
 - Do not invent or extract a title in the initial baseline because the corpus schema exposes only `docid`, `text`, and `url`.
 - Do not add URL text to the passage in the initial baseline.
@@ -199,7 +199,7 @@ Gold judgments are stricter than evidence judgments. Report them separately rath
 
 Before any full shard run, create a tiny synthetic fixture that tests:
 
-- Paragraph-aware chunk boundaries, overlap, offsets, and no missing text.
+- Package-defined semantic chunk boundaries, realized overlap, offsets, and no missing text.
 - Duplicate passages and multiple passages from one document.
 - Adaptive retrieval to a fixed unique-document budget.
 - Maximum passage-to-document aggregation and deterministic ties.

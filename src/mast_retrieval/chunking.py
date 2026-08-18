@@ -1,14 +1,15 @@
-"""Deterministic, paragraph-aware construction of canonical passage spans."""
+"""Deterministic semantic construction of canonical passage spans."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from semantic_text_splitter import TextSplitter
 
 from mast_retrieval.data import secure_artifact_root
 from mast_retrieval.types import Document, Passage
@@ -92,88 +93,26 @@ def _is_nested_offset_mapping(value: Any) -> bool:
     return bool(values) and not isinstance(values[0], int)
 
 
-_PARAGRAPH_BREAK = re.compile(
-    r"(?:\r\n|\r|\n)[^\S\r\n]*(?:(?:\r\n|\r|\n))"
-)
-_SENTENCE_END = re.compile(
-    r"[.!?。！？؟۔।॥]+[\"'’”‘“»«)\]}⟩〉》」』）】〕〗〙〛]*"
-    r"(?=\s|$)"
-)
+def _semantic_splitter(tokenizer: Any, spec: ChunkSpec) -> TextSplitter:
+    """Build the package splitter without enabling its parallel batch API."""
 
-
-def _token_end_at_or_before(
-    offsets: Sequence[tuple[int, int]], character_end: int
-) -> int:
-    index = 0
-    for index, (_start, end) in enumerate(offsets, 1):
-        if end > character_end:
-            return index - 1
-    return index
-
-
-def _paragraph_ends(text: str, offsets: Sequence[tuple[int, int]]) -> tuple[int, ...]:
-    ends: set[int] = set()
-    for match in _PARAGRAPH_BREAK.finditer(text):
-        token_end = _token_end_at_or_before(offsets, match.start())
-        if token_end:
-            ends.add(token_end)
-    if offsets:
-        ends.add(len(offsets))
-    return tuple(sorted(ends))
-
-
-def _sentence_ends(text: str, offsets: Sequence[tuple[int, int]]) -> tuple[int, ...]:
-    ends: set[int] = set()
-    for match in _SENTENCE_END.finditer(text):
-        token_end = _token_end_at_or_before(offsets, match.end())
-        if token_end:
-            ends.add(token_end)
-    return tuple(sorted(ends))
-
-
-def _choose_end(
-    start: int,
-    token_count: int,
-    spec: ChunkSpec,
-    paragraph_ends: Sequence[int],
-    sentence_ends: Sequence[int],
-) -> int:
-    maximum = min(token_count, start + spec.tokens)
-    # A short boundary that would be wholly swallowed by overlap cannot make
-    # progress.  Prefer the next useful boundary or the hard token boundary.
-    minimum_useful = start + spec.overlap
-    for boundaries in (paragraph_ends, sentence_ends):
-        candidates = [
-            end
-            for end in boundaries
-            if start < end <= maximum and (end > minimum_useful or end == token_count)
-        ]
-        if candidates:
-            return max(candidates)
-    return maximum
-
-
-def _assert_token_overlap(
-    token_spans: Sequence[tuple[int, int]], spec: ChunkSpec
-) -> None:
-    """Assert that every eligible neighboring span has configured overlap."""
-
-    for (previous_start, previous_end), (start, end) in zip(
-        token_spans, token_spans[1:], strict=False
-    ):
-        if previous_end <= previous_start or end <= start:
-            raise AssertionError("invalid token span while checking overlap")
-        previous_length = previous_end - previous_start
-        if previous_length > spec.overlap:
-            expected_start = previous_end - spec.overlap
-            if start != expected_start:
-                raise AssertionError(
-                    "configured token overlap was not preserved between passages"
-                )
-        elif start <= previous_start:
-            # A boundary-shortened span cannot carry the configured overlap;
-            # it must nevertheless make forward progress.
-            raise AssertionError("boundary-shortened passage did not advance")
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    if backend is not None:
+        disable_truncation = getattr(backend, "no_truncation", None)
+        if callable(disable_truncation):
+            disable_truncation()
+        return TextSplitter.from_huggingface_tokenizer(
+            backend,
+            spec.tokens,
+            overlap=spec.overlap,
+            trim=False,
+        )
+    return TextSplitter.from_callback(
+        lambda text: len(_token_offsets(tokenizer, text)),
+        spec.tokens,
+        overlap=spec.overlap,
+        trim=False,
+    )
 
 
 def _passage_id(docid: str, start_char: int, end_char: int, text_sha256: str) -> str:
@@ -200,55 +139,39 @@ def _make_passage(
     )
 
 
+class PassageChunker:
+    """Reusable semantic splitter for one tokenizer and chunk specification."""
+
+    __slots__ = ("_splitter",)
+
+    def __init__(self, tokenizer: Any, spec: ChunkSpec) -> None:
+        self._splitter = _semantic_splitter(tokenizer, spec)
+
+    def chunk(self, document: Document) -> tuple[Passage, ...]:
+        """Construct stable source-text passages for one document."""
+
+        if not document.text or document.text.isspace():
+            return ()
+        chunks = self._splitter.chunk_indices(document.text)
+        passages: list[Passage] = []
+        for start_char, text in chunks:
+            if not text:
+                raise AssertionError("semantic splitter returned an empty chunk")
+            end_char = start_char + len(text)
+            passages.append(
+                _make_passage(document, len(passages), start_char, end_char)
+            )
+        result = tuple(passages)
+        validate_passage_coverage(document, result)
+        return result
+
+
 def chunk_document(
     document: Document, tokenizer: Any, spec: ChunkSpec
 ) -> tuple[Passage, ...]:
-    """Construct stable source-text passages for one document.
+    """Construct stable, package-segmented source-text passages for one document."""
 
-    Paragraph and sentence ends are selected only when they fit within the
-    target token window.  Every other boundary is a token offset, so source
-    character offsets remain reproducible across runs and Unicode scripts.
-    """
-
-    if not document.text or document.text.isspace():
-        return ()
-    offsets = _token_offsets(tokenizer, document.text)
-    if not offsets:
-        raise ValueError("tokenizer returned no offsets for non-empty document")
-    paragraph_ends = _paragraph_ends(document.text, offsets)
-    sentence_ends = _sentence_ends(document.text, offsets)
-
-    passages: list[Passage] = []
-    token_spans: list[tuple[int, int]] = []
-    start = 0
-    while start < len(offsets):
-        end = _choose_end(
-            start,
-            len(offsets),
-            spec,
-            paragraph_ends,
-            sentence_ends,
-        )
-        if end <= start:
-            raise AssertionError("chunking failed to advance token position")
-        start_char = offsets[start][0]
-        end_char = offsets[end - 1][1]
-        token_spans.append((start, end))
-        passages.append(_make_passage(document, len(passages), start_char, end_char))
-        if end == len(offsets):
-            break
-        # Keep the configured token overlap whenever there are enough fresh
-        # tokens in this (possibly boundary-shortened) passage.
-        overlap = min(spec.overlap, max(0, end - start - 1))
-        next_start = end - overlap
-        if next_start <= start:
-            next_start = start + 1
-        start = next_start
-
-    _assert_token_overlap(token_spans, spec)
-    result = tuple(passages)
-    validate_passage_coverage(document, result)
-    return result
+    return PassageChunker(tokenizer, spec).chunk(document)
 
 
 def validate_passage_coverage(
@@ -364,6 +287,7 @@ def write_passage_parquet(path: Path, passages: Sequence[Passage]) -> Path:
 
 __all__ = [
     "ChunkSpec",
+    "PassageChunker",
     "chunk_document",
     "passage_manifest_hash",
     "validate_passage_coverage",

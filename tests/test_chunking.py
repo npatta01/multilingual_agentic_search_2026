@@ -1,4 +1,4 @@
-"""Deterministic paragraph-aware passage construction tests."""
+"""Deterministic semantic passage construction tests."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-import mast_retrieval.chunking as chunking_module
 import mast_retrieval.cli as cli_module
 from mast_retrieval.chunking import (
     ChunkSpec,
+    PassageChunker,
     chunk_document,
     passage_manifest_hash,
     validate_passage_coverage,
@@ -46,21 +46,21 @@ def tokenizer() -> FakeTokenizer:
     return FakeTokenizer()
 
 
-def test_long_paragraph_has_overlap_and_complete_coverage(
+def test_long_paragraph_uses_semantic_overlap_and_complete_coverage(
     tokenizer: FakeTokenizer,
 ) -> None:
     doc = Document("d1", "one two three four five six seven eight", "u")
     passages = chunk_document(doc, tokenizer, ChunkSpec(tokens=4, overlap=1))
     validate_passage_coverage(doc, passages)
     assert [(p.start_char, p.end_char) for p in passages] == [
-        (0, 18),
-        (14, 33),
-        (28, 39),
+        (0, 19),
+        (13, 34),
+        (27, 39),
     ]
     assert [p.text for p in passages] == [
-        "one two three four",
-        "four five six seven",
-        "seven eight",
+        "one two three four ",
+        " four five six seven ",
+        " seven eight",
     ]
 
 
@@ -80,9 +80,9 @@ def test_paragraph_boundary_is_preferred_when_it_fits(tokenizer: FakeTokenizer) 
     doc = Document("paragraphs", "one two.\n\nthree four.", "u")
     passages = chunk_document(doc, tokenizer, ChunkSpec(3, 1))
     validate_passage_coverage(doc, passages)
-    assert passages[0].text == "one two."
-    assert passages[0].end_char == 8
-    assert passages[1].text == "two.\n\nthree four."
+    assert passages[0].text == "one two.\n\n"
+    assert passages[0].end_char == 10
+    assert passages[1].text == "\n\nthree four."
 
 
 def test_oversized_paragraph_falls_back_to_sentence_boundary(
@@ -91,7 +91,10 @@ def test_oversized_paragraph_falls_back_to_sentence_boundary(
     doc = Document("sentences", "one two. three four. five six.", "u")
     passages = chunk_document(doc, tokenizer, ChunkSpec(4, 1))
     validate_passage_coverage(doc, passages)
-    assert [p.text for p in passages] == ["one two. three four.", "four. five six."]
+    assert [p.text for p in passages] == [
+        "one two. three four. ",
+        "four. five six.",
+    ]
 
 
 def test_arabic_and_indic_sentence_punctuation_with_closing_marks(
@@ -103,8 +106,8 @@ def test_arabic_and_indic_sentence_punctuation_with_closing_marks(
         "u",
     )
     passages = chunk_document(doc, tokenizer, ChunkSpec(4, 1))
-    assert passages[0].text == "هذا سؤال؟»"
-    assert passages[1].text.startswith("سؤال؟» التالي نص عربي")
+    assert passages[0].text == "هذا سؤال؟» "
+    assert passages[1].text.startswith("التالي نص عربي")
     assert any("प्रश्न।”" in passage.text for passage in passages)
 
 
@@ -119,12 +122,10 @@ def test_mixed_newlines_unicode_and_repeated_paragraphs_are_stable(
     assert first == second
     assert len({p.passage_id for p in first}) == len(first)
     assert [p.text for p in first] == [
-        "你好 世界",
-        "世界\r\n\r\n你好",
-        "你好 世界",
-        "世界\n\nemoji",
-        "emoji 🧪",
-        "🧪 test",
+        "你好 世界\r\n\r\n",
+        "\r\n\r\n你好 世界\n\n",
+        "emoji 🧪 ",
+        " 🧪 test",
     ]
 
 
@@ -225,8 +226,30 @@ def test_coverage_rejects_nonmonotonic_end_offsets(tokenizer: FakeTokenizer) -> 
         validate_passage_coverage(doc, (first, malformed))
 
 
-def test_internal_overlap_postcondition_rejects_drift() -> None:
-    with pytest.raises(AssertionError, match="overlap"):
-        chunking_module._assert_token_overlap(
-            ((0, 4), (1, 5), (4, 8)), ChunkSpec(4, 1)
+def test_every_semantic_chunk_respects_token_capacity(
+    tokenizer: FakeTokenizer,
+) -> None:
+    doc = Document("capacity", "one two. three four. five six.", "u")
+    passages = chunk_document(doc, tokenizer, ChunkSpec(4, 1))
+    assert all(
+        len(
+            tokenizer(
+                passage.text,
+                return_offsets_mapping=True,
+                add_special_tokens=False,
+                truncation=False,
+            )["offset_mapping"]
         )
+        <= 4
+        for passage in passages
+    )
+
+
+def test_passage_chunker_reuses_one_splitter_across_documents(
+    tokenizer: FakeTokenizer,
+) -> None:
+    chunker = PassageChunker(tokenizer, ChunkSpec(4, 1))
+    first = chunker.chunk(Document("d1", "one two three four five", "u"))
+    second = chunker.chunk(Document("d2", "six seven eight nine ten", "u"))
+    assert [passage.docid for passage in first] == ["d1", "d1"]
+    assert [passage.docid for passage in second] == ["d2", "d2"]

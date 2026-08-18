@@ -38,7 +38,7 @@
 | `src/mast_retrieval/privacy.py` | Canary-compatible in-memory decryption and safe hashing/logging |
 | `src/mast_retrieval/data.py` | Revision-pinned source download, validation, qrels, and streaming corpus access |
 | `src/mast_retrieval/queries.py` | Query deduplication, paired conditions, and deterministic qid split |
-| `src/mast_retrieval/chunking.py` | Deterministic paragraph-aware canonical passage spans |
+| `src/mast_retrieval/chunking.py` | Deterministic package-backed semantic passage spans |
 | `src/mast_retrieval/metrics.py` | Evidence/gold metrics and qid-cluster bootstrap |
 | `src/mast_retrieval/retrieval.py` | Exact search, adaptive unique-document collection, and document aggregation |
 | `src/mast_retrieval/models/base.py` | Embedding and reranker protocols |
@@ -282,7 +282,7 @@ git add src/mast_retrieval/queries.py src/mast_retrieval/cli.py tests/test_queri
 git commit -m "feat: freeze paired multilingual query splits"
 ```
 
-## Task 4: Implement canonical paragraph-aware passage construction
+## Task 4: Implement canonical package-backed semantic passage construction
 
 **Files:**
 - Create: `src/mast_retrieval/chunking.py`
@@ -293,7 +293,7 @@ git commit -m "feat: freeze paired multilingual query splits"
 - Consumes: `Document`, `Passage`, and the revision-pinned Qwen3 tokenizer.
 - Produces: `chunk_document(document, tokenizer, spec) -> tuple[Passage, ...]`, `validate_passage_coverage(document, passages) -> None`, and a passage Parquet manifest.
 
-- [ ] **Step 1: Write boundary, overlap, and coverage tests**
+- [ ] **Step 1: Write boundary, capacity, and coverage tests**
 
 Cover empty text, one short paragraph, oversized paragraphs, mixed newlines, Unicode scripts, repeated paragraphs, and a passage exactly at the token limit.
 
@@ -312,11 +312,11 @@ Expected: FAIL on missing chunking functions.
 
 - [ ] **Step 3: Implement deterministic canonical spans**
 
-Use Qwen3 offset mappings, choose the nearest paragraph boundary not exceeding the target, fall back to sentence punctuation, then hard token boundaries. Passage IDs are `SHA256(docid + start_char + end_char + text_sha256)`.
+Pin `semantic-text-splitter==0.32.0` and construct it from Qwen3's Hugging Face tokenizer. Use sequential `chunk_indices()` calls so the chunking process does not create the package's parallel batch thread pool. The library owns paragraph, Unicode sentence, word, grapheme, and hard-boundary selection. Passage IDs are `SHA256(docid + start_char + end_char + text_sha256)`.
 
 - [ ] **Step 4: Add invariant checks**
 
-Assert monotonic offsets, configured overlap, no uncovered non-whitespace source region, stable output across repeated runs, and no passage above the target before model-specific prefixes.
+Assert monotonic offsets, no uncovered non-whitespace source region, stable output across repeated runs, and no passage above the target before model-specific prefixes. Configured overlap is a semantic maximum target rather than an exact postcondition; persist the realized overlap distribution.
 
 - [ ] **Step 5: Add the chunk CLI**
 

@@ -205,7 +205,9 @@ def _require_mapping(value: Any, name: str) -> Mapping[str, Any]:
     return value
 
 
-def _validate_coverage(value: Any, name: str) -> None:
+def _validate_coverage(
+    value: Any, name: str, *, require_complete: bool = False
+) -> tuple[int, int]:
     coverage = _require_mapping(value, name)
     query_rows = _nonnegative_int(coverage.get("query_rows"), f"{name}.query_rows")
     finite_rows = _nonnegative_int(
@@ -217,6 +219,11 @@ def _validate_coverage(value: Any, name: str) -> None:
     expected = finite_rows / query_rows if query_rows else 0.0
     if not math.isclose(fraction, expected, rel_tol=0.0, abs_tol=1e-12):
         raise ValueError(f"{name} fraction does not match its counts")
+    if require_complete and (
+        query_rows <= 0 or finite_rows != query_rows or fraction != 1.0
+    ):
+        raise ValueError(f"{name} must report positive complete coverage")
+    return query_rows, finite_rows
 
 
 def _validate_conditions(value: Any, name: str) -> None:
@@ -228,6 +235,22 @@ def _validate_conditions(value: Any, name: str) -> None:
         or len(set(value)) != len(value)
     ):
         raise ValueError(f"{name} must contain unique supported conditions")
+
+
+def _validate_condition_rows(
+    value: Any, name: str, *, query_rows: int
+) -> dict[str, int]:
+    condition_rows = _require_mapping(value, name)
+    expected = {"native", "mt_en", "oracle_en"}
+    if set(condition_rows) != expected:
+        raise ValueError(f"{name} must contain the exact completed condition set")
+    checked = {
+        condition: _positive_int(count, f"{name}.{condition}")
+        for condition, count in condition_rows.items()
+    }
+    if sum(checked.values()) != query_rows:
+        raise ValueError(f"{name} population does not match coverage")
+    return checked
 
 
 def _validate_retrieval_metrics(value: Any, name: str) -> None:
@@ -404,11 +427,34 @@ def validate_workload_result(stage: str, result: Any) -> None:
         _positive_int(body.get("candidate_documents"), "full_dev candidate_documents")
         _positive_int(body.get("passage_rows"), "full_dev passage_rows")
         _validate_conditions(body.get("query_conditions"), "full_dev query_conditions")
-        _validate_coverage(body.get("coverage"), "full_dev coverage")
+        if set(body["query_conditions"]) != {"native", "mt_en", "oracle_en"}:
+            raise ValueError("full_dev query_conditions are incomplete")
+        query_rows, _finite_rows = _validate_coverage(
+            body.get("coverage"), "full_dev coverage", require_complete=True
+        )
+        _validate_condition_rows(
+            body.get("condition_rows"),
+            "full_dev condition_rows",
+            query_rows=query_rows,
+        )
         _validate_retrieval_metrics(body.get("metrics"), "full_dev metrics")
     elif stage == "final_holdout":
         metrics = body
-        _validate_coverage(metrics.get("coverage"), "final_holdout coverage")
+        _validate_conditions(
+            metrics.get("query_conditions"), "final_holdout query_conditions"
+        )
+        if set(metrics["query_conditions"]) != {"native", "mt_en", "oracle_en"}:
+            raise ValueError("final_holdout query_conditions are incomplete")
+        query_rows, _finite_rows = _validate_coverage(
+            metrics.get("coverage"),
+            "final_holdout coverage",
+            require_complete=True,
+        )
+        _validate_condition_rows(
+            metrics.get("condition_rows"),
+            "final_holdout condition_rows",
+            query_rows=query_rows,
+        )
         for key in _RETRIEVAL_METRICS:
             _unit_interval(metrics.get(key), f"final_holdout metrics.{key}")
     else:
@@ -513,6 +559,7 @@ def execute_final_holdout(
     reranker_revision: str | None = None,
     chunk_grid: Sequence[Sequence[int]] = _APPROVED_CHUNK_GRID,
     producer_rows_path: Path | None = None,
+    expected_condition_rows: Mapping[str, int] | None = None,
 ) -> dict[str, Any]:
     """Lock, execute, and atomically finalize exactly one holdout workload.
 
@@ -590,6 +637,21 @@ def execute_final_holdout(
             raise ValueError(
                 "final holdout metrics must contain a non-empty metrics object"
             )
+        if expected_condition_rows is not None:
+            actual_condition_rows = raw["metrics"].get("condition_rows")
+            expected_rows = dict(expected_condition_rows)
+            if actual_condition_rows != expected_rows:
+                raise ValueError(
+                    "final holdout producer population does not match bound split"
+                )
+            expected_total = sum(expected_rows.values())
+            coverage = raw["metrics"].get("coverage")
+            if not isinstance(coverage, Mapping) or coverage.get(
+                "query_rows"
+            ) != expected_total:
+                raise ValueError(
+                    "final holdout producer coverage does not match bound split"
+                )
         _finite_numbers(raw)
         work_seconds = _finite_positive(raw.get("work_seconds"), "work_seconds")
         gpu_hours = _finite_positive(raw.get("gpu_hours"), "gpu_hours")
@@ -818,6 +880,7 @@ def read_final_holdout_binding(root: Path) -> dict[str, Any]:
     result["pending_path"] = pending_path
     result["binding_path"] = binding_path
     result["producer_rows_path"] = producer_rows_path
+    result["workload_metrics"] = dict(metrics["metrics"])
     return result
 
 

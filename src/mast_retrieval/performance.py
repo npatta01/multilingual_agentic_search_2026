@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from mast_retrieval.chunking import ChunkSpec, _token_offsets, chunk_document
+from mast_retrieval.chunking import ChunkSpec, PassageChunker, _token_offsets
 from mast_retrieval.reranking import rerank_documents
 from mast_retrieval.types import Document, RankedDocument, ScoredPassage
 
@@ -165,10 +165,11 @@ def run_performance_sample(
     chunked: list[tuple[ChunkSpec, tuple[Any, ...], float]] = []
     for spec in specs:
         started = time.perf_counter()
+        chunker = PassageChunker(tokenizer, spec)
         passages = tuple(
             passage
             for document in documents
-            for passage in chunk_document(document, tokenizer, spec)
+            for passage in chunker.chunk(document)
         )
         chunked.append((spec, passages, time.perf_counter() - started))
     if any(not passages for _spec, passages, _elapsed in chunked):

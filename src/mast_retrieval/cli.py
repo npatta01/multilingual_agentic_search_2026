@@ -9,7 +9,7 @@ import re
 import shlex
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -17,7 +17,7 @@ import typer
 
 from mast_retrieval.chunking import (
     ChunkSpec,
-    chunk_document,
+    PassageChunker,
     write_passage_manifest,
     write_passage_parquet,
 )
@@ -275,16 +275,13 @@ def _load_validated_catalog_qids(root: Path) -> set[int]:
         or len(set(raw_qids)) != len(raw_qids)
         or not isinstance(raw_languages, list)
         or any(
-            not isinstance(language, str) or not language
-            for language in raw_languages
+            not isinstance(language, str) or not language for language in raw_languages
         )
         or not isinstance(rows, list)
     ):
         raise ValueError("validated query catalog metadata is malformed")
     qids = {int(qid) for qid in raw_qids}
-    language_qids: dict[str, set[int]] = {
-        language: set() for language in raw_languages
-    }
+    language_qids: dict[str, set[int]] = {language: set() for language in raw_languages}
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("validated query catalog rows are malformed")
@@ -298,13 +295,125 @@ def _load_validated_catalog_qids(root: Path) -> set[int]:
         ):
             raise ValueError("validated query catalog rows are malformed")
         language_qids[language].add(qid)
-    if len(qids) != 50 or len(language_qids) != 21 or any(
-        values != qids for values in language_qids.values()
+    if (
+        len(qids) != 50
+        or len(language_qids) != 21
+        or any(values != qids for values in language_qids.values())
     ):
         raise ValueError(
             "validated query catalog must contain 21 languages sharing 50 qids"
         )
     return qids
+
+
+def _expected_stage_population(
+    root: Path,
+    stage: str,
+    development_qids: Sequence[str],
+    holdout_qids: Sequence[str],
+) -> tuple[dict[str, int], frozenset[tuple[str, str, str]]]:
+    """Derive the exact completed evaluation rows from bound catalog metadata."""
+
+    if stage not in {"full_dev", "final_holdout"}:
+        raise ValueError("exact evaluation population applies only to completed stages")
+    path = root / "sources" / "query-manifest.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("validated query catalog metadata is required") from exc
+    _load_validated_catalog_qids(root)
+    languages = payload.get("languages")
+    if (
+        not isinstance(languages, list)
+        or languages.count("en") != 1
+        or len(languages) != 21
+    ):
+        raise ValueError("completed stages require 20 native languages plus English")
+    native_languages = tuple(
+        sorted(language for language in languages if language != "en")
+    )
+    selected_qids = development_qids if stage == "full_dev" else holdout_qids
+    expected = {
+        (str(qid), language, condition)
+        for qid in selected_qids
+        for language in native_languages
+        for condition in ("native", "mt_en")
+    }
+    expected.update((str(qid), "en", "oracle_en") for qid in selected_qids)
+    qid_count = len(selected_qids)
+    condition_rows = {
+        "native": qid_count * len(native_languages),
+        "mt_en": qid_count * len(native_languages),
+        "oracle_en": qid_count,
+    }
+    return condition_rows, frozenset(expected)
+
+
+def _reconcile_final_holdout_rows(
+    rows: Sequence[Any],
+    *,
+    producer_metrics: Mapping[str, Any],
+    expected_condition_rows: Mapping[str, int],
+    expected_rows: frozenset[tuple[str, str, str]],
+) -> None:
+    """Bind producer population and numeric metric summaries to report rows."""
+
+    actual_rows: list[tuple[str, str, str]] = []
+    row_metrics: dict[str, list[float]] = {
+        key: []
+        for key in ("recall_at_10", "recall_at_50", "recall_at_100", "ndcg_at_10")
+    }
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("final holdout producer row is malformed")
+        qid = row.get("source_qid", row.get("qid"))
+        if isinstance(qid, bool) or not str(qid).isdecimal():
+            raise ValueError("final holdout producer qid is malformed")
+        key = (str(int(str(qid))), str(row.get("language")), str(row.get("condition")))
+        actual_rows.append(key)
+        for metric_name in row_metrics:
+            value = row.get(metric_name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                or not 0.0 <= float(value) <= 1.0
+            ):
+                raise ValueError(f"final holdout producer row {metric_name} is invalid")
+            row_metrics[metric_name].append(float(value))
+    if (
+        len(actual_rows) != len(set(actual_rows))
+        or frozenset(actual_rows) != expected_rows
+    ):
+        raise ValueError("final holdout report population does not match bound split")
+    actual_condition_rows = {
+        condition: sum(row[2] == condition for row in actual_rows)
+        for condition in ("native", "mt_en", "oracle_en")
+    }
+    if actual_condition_rows != dict(expected_condition_rows):
+        raise ValueError("final holdout report condition population is incomplete")
+    coverage = producer_metrics.get("coverage")
+    if not isinstance(coverage, Mapping) or coverage != {
+        "query_rows": len(actual_rows),
+        "finite_metric_rows": len(actual_rows),
+        "fraction": 1.0,
+    }:
+        raise ValueError("final holdout producer coverage differs from report rows")
+    if producer_metrics.get("condition_rows") != actual_condition_rows:
+        raise ValueError(
+            "final holdout producer condition counts differ from report rows"
+        )
+    for metric_name, values in row_metrics.items():
+        summary = producer_metrics.get(metric_name)
+        mean = sum(values) / len(values)
+        if (
+            isinstance(summary, bool)
+            or not isinstance(summary, (int, float))
+            or not math.isclose(float(summary), mean, rel_tol=0.0, abs_tol=1e-12)
+        ):
+            raise ValueError(
+                f"final holdout producer {metric_name} differs from report rows"
+            )
 
 
 def _require_runtime_provenance(
@@ -365,15 +474,17 @@ def _load_completed_workload(
             raise ValueError("workload-id must be a 64-character content hash")
         candidates = [workload_root / workload_id]
     else:
-        candidates = sorted(
-            path
-            for path in workload_root.iterdir()
-            if path.is_dir() and re.fullmatch(r"[0-9a-f]{64}", path.name)
-        ) if workload_root.is_dir() else []
+        candidates = (
+            sorted(
+                path
+                for path in workload_root.iterdir()
+                if path.is_dir() and re.fullmatch(r"[0-9a-f]{64}", path.name)
+            )
+            if workload_root.is_dir()
+            else []
+        )
     candidates = [
-        path
-        for path in candidates
-        if (path / "workload-result.json").is_file()
+        path for path in candidates if (path / "workload-result.json").is_file()
     ]
     if len(candidates) != 1:
         raise ValueError(
@@ -565,6 +676,11 @@ def run_stage_command(
     development_qids, holdout_qids, split_hash = _load_split_provenance(
         root, required=stage != "fixture"
     )
+    expected_condition_rows: dict[str, int] | None = None
+    if stage in {"full_dev", "final_holdout"}:
+        expected_condition_rows, _expected_rows = _expected_stage_population(
+            root, stage, development_qids, holdout_qids
+        )
     selection: dict[str, Any] | None = None
     if stage == "final_holdout":
         if not getattr(loaded, "allow_holdout", False):
@@ -704,6 +820,7 @@ def run_stage_command(
             reranker_revision=reranker_revision,
             chunk_grid=chunk_grid,
             producer_rows_path=root / "runs" / "final_holdout" / "rows.json",
+            expected_condition_rows=expected_condition_rows,
             read_and_execute=run_holdout_command,
         )
         workload, workload_path = _load_completed_workload(
@@ -724,9 +841,7 @@ def run_stage_command(
             "index_sha256": expected_index_hash,
             "candidate_sha256": expected_candidate_hash,
             "reranker_revision": (
-                reranker_revision
-                if reranker_revision is not None
-                else "not-applicable"
+                reranker_revision if reranker_revision is not None else "not-applicable"
             ),
             "chunk_grid": chunk_grid,
         }
@@ -741,6 +856,16 @@ def run_stage_command(
             workload_id=workload_id,
             expected_provenance=expected_provenance,
         )
+        if stage == "full_dev":
+            assert expected_condition_rows is not None
+            metrics_path = Path(str(workload["metrics_artifact"]))
+            metric_payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+            result = metric_payload["result"]
+            expected_total = sum(expected_condition_rows.values())
+            if result.get("condition_rows") != expected_condition_rows:
+                raise ValueError("full_dev population does not match bound split")
+            if result.get("coverage", {}).get("query_rows") != expected_total:
+                raise ValueError("full_dev coverage does not match bound split")
     extra: dict[str, Any] = {
         "upstream_manifest_ids": list(upstream_ids),
         "source_manifest_sha256": source_manifest_hash,
@@ -873,7 +998,15 @@ def report_command(
     locked_run_id: str | None = None
     lock_record: dict[str, Any] | None = None
     completed = _read_stage_status(_private_stage_status(loaded))
+    expected_condition_rows: dict[str, int] | None = None
+    expected_rows: frozenset[tuple[str, str, str]] | None = None
     if stage == "final_holdout":
+        development_qids, holdout_qids, _split_hash = _load_split_provenance(
+            root, required=True
+        )
+        expected_condition_rows, expected_rows = _expected_stage_population(
+            root, stage, development_qids, holdout_qids
+        )
         canonical_destination = (root / "reports" / "final_holdout").resolve()
         if (canonical_destination / "holdout-result.json").exists():
             raise FileExistsError("final holdout already finalized")
@@ -940,6 +1073,15 @@ def report_command(
         payload = payload.get("rows")
     if not isinstance(payload, list):
         raise ValueError("private metric rows artifact is malformed")
+    if stage == "final_holdout":
+        assert final_binding is not None
+        assert expected_condition_rows is not None and expected_rows is not None
+        _reconcile_final_holdout_rows(
+            payload,
+            producer_metrics=final_binding["workload_metrics"],
+            expected_condition_rows=expected_condition_rows,
+            expected_rows=expected_rows,
+        )
     report = aggregate_rows(payload, stage=stage)
     destination = output_dir or (root / "reports" / stage)
     if stage == "final_holdout":
@@ -1472,10 +1614,11 @@ def chunk_command(
         validation_mode="validated",
     )
     tokenizer = _load_qwen_tokenizer()
+    chunker = PassageChunker(tokenizer, spec)
     passages = tuple(
         passage
         for document in iter_documents(selected_manifest)
-        for passage in chunk_document(document, tokenizer, spec)
+        for passage in chunker.chunk(document)
     )
     artifact_root = secure_artifact_root(loaded) / "passages" / f"shard-{shard}"
     parquet_path = artifact_root / f"tokens-{tokens}.parquet"

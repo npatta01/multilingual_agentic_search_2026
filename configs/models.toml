@@ -29,6 +29,28 @@ pooling = "model_card"
 normalize = true
 max_input_tokens = 32768
 
+[embeddings.harrier_27b]
+model_id = "microsoft/harrier-oss-v1-27b"
+revision = "0c0fc62f6d8af9e8604cb818c412301b103a0093"
+tokenizer_revision = "0c0fc62f6d8af9e8604cb818c412301b103a0093"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 32768
+
+[embeddings.kalm_gemma3_12b]
+model_id = "tencent/KaLM-Embedding-Gemma3-12B-2511"
+revision = "98c19ba34197906fbc93f6f1ef79402ca3a33956"
+tokenizer_revision = "98c19ba34197906fbc93f6f1ef79402ca3a33956"
+query_instruction = "Given a query, retrieve documents that answer the query"
+query_template = "Instruct: {instruction} \nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 32768
+
 [embeddings.octen_8b]
 model_id = "Octen/Octen-Embedding-8B"
 revision = "5adcfa292e712091dfc30f0e97f0b2282e6cc66c"

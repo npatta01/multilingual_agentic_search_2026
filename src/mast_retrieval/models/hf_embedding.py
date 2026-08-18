@@ -235,8 +235,12 @@ class HFEmbeddingModel:
         tokenizer = AutoTokenizer.from_pretrained(
             spec.model_id, revision=tokenizer_revision, **load_kwargs
         )
+        model_load_kwargs = dict(load_kwargs)
+        requested_dtype = kwargs.get("dtype")
+        if requested_dtype is not None:
+            model_load_kwargs["torch_dtype"] = requested_dtype
         model = AutoModel.from_pretrained(
-            spec.model_id, revision=model_revision, **load_kwargs
+            spec.model_id, revision=model_revision, **model_load_kwargs
         )
         explicit_max = kwargs.pop("max_input_tokens", spec.max_input_tokens)
         instance = cls(
@@ -339,9 +343,13 @@ class HFEmbeddingModel:
         result = _call_without_grad(self.model, inputs)
         hidden = _last_hidden_state(result)
         pooled = _pool(hidden, inputs.get("attention_mask"), self.pooling)
+        result = _to_numpy_float32(pooled)
         if self.normalize:
-            pooled = _normalize(pooled)
-        return _to_numpy_float32(pooled)
+            # Normalize after conversion so low-precision inference (for
+            # example BF16 on CUDA) does not leave quantization error in the
+            # float32 vectors consumed by the retrieval scorer.
+            result = cast(FloatArray, _normalize(result))
+        return result
 
 
 def _lookup_spec(registry: Mapping[str, ModelSpec], name: str) -> ModelSpec:
@@ -501,7 +509,9 @@ def _normalize(values: Any) -> Any:
 
 def _to_numpy_float32(values: Any) -> FloatArray:
     if hasattr(values, "detach"):
-        values = values.detach().cpu().numpy()
+        # NumPy cannot consume torch.bfloat16 tensors directly.  Cast before
+        # moving to CPU so BF16 inference remains usable on CUDA workers.
+        values = values.detach().float().cpu().numpy()
     return np.asarray(values, dtype=np.float32)
 
 
