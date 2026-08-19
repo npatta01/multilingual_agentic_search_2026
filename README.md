@@ -5,6 +5,22 @@ Research and submission workspace for the Multilingual Agentic Search Track
 from the fixed English BrowseComp-Plus corpus, and produce concise English
 answers.
 
+## Current research state
+
+The retained one-shard development baseline uses
+`Qwen/Qwen3-Embedding-8B` at revision
+`1d8ad4ca9b3dd8059ad90a75d4983776a23d44af`, native multilingual queries,
+and 2,048-token passages with 256-token overlap. Retrieval keeps the top 100
+unique documents and at most two passages per document for the next bounded
+cross-encoder screen.
+
+This is a reversible, positive-enriched development result—not a full-corpus
+or organizer-comparable score. Cross-encoder reranking has not started and the
+final holdout remains unopened. See [`experiment.md`](experiment.md) for the
+decision ledger and
+[`reports/retrieval-baseline-experiment-ledger.md`](reports/retrieval-baseline-experiment-ledger.md)
+for the complete sanitized evidence.
+
 ## Start here
 
 - [`research/trec-rag-2026-reference-findings.md`](research/trec-rag-2026-reference-findings.md)
@@ -14,6 +30,10 @@ answers.
   per-experiment record convention.
 - [`submissions/mast-2026/SUBMISSION_LEDGER.md`](submissions/mast-2026/SUBMISSION_LEDGER.md)
   — exact organizer-file control sheet.
+- [`docs/runbooks/runpod-retrieval.md`](docs/runbooks/runpod-retrieval.md) —
+  verified container, Runpod cost-gate, and teardown procedures.
+- [`reports/retrieval-pilot-results.md`](reports/retrieval-pilot-results.md) —
+  initial staged-pipeline verification results and limitations.
 - [`links.mkd`](links.mkd) — original source links.
 
 Important dates:
@@ -21,6 +41,33 @@ Important dates:
 - Run submission: **2026-09-15**
 - Results declaration: **2026-09-30**
 - Working-note deadline: **2026-10-15**
+
+## Local quick start
+
+The retrieval package requires Python 3.12 and uses the committed `uv.lock`.
+Install the locked environment, validate the default screening configuration,
+and inspect the available commands:
+
+```bash
+uv sync --frozen
+uv run --frozen mast-retrieval validate-config --config configs/pilot.toml
+uv run --frozen mast-retrieval --help
+```
+
+The validation command should report `stage=shard_screen`,
+`retrieved_unique_docs=200`, and `rerank_unique_docs=100`. Run the local test
+suite with:
+
+```bash
+uv run --frozen pytest -q
+```
+
+The CLI includes source preparation, chunking, translation, embedding,
+retrieval-stage orchestration, reporting, reranking, and BM25 controls. Most
+non-fixture commands consume private inputs, download pinned models, create
+private artifacts, or require GPU/runtime provenance. Read the experiment
+ledger and the Runpod runbook before starting one; do not open the holdout or
+launch paid infrastructure merely to exercise the CLI.
 
 ## Private artifact boundary
 
