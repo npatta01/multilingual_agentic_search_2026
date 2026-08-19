@@ -1,0 +1,51 @@
+# Experiment history
+
+This is the human decision ledger for merged MAST 2026 experiment evidence.
+Per-experiment records under `reports/experiments/` remain the source of truth.
+Active or unmerged work is labeled separately.
+
+## Current retained configuration
+
+- Retrieval baseline: `Qwen/Qwen3-Embedding-8B` at revision
+  `1d8ad4ca9b3dd8059ad90a75d4983776a23d44af`.
+- Passage construction: 2,048 model tokens with 256-token overlap using
+  `semantic-text-splitter==0.32.0` and the pinned Hugging Face tokenizer.
+- Runtime query path: native multilingual query; English is diagnostic only.
+- Candidate boundary: top 100 unique documents, retaining at most two passages
+  per document for the next cross-encoder screen.
+
+This is a reversible, one-shard development baseline. It is not a full-corpus
+or organizer-comparable result.
+
+## Merged experiment chronology
+
+| Date | Experiment | Status | Decision evidence |
+|---|---|---|---|
+| 2026-08-18 | Multilingual Qwen retrieval baseline v1 | Retained baseline | [`reports/experiments/mast-multilingual-qwen-retrieval-baseline-v1/notes.md`](reports/experiments/mast-multilingual-qwen-retrieval-baseline-v1/notes.md) |
+
+## Active / unmerged
+
+- Cross-encoder reranking has not started. Its model revision, pair construction,
+  token limit, truncation policy, and cost/teardown manifest remain to be frozen.
+- The final holdout remains unopened.
+
+## Tried, learned, rejected, retained
+
+- **Tried:** Qwen 8B at 1,024, 2,048, and 4,096 tokens; KaLM 12B and Harrier
+  27B challengers; native-to-English alignment diagnostics.
+- **Learned:** Qwen 2,048 versus 1,024 is statistically unresolved on this
+  screen, while 4,096 is directionally worse on all six native headline metrics
+  and costs more. Model-to-model differences are also unresolved at 30 source
+  qids.
+- **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
+  translation as the primary query path.
+- **Retained:** Qwen 8B with 2,048/256 passages as the single reversible
+  retrieval baseline; KaLM remains a saved challenger rather than a second
+  production index.
+
+## Next action
+
+Freeze and run one bounded multilingual pointwise cross-encoder screen over the
+saved Qwen top-100 candidates. Record candidate hashes, tokenizer input lengths,
+truncation and document-token coverage, language slices, latency, cost, and an
+independent completion-triggered teardown guard before paid execution.

@@ -1,0 +1,45 @@
+experiment:
+  id: mast-multilingual-bm25-smoke-v1
+  run_date: 2026-08-14
+  status: planned
+  track: multilingual
+  languages: [en]
+  hypothesis: A bounded lexical baseline establishes retrieval and trace-format behavior.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_configs: [en]
+  query_count: 50
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_count: 100195
+
+system:
+  retriever: unselected
+  model: unselected
+  strategy: retrieval_only
+  config_path: null
+
+artifacts:
+  output_dir: outputs/mast-multilingual-bm25-smoke-v1
+  submission_candidate: null
+
+metrics:
+  retrieval_recall: null
+  answer_accuracy: null
+  mean_search_turns: null
+
+cost:
+  model_usd: null
+  compute_usd: null
+
+decision:
+  outcome: not_run
+  evidence: No result has been recorded.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
