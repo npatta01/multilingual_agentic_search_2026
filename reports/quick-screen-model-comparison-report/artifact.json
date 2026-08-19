@@ -1,0 +1,1539 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "Harrier vs KaLM: Retrieval Screen and Reranker Candidate Decision",
+    "description": "One-shard, 30-query multilingual retrieval comparison with overall, language, candidate-ceiling, sensitivity, and advisor-reviewed findings.",
+    "generatedAt": "2026-08-17T13:24:35Z",
+    "filters": [],
+    "cards": [
+      {
+        "id": "union_evidence_card",
+        "description": "Native evidence Recall@100 for the deduplicated union, compared with the better single model.",
+        "dataset": "headline_metrics",
+        "sourceId": "candidate_source",
+        "metrics": [
+          {
+            "label": "Union evidence R@100",
+            "field": "union_evidence_r100",
+            "format": "percent"
+          },
+          {
+            "label": "KaLM alone",
+            "field": "kalm_evidence_r100",
+            "format": "percent"
+          },
+          {
+            "label": "Raw union gain",
+            "field": "union_evidence_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          },
+          {
+            "label": "Matched-depth gain",
+            "field": "union_evidence_depth_matched_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          }
+        ]
+      },
+      {
+        "id": "union_gold_card",
+        "description": "Native gold Recall@100 for the deduplicated union, compared with the better single model.",
+        "dataset": "headline_metrics",
+        "sourceId": "candidate_source",
+        "metrics": [
+          {
+            "label": "Union gold R@100",
+            "field": "union_gold_r100",
+            "format": "percent"
+          },
+          {
+            "label": "KaLM alone",
+            "field": "kalm_gold_r100",
+            "format": "percent"
+          },
+          {
+            "label": "Raw union gain",
+            "field": "union_gold_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          },
+          {
+            "label": "Matched-depth gain",
+            "field": "union_gold_depth_matched_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          }
+        ]
+      },
+      {
+        "id": "rrf_card",
+        "description": "Fixed-size RRF top-100 candidate recall, compared with the better single top-100 retriever.",
+        "dataset": "headline_metrics",
+        "sourceId": "candidate_source",
+        "metrics": [
+          {
+            "label": "RRF evidence R@100",
+            "field": "rrf_evidence_r100",
+            "format": "percent"
+          },
+          {
+            "label": "Evidence gain",
+            "field": "rrf_evidence_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          },
+          {
+            "label": "Gold R@100",
+            "field": "rrf_gold_r100",
+            "format": "percent"
+          },
+          {
+            "label": "Gold gain",
+            "field": "rrf_gold_gain_pp",
+            "format": "number",
+            "unit": "pp",
+            "signed": true
+          }
+        ]
+      },
+      {
+        "id": "candidate_overlap_card",
+        "description": "Mean overlap between Harrier and KaLM native top-100 document candidates.",
+        "dataset": "headline_metrics",
+        "sourceId": "candidate_source",
+        "metrics": [
+          {
+            "label": "Top-100 shared",
+            "field": "shared_fraction",
+            "format": "percent"
+          },
+          {
+            "label": "Union documents",
+            "field": "mean_union_documents",
+            "format": "number"
+          },
+          {
+            "label": "Exact doc pairs",
+            "field": "exact_union_document_pairs",
+            "format": "number"
+          }
+        ]
+      }
+    ],
+    "charts": [
+      {
+        "id": "candidate_recall_chart",
+        "title": "Recall@100 by candidate source",
+        "subtitle": "Singles and RRF contain 100 documents; the union averages about 165. Same 30 source qids.",
+        "type": "bar",
+        "dataset": "candidate_chart",
+        "sourceId": "candidate_source",
+        "valueFormat": "percent",
+        "encodings": {
+          "x": {
+            "field": "comparison",
+            "type": "nominal",
+            "label": "Condition and qrel family"
+          },
+          "y": {
+            "field": "recall",
+            "type": "quantitative",
+            "label": "Recall@100"
+          },
+          "color": {
+            "field": "model",
+            "type": "nominal",
+            "label": "Candidate source"
+          },
+          "tooltip": [
+            {
+              "field": "model",
+              "type": "nominal",
+              "label": "Candidate source"
+            },
+            {
+              "field": "recall",
+              "type": "quantitative",
+              "label": "Recall@100",
+              "format": "percent"
+            }
+          ]
+        }
+      },
+      {
+        "id": "language_delta_chart",
+        "title": "KaLM minus Harrier evidence Recall@100 by language",
+        "subtitle": "Percentage-point delta; 20 native languages plus the English-oracle diagnostic, 30 qids per cut.",
+        "type": "bar",
+        "dataset": "language_metrics",
+        "sourceId": "summary_source",
+        "valueFormat": "number",
+        "encodings": {
+          "x": {
+            "field": "language_code",
+            "type": "nominal",
+            "label": "Language code"
+          },
+          "y": {
+            "field": "evidence_r100_delta_pp",
+            "type": "quantitative",
+            "label": "KaLM minus Harrier (pp)"
+          },
+          "tooltip": [
+            {
+              "field": "condition",
+              "type": "nominal",
+              "label": "Condition"
+            },
+            {
+              "field": "evidence_r100_delta_pp",
+              "type": "quantitative",
+              "label": "Evidence R@100 delta (pp)"
+            },
+            {
+              "field": "union_evidence_gain_pp",
+              "type": "quantitative",
+              "label": "Union gain (pp)"
+            }
+          ]
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "candidate_table",
+        "title": "Candidate Recall@100 and overlap",
+        "subtitle": "Deduplicated union compared with both single-model top-100 document lists.",
+        "dataset": "candidate_table",
+        "sourceId": "candidate_source",
+        "defaultSort": {
+          "field": "comparison",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "comparison",
+            "label": "Condition \u00b7 qrels",
+            "type": "text"
+          },
+          {
+            "field": "query_count",
+            "label": "Rows",
+            "format": "number"
+          },
+          {
+            "field": "harrier_recall",
+            "label": "Harrier R@100",
+            "format": "percent"
+          },
+          {
+            "field": "kalm_recall",
+            "label": "KaLM R@100",
+            "format": "percent"
+          },
+          {
+            "field": "kalm_minus_harrier_pp",
+            "label": "KaLM \u2212 Harrier (pp)",
+            "format": "number"
+          },
+          {
+            "field": "union_recall",
+            "label": "Union R@100",
+            "format": "percent"
+          },
+          {
+            "field": "union_gain_pp",
+            "label": "Union gain (pp)",
+            "format": "number"
+          },
+          {
+            "field": "mean_union_documents",
+            "label": "Mean union docs",
+            "format": "number"
+          },
+          {
+            "field": "mean_jaccard",
+            "label": "Jaccard",
+            "format": "percent"
+          }
+        ]
+      },
+      {
+        "id": "depth_table",
+        "title": "Depth-matched and fixed-size fusion checks",
+        "subtitle": "Union-depth singles use each query's actual union size; RRF uses rank constant 60 and exactly 100 documents.",
+        "dataset": "candidate_table",
+        "sourceId": "candidate_source",
+        "defaultSort": {
+          "field": "comparison",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "comparison",
+            "label": "Condition \u00b7 qrels",
+            "type": "text"
+          },
+          {
+            "field": "mean_union_documents",
+            "label": "Union depth",
+            "format": "number"
+          },
+          {
+            "field": "harrier_at_union_depth",
+            "label": "Harrier @ depth",
+            "format": "percent"
+          },
+          {
+            "field": "kalm_at_union_depth",
+            "label": "KaLM @ depth",
+            "format": "percent"
+          },
+          {
+            "field": "union_recall",
+            "label": "Union recall",
+            "format": "percent"
+          },
+          {
+            "field": "union_depth_matched_gain_pp",
+            "label": "Matched gain (pp)",
+            "format": "number"
+          },
+          {
+            "field": "harrier_at_200",
+            "label": "Harrier R@200",
+            "format": "percent"
+          },
+          {
+            "field": "kalm_at_200",
+            "label": "KaLM R@200",
+            "format": "percent"
+          },
+          {
+            "field": "rrf_60_at_100",
+            "label": "RRF R@100",
+            "format": "percent"
+          },
+          {
+            "field": "rrf_60_gain_pp",
+            "label": "RRF gain (pp)",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "overall_table",
+        "title": "Overall retrieval metrics",
+        "subtitle": "All 630 matched rows; KaLM-minus-Harrier delta is in percentage points.",
+        "dataset": "overall_metrics",
+        "sourceId": "overall_source",
+        "defaultSort": {
+          "field": "metric",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "metric",
+            "label": "Metric",
+            "type": "text"
+          },
+          {
+            "field": "query_count",
+            "label": "Rows",
+            "format": "number"
+          },
+          {
+            "field": "harrier",
+            "label": "Harrier",
+            "format": "percent"
+          },
+          {
+            "field": "kalm",
+            "label": "KaLM",
+            "format": "percent"
+          },
+          {
+            "field": "delta_pp",
+            "label": "KaLM \u2212 Harrier (pp)",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "condition_table",
+        "title": "Early-ranking metrics by query condition",
+        "subtitle": "Four top-10 metrics shown separately for 600 native and 30 English-oracle rows.",
+        "dataset": "condition_metrics",
+        "sourceId": "condition_source",
+        "defaultSort": {
+          "field": "condition",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "condition",
+            "label": "Condition",
+            "type": "text"
+          },
+          {
+            "field": "metric",
+            "label": "Metric",
+            "type": "text"
+          },
+          {
+            "field": "query_count",
+            "label": "Rows",
+            "format": "number"
+          },
+          {
+            "field": "harrier",
+            "label": "Harrier",
+            "format": "percent"
+          },
+          {
+            "field": "kalm",
+            "label": "KaLM",
+            "format": "percent"
+          },
+          {
+            "field": "delta_pp",
+            "label": "KaLM \u2212 Harrier (pp)",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "language_table",
+        "title": "Language-specific metric deltas",
+        "subtitle": "Positive values favor KaLM; negative values favor Harrier. Each cut has 30 qids.",
+        "dataset": "language_metrics",
+        "sourceId": "candidate_language_source",
+        "defaultSort": {
+          "field": "evidence_r100_delta_pp",
+          "direction": "desc"
+        },
+        "columns": [
+          {
+            "field": "language",
+            "label": "Language",
+            "type": "text"
+          },
+          {
+            "field": "condition",
+            "label": "Condition",
+            "type": "text"
+          },
+          {
+            "field": "evidence_r10_delta_pp",
+            "label": "Evidence R@10 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "evidence_ndcg10_delta_pp",
+            "label": "Evidence nDCG@10 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "gold_r10_delta_pp",
+            "label": "Gold R@10 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "gold_ndcg10_delta_pp",
+            "label": "Gold nDCG@10 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "evidence_r100_delta_pp",
+            "label": "Evidence R@100 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "gold_r100_delta_pp",
+            "label": "Gold R@100 \u0394 pp",
+            "format": "number"
+          },
+          {
+            "field": "union_evidence_gain_pp",
+            "label": "Union evidence gain pp",
+            "format": "number"
+          },
+          {
+            "field": "union_gold_gain_pp",
+            "label": "Union gold gain pp",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "bootstrap_table",
+        "title": "Source-qid-clustered Recall@100 uncertainty",
+        "subtitle": "20,000 bootstrap samples over 30 source qids; intervals are descriptive for this screen.",
+        "dataset": "bootstrap_metrics",
+        "sourceId": "summary_source",
+        "defaultSort": {
+          "field": "comparison",
+          "direction": "asc"
+        },
+        "columns": [
+          {
+            "field": "comparison",
+            "label": "Condition \u00b7 qrels",
+            "type": "text"
+          },
+          {
+            "field": "strategy",
+            "label": "Comparison",
+            "type": "text"
+          },
+          {
+            "field": "gain",
+            "label": "Gain",
+            "format": "percent"
+          },
+          {
+            "field": "ci_low",
+            "label": "95% CI low",
+            "format": "percent"
+          },
+          {
+            "field": "ci_high",
+            "label": "95% CI high",
+            "format": "percent"
+          }
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "summary_source",
+        "label": "Validated model-comparison summary",
+        "path": "reports/quick-screen-model-comparison-data/summary.json"
+      },
+      {
+        "id": "overall_source",
+        "label": "Overall metric table",
+        "path": "reports/quick-screen-model-comparison-data/overall.csv"
+      },
+      {
+        "id": "condition_source",
+        "label": "Condition-level metric table",
+        "path": "reports/quick-screen-model-comparison-data/by_condition.csv"
+      },
+      {
+        "id": "language_source",
+        "label": "Language-level metric table",
+        "path": "reports/quick-screen-model-comparison-data/by_language.csv"
+      },
+      {
+        "id": "candidate_source",
+        "label": "Candidate-ceiling and overlap table",
+        "path": "reports/quick-screen-model-comparison-data/candidate_ceiling.csv"
+      },
+      {
+        "id": "candidate_language_source",
+        "label": "Language-level candidate-ceiling table",
+        "path": "reports/quick-screen-model-comparison-data/candidate_ceiling_by_language.csv"
+      },
+      {
+        "id": "norm_source",
+        "label": "Embedding norm audit",
+        "path": "reports/quick-screen-model-comparison-data/embedding-norm-audit.json"
+      },
+      {
+        "id": "advisor_source",
+        "label": "Independent advisor review synthesis",
+        "path": "reports/quick-screen-model-comparison-report/advisor-review.md"
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# Harrier vs KaLM: Retrieval Screen and Reranker Candidate Decision"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "sourceId": "summary_source",
+        "body": "## Technical summary\n\n**Use the deduplicated Harrier + KaLM top-100 union for the next diagnostic reranker pass, and evaluate a fixed-size RRF top-100 subset from the same scores.** The full native union reaches **73.44% evidence Recall@100** and **82.47% gold Recall@100**. It contains about 165 documents rather than 100, so the raw **7.92** and **6.04 percentage-point** gains are not cost-matched. Against a single model searched to the same per-query depth, the union's point-estimate advantage falls to **2.42** and **1.05 points**, with intervals crossing zero.\n\n**RRF provides the clean 100-candidate comparison.** RRF top 100 improves native evidence and gold candidate recall by **3.23** and **2.60 points** over the better single top-100 retriever; only the evidence interval stays just above zero.\n\n**If only one native retriever can be used, KaLM is a reversible tie-break\u2014not a winner.** It leads by about **2.1 points** at Recall@100 under both local qrel families, but both intervals cross zero. Harrier remains stronger on English-oracle queries and retrieves many unique documents."
+      },
+      {
+        "id": "headline_metrics_block",
+        "type": "metric-strip",
+        "cardIds": [
+          "union_evidence_card",
+          "union_gold_card",
+          "rrf_card",
+          "candidate_overlap_card"
+        ]
+      },
+      {
+        "id": "candidate_finding",
+        "type": "markdown",
+        "sourceId": "candidate_source",
+        "body": "## The union is the best diagnostic pool, but depth explains much of its raw gain\n\nThe two retrievers share only about **35 of their top 100 documents** on native queries. Their deduplicated union averages **165 documents** and contains exactly **103,924 query-document pairs** across this screen. The raw union ceiling is therefore compared with a larger pool. A depth-matched check reduces the native union advantage to **2.42 points on evidence qrels** and **1.05 points on gold qrels**, and those intervals cross zero.\n\nFor a pointwise cross-encoder, scoring the union once still has high experimental value: membership flags let us measure Harrier top 100, KaLM top 100, RRF top 100, and the full union from the same scores. A listwise reranker would not permit this reuse."
+      },
+      {
+        "id": "candidate_chart_block",
+        "type": "chart",
+        "chartId": "candidate_recall_chart"
+      },
+      {
+        "id": "candidate_table_block",
+        "type": "table",
+        "tableId": "candidate_table"
+      },
+      {
+        "id": "depth_table_block",
+        "type": "table",
+        "tableId": "depth_table"
+      },
+      {
+        "id": "overall_finding",
+        "type": "markdown",
+        "sourceId": "overall_source",
+        "body": "## Overall and early-ranking metrics split by label family\n\nAcross all **630 rows**, KaLM leads evidence Recall@10 and nDCG@10, while Harrier leads gold Recall@10 and nDCG@10. This apparent disagreement mostly concerns ordering near the top. At the reranker-input depth of 100, KaLM has the higher native candidate recall on both families, while Harrier remains better for English-oracle queries."
+      },
+      {
+        "id": "overall_table_block",
+        "type": "table",
+        "tableId": "overall_table"
+      },
+      {
+        "id": "condition_table_block",
+        "type": "table",
+        "tableId": "condition_table"
+      },
+      {
+        "id": "language_finding",
+        "type": "markdown",
+        "sourceId": "candidate_language_source",
+        "body": "## Language effects are heterogeneous\n\nNo model wins every language. Bengali strongly favors KaLM in this sample, while several cuts\u2014including Welsh and the English oracle\u2014favor Harrier. Indic results are mixed, and every language cut contains only **30 qids**, so these values are diagnostics for where to inspect\u2014not stable language rankings."
+      },
+      {
+        "id": "language_chart_block",
+        "type": "chart",
+        "chartId": "language_delta_chart"
+      },
+      {
+        "id": "language_table_block",
+        "type": "table",
+        "tableId": "language_table"
+      },
+      {
+        "id": "robustness_finding",
+        "type": "markdown",
+        "sourceId": "summary_source",
+        "body": "## Uncertainty rules out a final embedding winner\n\nBootstrap resampling treats the **30 source qids** as the independent units rather than pretending the 600 language-query rows are independent. The KaLM-versus-Harrier Recall@100 intervals cross zero. The raw union-versus-top-100 intervals are positive partly by construction because a union contains both top-100 sets and is larger. The informative depth-matched union intervals cross zero. RRF top 100 has a positive native evidence interval but an inconclusive native gold interval. Excluding the known `fi-10` anomaly leaves the top-line direction unchanged."
+      },
+      {
+        "id": "bootstrap_table_block",
+        "type": "table",
+        "tableId": "bootstrap_table"
+      },
+      {
+        "id": "definitions",
+        "type": "markdown",
+        "body": "## Scope, definitions, and method\n\n- **Recall@K:** fraction of relevant qrel documents present in the first K retrieved documents.\n- **nDCG@10:** rank-discounted relevance among the first 10 documents.\n- **Evidence and gold qrels:** two different local experiment label sets. They are not organizer-provided qrels, and the report does not assume either is uniquely correct.\n- **Population:** corpus shard `0000`; 30 source qids; 20 native non-English query languages plus 30 English-oracle diagnostics; 4096-token chunks with overlap target 512; 36,081 passages.\n- **Union:** deduplicated document IDs from each model's top 100; 124\u2013192 documents per query, mean 164.96 overall.\n- **Depth-matched single:** each model searched to that query's actual union size.\n- **RRF top 100:** reciprocal-rank fusion with rank constant 60, truncated to exactly 100 documents.\n- **Validation:** query keys, text hashes, scope, stored aggregates, ranked candidate recall, depth and fusion calculations, anomaly sensitivity, and passage-vector norms were independently recomputed from saved artifacts. No cross-encoder has been run yet."
+      },
+      {
+        "id": "advisor_review",
+        "type": "markdown",
+        "sourceId": "advisor_source",
+        "body": "## Independent advisor review\n\nTwo frozen-packet reviews used Claude Fable, Codex GPT-5.6 Sol at xhigh reasoning, and Gemini 3.1 Pro High. The final panel unanimously supported the **union as the diagnostic reranker pool** and agreed that neither embedding model is a production winner. Two reviewers accepted KaLM as a reversible single-model native tie-break; one preferred no primary because its interval crosses zero.\n\nThe panel's strongest correction was the unequal-depth confound. The report now includes single-model recall at each query's union depth, single-model Recall@200, fixed-size RRF top 100, and clustered uncertainty. This lowers confidence in a permanent dual-retriever architecture while preserving the value of one union-scoring experiment."
+      },
+      {
+        "id": "next_step",
+        "type": "markdown",
+        "body": "## Recommended next experiment\n\n1. Freeze each query's deduplicated top-100 union, exact candidate-origin flags, and the RRF-60 top-100 subset.\n2. Before launch, choose one bounded document representation and calculate the exact query-passage pair count; the current **103,924** count is at document grain.\n3. Use one pointwise multilingual cross-encoder to score the full union.\n4. From those scores, evaluate Harrier top 100, KaLM top 100, RRF top 100, and full-union conditions.\n5. Report native and English-oracle outcomes separately on both qrel families, with source-qid-clustered intervals, `fi-10` sensitivity, and language diagnostics.\n6. Promote a single or fused retriever only if post-reranker quality justifies its measured embedding, index, and latency cost."
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "body": "## Limitations and further questions\n\nThis is a one-shard screen with only 30 distinct information needs. The qrel families disagree at early ranks, language estimates are noisy, and no human adjudication establishes which local qrel family best matches the final objective. The raw union advantage partly reflects a 65% larger candidate pool, and the matched-depth advantage is inconclusive. Runtime comparisons are invalid because Harrier's final artifact resumed from corrected cached embeddings.\n\nThe remaining design choices are: one best passage versus multiple passages per document; cross-encoder model and token limit; pointwise versus listwise scoring; and whether the post-reranker gain is large enough to justify carrying two embedding models and indices."
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-17T13:24:35Z",
+    "status": "ready",
+    "datasets": {
+      "headline_metrics": [
+        {
+          "union_evidence_r100": 0.7343783068783069,
+          "kalm_evidence_r100": 0.6551759259259259,
+          "union_evidence_gain_pp": 7.920238095238097,
+          "union_gold_r100": 0.824665343915344,
+          "kalm_gold_r100": 0.7642288359788361,
+          "union_gold_gain_pp": 6.04365079365079,
+          "union_evidence_depth_matched_gain_pp": 2.423346560846562,
+          "union_gold_depth_matched_gain_pp": 1.0466931216931208,
+          "rrf_evidence_r100": 0.6875257936507937,
+          "rrf_evidence_gain_pp": 3.234986772486781,
+          "rrf_gold_r100": 0.7902103174603174,
+          "rrf_gold_gain_pp": 2.5981481481481383,
+          "shared_fraction": 0.34881666666666655,
+          "mean_union_documents": 165.11833333333334,
+          "exact_union_document_pairs": 103924,
+          "source_qids": 30
+        }
+      ],
+      "candidate_chart": [
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "model": "Harrier",
+          "recall": 0.6342089947089946
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "model": "KaLM",
+          "recall": 0.6551759259259259
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "model": "RRF top 100",
+          "recall": 0.6875257936507937
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "model": "Union",
+          "recall": 0.7343783068783069
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "model": "Harrier",
+          "recall": 0.7437566137566137
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "model": "KaLM",
+          "recall": 0.7642288359788361
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "model": "RRF top 100",
+          "recall": 0.7902103174603174
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "model": "Union",
+          "recall": 0.824665343915344
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "model": "Harrier",
+          "recall": 0.7623148148148148
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "model": "KaLM",
+          "recall": 0.7148677248677249
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "model": "RRF top 100",
+          "recall": 0.8104497354497354
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "model": "Union",
+          "recall": 0.8426719576719577
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "model": "Harrier",
+          "recall": 0.856058201058201
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "model": "KaLM",
+          "recall": 0.8157671957671957
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "model": "RRF top 100",
+          "recall": 0.8734391534391535
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "model": "Union",
+          "recall": 0.904920634920635
+        }
+      ],
+      "candidate_table": [
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "query_count": 600,
+          "harrier_recall": 0.6342089947089946,
+          "kalm_recall": 0.6551759259259259,
+          "kalm_minus_harrier_pp": 2.0966931216931273,
+          "union_recall": 0.7343783068783069,
+          "union_gain_pp": 7.920238095238097,
+          "mean_union_documents": 165.11833333333334,
+          "mean_jaccard": 0.22047956387166945,
+          "harrier_at_union_depth": 0.7095992063492063,
+          "kalm_at_union_depth": 0.7101448412698412,
+          "union_depth_matched_gain_pp": 2.423346560846562,
+          "harrier_at_200": 0.7402949735449735,
+          "kalm_at_200": 0.7338749999999999,
+          "rrf_60_at_100": 0.6875257936507937,
+          "rrf_60_gain_pp": 3.234986772486781
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "query_count": 600,
+          "harrier_recall": 0.7437566137566137,
+          "kalm_recall": 0.7642288359788361,
+          "kalm_minus_harrier_pp": 2.0472222222222336,
+          "union_recall": 0.824665343915344,
+          "union_gain_pp": 6.04365079365079,
+          "mean_union_documents": 165.11833333333334,
+          "mean_jaccard": 0.22047956387166945,
+          "harrier_at_union_depth": 0.793734126984127,
+          "kalm_at_union_depth": 0.8141984126984128,
+          "union_depth_matched_gain_pp": 1.0466931216931208,
+          "harrier_at_200": 0.8148928571428572,
+          "kalm_at_200": 0.8278425925925926,
+          "rrf_60_at_100": 0.7902103174603174,
+          "rrf_60_gain_pp": 2.5981481481481383
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "query_count": 30,
+          "harrier_recall": 0.7623148148148148,
+          "kalm_recall": 0.7148677248677249,
+          "kalm_minus_harrier_pp": -4.74470899470899,
+          "union_recall": 0.8426719576719577,
+          "union_gain_pp": 8.03571428571429,
+          "mean_union_documents": 161.76666666666668,
+          "mean_jaccard": 0.2471453759735328,
+          "harrier_at_union_depth": 0.8369179894179894,
+          "kalm_at_union_depth": 0.806058201058201,
+          "union_depth_matched_gain_pp": 0.5753968253968234,
+          "harrier_at_200": 0.8547883597883598,
+          "kalm_at_200": 0.8205026455026455,
+          "rrf_60_at_100": 0.8104497354497354,
+          "rrf_60_gain_pp": 4.813492063492064
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "query_count": 30,
+          "harrier_recall": 0.856058201058201,
+          "kalm_recall": 0.8157671957671957,
+          "kalm_minus_harrier_pp": -4.029100529100527,
+          "union_recall": 0.904920634920635,
+          "union_gain_pp": 4.886243386243406,
+          "mean_union_documents": 161.76666666666668,
+          "mean_jaccard": 0.2471453759735328,
+          "harrier_at_union_depth": 0.8826190476190476,
+          "kalm_at_union_depth": 0.8734391534391535,
+          "union_depth_matched_gain_pp": 2.230158730158738,
+          "harrier_at_200": 0.891084656084656,
+          "kalm_at_200": 0.8808465608465608,
+          "rrf_60_at_100": 0.8734391534391535,
+          "rrf_60_gain_pp": 1.7380952380952497
+        }
+      ],
+      "overall_metrics": [
+        {
+          "metric": "Evidence nDCG@10",
+          "query_count": 630,
+          "harrier": 0.33090144658629783,
+          "kalm": 0.3554935125410125,
+          "delta_pp": 2.4592065954714695
+        },
+        {
+          "metric": "Evidence Recall@1",
+          "query_count": 630,
+          "harrier": 0.06423328875709827,
+          "kalm": 0.07080057949105568,
+          "delta_pp": 0.6567290733957412
+        },
+        {
+          "metric": "Evidence Recall@10",
+          "query_count": 630,
+          "harrier": 0.3391613368994321,
+          "kalm": 0.34911603387793866,
+          "delta_pp": 0.9954696978506539
+        },
+        {
+          "metric": "Evidence Recall@100",
+          "query_count": 630,
+          "harrier": 0.6403092718568909,
+          "kalm": 0.6580183925422021,
+          "delta_pp": 1.7709120685311164
+        },
+        {
+          "metric": "Evidence Recall@200",
+          "query_count": 630,
+          "harrier": 0.7457470395565634,
+          "kalm": 0.7380001259763165,
+          "delta_pp": -0.7746913580246928
+        },
+        {
+          "metric": "Evidence Recall@50",
+          "query_count": 630,
+          "harrier": 0.5586243386243386,
+          "kalm": 0.5615646258503402,
+          "delta_pp": 0.2940287226001592
+        },
+        {
+          "metric": "Gold nDCG@10",
+          "query_count": 630,
+          "harrier": 0.34581410346748864,
+          "kalm": 0.3257363512177937,
+          "delta_pp": -2.0077752249694933
+        },
+        {
+          "metric": "Gold Recall@1",
+          "query_count": 630,
+          "harrier": 0.1501763668430335,
+          "kalm": 0.08276895943562611,
+          "delta_pp": -6.7407407407407405
+        },
+        {
+          "metric": "Gold Recall@10",
+          "query_count": 630,
+          "harrier": 0.47218190980095737,
+          "kalm": 0.4616351725875535,
+          "delta_pp": -1.0546737213403878
+        },
+        {
+          "metric": "Gold Recall@100",
+          "query_count": 630,
+          "harrier": 0.7491043083900227,
+          "kalm": 0.7666830435878055,
+          "delta_pp": 1.7578735197782747
+        },
+        {
+          "metric": "Gold Recall@200",
+          "query_count": 630,
+          "harrier": 0.8185210380448477,
+          "kalm": 0.8303665910808768,
+          "delta_pp": 1.1845553036029188
+        },
+        {
+          "metric": "Gold Recall@50",
+          "query_count": 630,
+          "harrier": 0.6843638196019148,
+          "kalm": 0.6848274124464601,
+          "delta_pp": 0.04635928445452242
+        }
+      ],
+      "condition_metrics": [
+        {
+          "condition": "Native multilingual",
+          "metric": "Evidence nDCG@10",
+          "query_count": 600,
+          "harrier": 0.3257030856211832,
+          "kalm": 0.3515928903503072,
+          "delta_pp": 2.5889804729124
+        },
+        {
+          "condition": "Native multilingual",
+          "metric": "Evidence Recall@10",
+          "query_count": 600,
+          "harrier": 0.33200844525844525,
+          "kalm": 0.34468055555555555,
+          "delta_pp": 1.2672110297110295
+        },
+        {
+          "condition": "Native multilingual",
+          "metric": "Gold nDCG@10",
+          "query_count": 600,
+          "harrier": 0.3411068415510294,
+          "kalm": 0.32200573930629744,
+          "delta_pp": -1.9101102244731938
+        },
+        {
+          "condition": "Native multilingual",
+          "metric": "Gold Recall@10",
+          "query_count": 600,
+          "harrier": 0.4639206349206349,
+          "kalm": 0.45548280423280424,
+          "delta_pp": -0.8437830687830661
+        },
+        {
+          "condition": "English oracle",
+          "metric": "Evidence nDCG@10",
+          "query_count": 30,
+          "harrier": 0.4348686658885893,
+          "kalm": 0.4335059563551176,
+          "delta_pp": -0.13627095334716732
+        },
+        {
+          "condition": "English oracle",
+          "metric": "Evidence Recall@10",
+          "query_count": 30,
+          "harrier": 0.4822191697191697,
+          "kalm": 0.4378256003256003,
+          "delta_pp": -4.4393569393569425
+        },
+        {
+          "condition": "English oracle",
+          "metric": "Gold nDCG@10",
+          "query_count": 30,
+          "harrier": 0.43995934179667295,
+          "kalm": 0.40034858944772017,
+          "delta_pp": -3.9610752348952785
+        },
+        {
+          "condition": "English oracle",
+          "metric": "Gold Recall@10",
+          "query_count": 30,
+          "harrier": 0.6374074074074074,
+          "kalm": 0.5846825396825397,
+          "delta_pp": -5.272486772486773
+        }
+      ],
+      "language_metrics": [
+        {
+          "language": "Finnish",
+          "language_code": "fi",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 4.146825396825399,
+          "evidence_ndcg10_delta_pp": 4.801263236111264,
+          "gold_r10_delta_pp": -0.41798941798941724,
+          "gold_ndcg10_delta_pp": -2.051448673683004,
+          "evidence_r100_delta_pp": 7.72222222222222,
+          "gold_r100_delta_pp": 7.34920634920635,
+          "union_evidence_gain_pp": 4.789682539682527,
+          "union_gold_gain_pp": 2.526455026455021,
+          "candidate_jaccard": 0.18351255642557812
+        },
+        {
+          "language": "Bengali",
+          "language_code": "bn",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 7.20879120879121,
+          "evidence_ndcg10_delta_pp": 8.29671462726414,
+          "gold_r10_delta_pp": 7.677248677248677,
+          "gold_ndcg10_delta_pp": 4.33767776714109,
+          "evidence_r100_delta_pp": 5.5277777777777874,
+          "gold_r100_delta_pp": 6.801587301587297,
+          "union_evidence_gain_pp": 4.882275132275127,
+          "union_gold_gain_pp": 2.9947089947089944,
+          "candidate_jaccard": 0.2518287443469618
+        },
+        {
+          "language": "French",
+          "language_code": "fr",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 1.6532356532356518,
+          "evidence_ndcg10_delta_pp": 3.3869839686923644,
+          "gold_r10_delta_pp": -0.4973544973545019,
+          "gold_ndcg10_delta_pp": -3.0765533443724458,
+          "evidence_r100_delta_pp": 4.4206349206349245,
+          "gold_r100_delta_pp": 3.4153439153439047,
+          "union_evidence_gain_pp": 4.406084656084652,
+          "union_gold_gain_pp": 2.72486772486773,
+          "candidate_jaccard": 0.2426152651665044
+        },
+        {
+          "language": "Russian",
+          "language_code": "ru",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 6.850529100529096,
+          "evidence_ndcg10_delta_pp": 6.483173719221913,
+          "gold_r10_delta_pp": 2.6375661375661386,
+          "gold_ndcg10_delta_pp": 1.1045522552768638,
+          "evidence_r100_delta_pp": 4.234126984126984,
+          "gold_r100_delta_pp": 6.669312169312159,
+          "union_evidence_gain_pp": 7.133597883597886,
+          "union_gold_gain_pp": 2.5264550264550323,
+          "candidate_jaccard": 0.23723222162751498
+        },
+        {
+          "language": "Chinese",
+          "language_code": "zh",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 4.0054945054945,
+          "evidence_ndcg10_delta_pp": 5.042764741199518,
+          "gold_r10_delta_pp": 5.820105820105825,
+          "gold_ndcg10_delta_pp": 1.2835276988225897,
+          "evidence_r100_delta_pp": 4.1534391534391535,
+          "gold_r100_delta_pp": 4.259259259259263,
+          "union_evidence_gain_pp": 5.693121693121683,
+          "union_gold_gain_pp": 3.0740740740740846,
+          "candidate_jaccard": 0.26415657686417937
+        },
+        {
+          "language": "Thai",
+          "language_code": "th",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 0.7248677248677227,
+          "evidence_ndcg10_delta_pp": 2.623003142286767,
+          "gold_r10_delta_pp": 0.3915343915343872,
+          "gold_ndcg10_delta_pp": -3.4436913568324954,
+          "evidence_r100_delta_pp": 3.681216931216935,
+          "gold_r100_delta_pp": 4.246031746031742,
+          "union_evidence_gain_pp": 5.854497354497356,
+          "union_gold_gain_pp": 3.47089947089948,
+          "candidate_jaccard": 0.2272478778954225
+        },
+        {
+          "language": "Kannada",
+          "language_code": "kn",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -1.4219576719576743,
+          "evidence_ndcg10_delta_pp": -2.51363342281799,
+          "gold_r10_delta_pp": -3.023809523809523,
+          "gold_ndcg10_delta_pp": -6.5260843707405645,
+          "evidence_r100_delta_pp": 3.5052910052910002,
+          "gold_r100_delta_pp": 4.8730158730158735,
+          "union_evidence_gain_pp": 7.433862433862437,
+          "union_gold_gain_pp": 2.804232804232809,
+          "candidate_jaccard": 0.2136862580043145
+        },
+        {
+          "language": "Odia",
+          "language_code": "or",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 1.8183760683760597,
+          "evidence_ndcg10_delta_pp": 2.8526804113970683,
+          "gold_r10_delta_pp": -4.320105820105819,
+          "gold_ndcg10_delta_pp": -3.9180606782611704,
+          "evidence_r100_delta_pp": 3.212962962962962,
+          "gold_r100_delta_pp": 3.960317460317453,
+          "union_evidence_gain_pp": 7.017195767195772,
+          "union_gold_gain_pp": 4.026455026455034,
+          "candidate_jaccard": 0.21965318079954071
+        },
+        {
+          "language": "Welsh",
+          "language_code": "cy",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -2.8425925925925966,
+          "evidence_ndcg10_delta_pp": -1.6781861786071772,
+          "gold_r10_delta_pp": -5.894179894179896,
+          "gold_ndcg10_delta_pp": -5.320019086454458,
+          "evidence_r100_delta_pp": 2.5013227513227543,
+          "gold_r100_delta_pp": -2.447089947089953,
+          "union_evidence_gain_pp": 7.3637566137566,
+          "union_gold_gain_pp": 6.796296296296289,
+          "candidate_jaccard": 0.19231789022519952
+        },
+        {
+          "language": "Arabic",
+          "language_code": "ar",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -0.8333333333333304,
+          "evidence_ndcg10_delta_pp": 0.28463723768338833,
+          "gold_r10_delta_pp": -4.981481481481486,
+          "gold_ndcg10_delta_pp": -2.55964346756406,
+          "evidence_r100_delta_pp": 2.112433862433871,
+          "gold_r100_delta_pp": 2.3544973544973424,
+          "union_evidence_gain_pp": 8.576719576719572,
+          "union_gold_gain_pp": 6.74338624338624,
+          "candidate_jaccard": 0.21790814091535096
+        },
+        {
+          "language": "Hindi",
+          "language_code": "hi",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 1.642857142857146,
+          "evidence_ndcg10_delta_pp": 3.9288495283786196,
+          "gold_r10_delta_pp": -2.1693121693121764,
+          "gold_ndcg10_delta_pp": -2.3984585937451843,
+          "evidence_r100_delta_pp": 1.8888888888888844,
+          "gold_r100_delta_pp": -2.415343915343915,
+          "union_evidence_gain_pp": 8.21560846560847,
+          "union_gold_gain_pp": 6.431216931216932,
+          "candidate_jaccard": 0.22726012946257929
+        },
+        {
+          "language": "Spanish",
+          "language_code": "es",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 1.850529100529097,
+          "evidence_ndcg10_delta_pp": 3.721237046701198,
+          "gold_r10_delta_pp": 2.8439153439153375,
+          "gold_ndcg10_delta_pp": 0.015085489678484665,
+          "evidence_r100_delta_pp": 1.080687830687832,
+          "gold_r100_delta_pp": -0.11375661375661039,
+          "union_evidence_gain_pp": 8.645502645502635,
+          "union_gold_gain_pp": 6.505291005291003,
+          "candidate_jaccard": 0.23134672478423793
+        },
+        {
+          "language": "Gujarati",
+          "language_code": "gu",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -2.271367521367523,
+          "evidence_ndcg10_delta_pp": -0.4966771910655754,
+          "gold_r10_delta_pp": -3.367724867724864,
+          "gold_ndcg10_delta_pp": -4.3642850429285005,
+          "evidence_r100_delta_pp": 1.0198412698412707,
+          "gold_r100_delta_pp": 0.08994708994709555,
+          "union_evidence_gain_pp": 9.104497354497354,
+          "union_gold_gain_pp": 8.563492063492061,
+          "candidate_jaccard": 0.19957420853483382
+        },
+        {
+          "language": "Telugu",
+          "language_code": "te",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -0.41534391534391313,
+          "evidence_ndcg10_delta_pp": 1.7364149228772052,
+          "gold_r10_delta_pp": -5.735449735449744,
+          "gold_ndcg10_delta_pp": -3.9466949259761295,
+          "evidence_r100_delta_pp": 0.7870370370370416,
+          "gold_r100_delta_pp": 6.187830687830687,
+          "union_evidence_gain_pp": 7.5396825396825236,
+          "union_gold_gain_pp": 4.211640211640222,
+          "candidate_jaccard": 0.22575416180602179
+        },
+        {
+          "language": "Urdu",
+          "language_code": "ur",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 1.0000000000000009,
+          "evidence_ndcg10_delta_pp": 2.804089771602208,
+          "gold_r10_delta_pp": -1.3703703703703718,
+          "gold_ndcg10_delta_pp": 0.18545573228079815,
+          "evidence_r100_delta_pp": 0.570105820105804,
+          "gold_r100_delta_pp": -4.126984126984123,
+          "union_evidence_gain_pp": 10.650793650793656,
+          "union_gold_gain_pp": 6.412698412698415,
+          "candidate_jaccard": 0.21859676456767424
+        },
+        {
+          "language": "Swahili",
+          "language_code": "sw",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 4.011904761904761,
+          "evidence_ndcg10_delta_pp": 2.744034717389515,
+          "gold_r10_delta_pp": 4.547619047619045,
+          "gold_ndcg10_delta_pp": -0.7614181062618519,
+          "evidence_r100_delta_pp": 0.5595238095238098,
+          "gold_r100_delta_pp": -2.137566137566138,
+          "union_evidence_gain_pp": 11.304232804232806,
+          "union_gold_gain_pp": 9.124338624338623,
+          "candidate_jaccard": 0.19872068131685738
+        },
+        {
+          "language": "Tamil",
+          "language_code": "ta",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -2.7923280423280463,
+          "evidence_ndcg10_delta_pp": 0.8501046361076736,
+          "gold_r10_delta_pp": -2.1957671957672007,
+          "gold_ndcg10_delta_pp": -1.7033289918970296,
+          "evidence_r100_delta_pp": 0.06216931216931343,
+          "gold_r100_delta_pp": 3.8941798941798944,
+          "union_evidence_gain_pp": 9.56746031746032,
+          "union_gold_gain_pp": 6.7910052910052805,
+          "candidate_jaccard": 0.20439094230463842
+        },
+        {
+          "language": "Malayalam",
+          "language_code": "ml",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": 2.469373219373211,
+          "evidence_ndcg10_delta_pp": 4.263306052291926,
+          "gold_r10_delta_pp": 2.1746031746031793,
+          "gold_ndcg10_delta_pp": 1.0518786915444445,
+          "evidence_r100_delta_pp": -1.0171957671957665,
+          "gold_r100_delta_pp": 2.547619047619043,
+          "union_evidence_gain_pp": 9.253968253968258,
+          "union_gold_gain_pp": 6.698412698412692,
+          "candidate_jaccard": 0.22993559744646055
+        },
+        {
+          "language": "Punjabi",
+          "language_code": "pa",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -0.8849206349206384,
+          "evidence_ndcg10_delta_pp": 1.240430732623321,
+          "gold_r10_delta_pp": -9.783068783068789,
+          "gold_ndcg10_delta_pp": -4.587473785842688,
+          "evidence_r100_delta_pp": -1.134920634920633,
+          "gold_r100_delta_pp": -2.515873015873016,
+          "union_evidence_gain_pp": 7.845238095238094,
+          "union_gold_gain_pp": 6.145502645502643,
+          "candidate_jaccard": 0.2033074577329894
+        },
+        {
+          "language": "German",
+          "language_code": "de",
+          "condition": "Native",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -0.576719576719581,
+          "evidence_ndcg10_delta_pp": 1.408417758910685,
+          "gold_r10_delta_pp": 0.7883597883597826,
+          "gold_ndcg10_delta_pp": -1.5232216996486247,
+          "evidence_r100_delta_pp": -2.953703703703703,
+          "gold_r100_delta_pp": -1.9470899470899417,
+          "union_evidence_gain_pp": 8.02116402116403,
+          "union_gold_gain_pp": 6.597883597883603,
+          "candidate_jaccard": 0.2205458972065288
+        },
+        {
+          "language": "English oracle",
+          "language_code": "en",
+          "condition": "English oracle",
+          "query_count": 30,
+          "evidence_r10_delta_pp": -4.4393569393569425,
+          "evidence_ndcg10_delta_pp": -0.13627095334716732,
+          "gold_r10_delta_pp": -5.272486772486773,
+          "gold_ndcg10_delta_pp": -3.9610752348952785,
+          "evidence_r100_delta_pp": -4.74470899470899,
+          "gold_r100_delta_pp": -4.029100529100527,
+          "union_evidence_gain_pp": 8.03571428571429,
+          "union_gold_gain_pp": 4.886243386243406,
+          "candidate_jaccard": 0.2471453759735328
+        }
+      ],
+      "bootstrap_metrics": [
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "strategy": "KaLM \u2212 Harrier \u00b7 top 100",
+          "gain": 0.02096693121693116,
+          "ci_low": -0.02870520833333336,
+          "ci_high": 0.07513695436507942
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "strategy": "Union of top 100 \u2212 best single top 100",
+          "gain": 0.07920238095238097,
+          "ci_low": 0.05102752976190477,
+          "ci_high": 0.10153263888888879
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "strategy": "Union of top 100 \u2212 best single at matched depth",
+          "gain": 0.02423346560846562,
+          "ci_low": -0.006724702380952371,
+          "ci_high": 0.03161527777777774
+        },
+        {
+          "comparison": "Native \u00b7 Evidence",
+          "strategy": "RRF top 100 \u2212 best single top 100",
+          "gain": 0.03234986772486781,
+          "ci_low": 0.0018497189153438094,
+          "ci_high": 0.05226216931216926
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "strategy": "KaLM \u2212 Harrier \u00b7 top 100",
+          "gain": 0.020472222222222225,
+          "ci_low": -0.025555555555555557,
+          "ci_high": 0.07238918650793653
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "strategy": "Union of top 100 \u2212 best single top 100",
+          "gain": 0.06043650793650801,
+          "ci_low": 0.031989318783068696,
+          "ci_high": 0.08420376984126991
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "strategy": "Union of top 100 \u2212 best single at matched depth",
+          "gain": 0.010466931216931208,
+          "ci_low": -0.007793849206349207,
+          "ci_high": 0.024436541005291045
+        },
+        {
+          "comparison": "Native \u00b7 Gold",
+          "strategy": "RRF top 100 \u2212 best single top 100",
+          "gain": 0.025981481481481494,
+          "ci_low": -0.0035465277777779135,
+          "ci_high": 0.04817797619047615
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "strategy": "KaLM \u2212 Harrier \u00b7 top 100",
+          "gain": -0.047447089947089904,
+          "ci_low": -0.11679993386243384,
+          "ci_high": 0.019841269841269774
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "strategy": "Union of top 100 \u2212 best single top 100",
+          "gain": 0.0803571428571429,
+          "ci_low": 0.0373148148148148,
+          "ci_high": 0.12230158730158724
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "strategy": "Union of top 100 \u2212 best single at matched depth",
+          "gain": 0.0057539682539682335,
+          "ci_low": -0.03017294973544985,
+          "ci_high": 0.03962962962962968
+        },
+        {
+          "comparison": "English oracle \u00b7 Evidence",
+          "strategy": "RRF top 100 \u2212 best single top 100",
+          "gain": 0.04813492063492064,
+          "ci_low": -0.007222222222222352,
+          "ci_high": 0.09661507936507935
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "strategy": "KaLM \u2212 Harrier \u00b7 top 100",
+          "gain": -0.040291005291005266,
+          "ci_low": -0.12719708994708995,
+          "ci_high": 0.026587301587301493
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "strategy": "Union of top 100 \u2212 best single top 100",
+          "gain": 0.04886243386243405,
+          "ci_low": 0.013333333333333308,
+          "ci_high": 0.08505357142857148
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "strategy": "Union of top 100 \u2212 best single at matched depth",
+          "gain": 0.022301587301587378,
+          "ci_low": -0.006878306878306817,
+          "ci_high": 0.04629629629629628
+        },
+        {
+          "comparison": "English oracle \u00b7 Gold",
+          "strategy": "RRF top 100 \u2212 best single top 100",
+          "gain": 0.017380952380952497,
+          "ci_low": -0.027195767195767218,
+          "ci_high": 0.05719708994708988
+        }
+      ]
+    },
+    "accessIssues": []
+  },
+  "sources": [
+    {
+      "id": "summary_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_json_auto('reports/quick-screen-model-comparison-data/summary.json')",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Validated model-comparison summary.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/summary.json"
+        ]
+      }
+    },
+    {
+      "id": "overall_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_csv_auto('reports/quick-screen-model-comparison-data/overall.csv', HEADER=TRUE)",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Overall metric table.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/overall.csv"
+        ]
+      }
+    },
+    {
+      "id": "condition_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_csv_auto('reports/quick-screen-model-comparison-data/by_condition.csv', HEADER=TRUE)",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Condition-level metric table.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/by_condition.csv"
+        ]
+      }
+    },
+    {
+      "id": "language_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_csv_auto('reports/quick-screen-model-comparison-data/by_language.csv', HEADER=TRUE)",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Language-level metric table.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/by_language.csv"
+        ]
+      }
+    },
+    {
+      "id": "candidate_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_csv_auto('reports/quick-screen-model-comparison-data/candidate_ceiling.csv', HEADER=TRUE)",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Candidate-ceiling and overlap table.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/candidate_ceiling.csv"
+        ]
+      }
+    },
+    {
+      "id": "candidate_language_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_csv_auto('reports/quick-screen-model-comparison-data/candidate_ceiling_by_language.csv', HEADER=TRUE)",
+        "description": "Derived by scripts/summarize_quick_screen_metrics.py from the saved Harrier and KaLM result artifacts. Language-level candidate-ceiling table.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/candidate_ceiling_by_language.csv"
+        ]
+      }
+    },
+    {
+      "id": "norm_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_json_auto('reports/quick-screen-model-comparison-data/embedding-norm-audit.json')",
+        "description": "Computed directly over every saved passage-embedding batch. Embedding norm audit.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-data/embedding-norm-audit.json"
+        ]
+      }
+    },
+    {
+      "id": "advisor_source",
+      "query": {
+        "engine": "duckdb",
+        "language": "sql",
+        "sql": "SELECT * FROM read_text('reports/quick-screen-model-comparison-report/advisor-review.md')",
+        "description": "Synthesized from two frozen-packet, three-lane project-advisor reviews. Independent advisor review synthesis.",
+        "executed_at": "2026-08-17T13:24:35Z",
+        "tables_used": [
+          "reports/quick-screen-model-comparison-report/advisor-review.md"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+# Model registry consumed by later adapter tasks. Revisions are resolved and
+# recorded in run manifests before model weights are downloaded.
+
+[translations.nllb_200_3_3b]
+model_id = "facebook/nllb-200-3.3B"
+# Current immutable Hub commit for both model and tokenizer metadata.
+revision = "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+tokenizer_revision = "1a07f7d195896b2114afcb79b7b57ab512e7b43e"
+
+[embeddings.qwen3_8b]
+model_id = "Qwen/Qwen3-Embedding-8B"
+revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+tokenizer_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery:{text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 40960
+
+[embeddings.harrier_0_6b]
+model_id = "microsoft/harrier-oss-v1-0.6b"
+revision = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"
+tokenizer_revision = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 32768
+
+[embeddings.harrier_27b]
+model_id = "microsoft/harrier-oss-v1-27b"
+revision = "0c0fc62f6d8af9e8604cb818c412301b103a0093"
+tokenizer_revision = "0c0fc62f6d8af9e8604cb818c412301b103a0093"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 32768
+
+[embeddings.kalm_gemma3_12b]
+model_id = "tencent/KaLM-Embedding-Gemma3-12B-2511"
+revision = "98c19ba34197906fbc93f6f1ef79402ca3a33956"
+tokenizer_revision = "98c19ba34197906fbc93f6f1ef79402ca3a33956"
+query_instruction = "Given a query, retrieve documents that answer the query"
+query_template = "Instruct: {instruction} \nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 32768
+
+[embeddings.octen_8b]
+model_id = "Octen/Octen-Embedding-8B"
+revision = "5adcfa292e712091dfc30f0e97f0b2282e6cc66c"
+tokenizer_revision = "5adcfa292e712091dfc30f0e97f0b2282e6cc66c"
+query_instruction = ""
+document_prefix = "- "
+pooling = "model_card"
+normalize = true
+max_input_tokens = 40960
+
+[embeddings.qwen_indic_v1]
+model_id = "LingoIITGN/qwen-indic-v1"
+revision = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+tokenizer_revision = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+query_instruction = "Given a web search query, retrieve relevant passages that answer the query"
+query_template = "Instruct: {instruction}\nQuery: {text}"
+document_prefix = ""
+pooling = "model_card"
+normalize = true
+max_input_tokens = 40960
+
+[rerankers.qwen3_0_6b]
+model_id = "Qwen/Qwen3-Reranker-0.6B"
+revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+prompt = "model_card"
+
+[rerankers.qwen3_4b]
+model_id = "Qwen/Qwen3-Reranker-4B"
+revision = "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
+prompt = "model_card"

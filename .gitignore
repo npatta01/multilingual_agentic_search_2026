@@ -1,12 +1,21 @@
+# Local credentials and shared-secret material
 .env
 .env.local
 config/*.env
 !config/*.sops.env
+
+# Local environments and tool caches
 .venv/
 .pytest_cache/
 __pycache__/
 *.pyc
 *.pyo
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# Private benchmark data, model artifacts, and runtime outputs
+artifacts/private/
 data/
 cache/
 outputs/
@@ -15,9 +24,19 @@ traces/
 provider-responses/
 raw-documents/
 decrypted-queries/
+/models/
+/indexes/
 *decrypted*quer*
 *quer*decrypted*
 *plaintext*quer*
 *quer*plaintext*
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.parquet
+*.arrow
+
+# Local runtime state
 *.log
 *.pid

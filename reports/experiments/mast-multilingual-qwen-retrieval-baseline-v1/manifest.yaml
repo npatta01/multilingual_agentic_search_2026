@@ -1,0 +1,64 @@
+experiment:
+  id: mast-multilingual-qwen-retrieval-baseline-v1
+  run_date: 2026-08-18
+  status: completed
+  track: multilingual
+  languages: [ar, bn, cy, de, es, fi, fr, gu, hi, kn, ml, or, pa, ru, sw, ta, te, th, ur, zh]
+  hypothesis: A single multilingual dense index can provide a reversible candidate baseline for bounded cross-encoder evaluation.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  source_qids: 30
+  native_query_rows: 600
+  english_diagnostic_rows: 30
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_shard: "0000"
+  qrels_dataset: texttron/BrowseComp-Plus
+  qrels_revision: 046949032b0328319cc9a02663a759ec601d9402
+
+system:
+  strategy: retrieval_only
+  retriever: dense_exact_search
+  model: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  embedding_dimension: 4096
+  embedding_truncation: false
+  passage_tokens: 2048
+  passage_overlap_tokens: 256
+  candidate_documents: 100
+  passages_per_document: 2
+  config_path: configs/models.toml
+
+artifacts:
+  detailed_ledger: reports/retrieval-baseline-experiment-ledger.md
+  selected_result: artifacts/private/runs/quick-screen-qwen-2048/result.json
+  private_bucket_prefix: hf://buckets/Npatta01/multilingual-agentic-search-2026-artifacts/multilingual_agentic_search_2026/experiments/quick-screen-qwen-2048/
+  submission_candidate: null
+
+metrics:
+  native_evidence_ndcg_at_10: 0.3042
+  native_evidence_recall_at_10: 0.3230
+  native_evidence_recall_at_100: 0.6463
+  native_gold_ndcg_at_10: 0.2662
+  native_gold_recall_at_10: 0.4307
+  native_gold_recall_at_100: 0.7487
+
+cost:
+  authorized_experiment_ceiling_usd: 30.0
+  selected_qwen_2048_passage_embedding_seconds: 26126
+
+decision:
+  outcome: retained_baseline
+  evidence: Qwen 2048/256 is the user-accepted single-index tie-break; 4096 was consistently worse, while Qwen-versus-KaLM and 1024-versus-2048 differences were unresolved at 30 source qids.
+  next_gate: One bounded multilingual pointwise cross-encoder screen on the saved top-100 candidates.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  final_holdout_opened: false

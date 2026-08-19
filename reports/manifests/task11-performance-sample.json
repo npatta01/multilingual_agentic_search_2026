@@ -1,0 +1,194 @@
+{
+  "schema": "mast-task11-performance-sample-manifest-v2",
+  "scope": "validated_mast_corpus_shard_0000_sample",
+  "sample_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
+  "probe_input_sha256": "d0c9dcf46d60cad0fc41429304ebd303694e77435cfc7fbee82a1c9cb7f76b5c",
+  "sample_documents": 200,
+  "relevance_labels": {
+    "positive": 100,
+    "distractor": 100
+  },
+  "length_strata": {
+    "short": 50,
+    "median": 50,
+    "long": 50,
+    "extreme": 50
+  },
+  "source_token_count": {
+    "total": 927084,
+    "p50": 1663,
+    "p95": 17939.45,
+    "max": 92861
+  },
+  "chunk_grids": {
+    "512-64": {
+      "passage_count": 2431,
+      "embedded_token_count": 1069868
+    },
+    "1024-128": {
+      "passage_count": 1198,
+      "embedded_token_count": 1054828
+    },
+    "2048-256": {
+      "passage_count": 640,
+      "embedded_token_count": 1039724
+    },
+    "4096-512": {
+      "passage_count": 377,
+      "embedded_token_count": 1017708
+    }
+  },
+  "embedding": {
+    "model_id": "Qwen/Qwen3-Embedding-8B",
+    "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "tokenizer_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "measured_grid": "512-64",
+    "dimension": 4096,
+    "inference_seconds": 206.18887730687857,
+    "tokens_per_second": 5099.693124741222,
+    "passages_per_second": 10.398233057009206,
+    "cuda_peak_memory_allocated_bytes": 16221561856,
+    "dtype": "float16",
+    "pooling": "last_non_padding_hidden_state",
+    "normalized": true,
+    "batch_size": 8
+  },
+  "probe_raw_measurements": {
+    "source_token_p50": 1681,
+    "grids": {
+      "512-64": {"passage_count": 2144, "embedded_token_count": 1051500},
+      "1024-128": {"passage_count": 1113, "embedded_token_count": 1043948},
+      "2048-256": {"passage_count": 611, "embedded_token_count": 1032300},
+      "4096-512": {"passage_count": 372, "embedded_token_count": 1015148}
+    },
+    "note": "Grid passage/token differences reflect token-slice versus committed paragraph-aware chunking. The retained 1,681 versus 1,663 source-token p50 discrepancy occurs before chunking, is not explained by chunking, and remains unreconciled; the committed sampler is the planning input."
+  },
+  "committed_sampler": {
+    "script": "src/mast_retrieval/chunking.py::_token_offsets + chunk_document",
+    "sample_documents": 200,
+    "source_token_p50": 1663,
+    "sample_totals": {
+      "512-64": {"passage_count": 2431, "embedded_token_count": 1069868},
+      "1024-128": {"passage_count": 1198, "embedded_token_count": 1054828},
+      "2048-256": {"passage_count": 640, "embedded_token_count": 1039724},
+      "4096-512": {"passage_count": 377, "embedded_token_count": 1017708}
+    },
+    "note": "The sample grid totals are the committed paragraph-aware sampler output; full-corpus cost uses validated document-count scaling from this stratified sample."
+  },
+  "reranking": {
+    "model_id": "Qwen/Qwen3-Reranker-0.6B",
+    "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "tokenizer_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "documents": 100,
+    "pairs": 174,
+    "input_token_count": {
+      "min": 85,
+      "p50": 586.0,
+      "max": 587
+    },
+    "inference_seconds": 3.6588108353316784,
+    "pairs_per_second": 47.5564350908091,
+    "cuda_peak_memory_allocated_bytes": 4600354816,
+    "dtype": "float16",
+    "batch_size": 8,
+    "prompt": "Qwen model-card yes/no prompt"
+  },
+  "runtime": {
+    "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "launch_oci_digest": "unavailable",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "image_digest_capture": "Pod creation used the tag. The digest was resolved from the public registry later and is not launch-time binding.",
+    "gpu": "NVIDIA A40",
+    "gpu_memory_bytes": 47708110848,
+    "python": "3.12.3",
+    "torch": "2.9.1+cu128",
+    "cuda": "12.8",
+    "transformers": "4.51.3",
+    "management_port_only": true,
+    "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
+    "uv_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751"
+  },
+  "integrity": {
+    "remote_manifest_sha256": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee",
+    "remote_manifest_integrity_sha256": "34e208ae5da6ba4a81f655068aa2ad3f8eeb7f0c743d3b55b255f13c75afacd6",
+    "remote_verified_sha256_file": "b4a55ebd98de4f4584606610e0560989176e5d36623b007f0e8efe205cd26cee"
+  },
+  "cost": {
+    "measured_work_seconds": 247.24053215608,
+    "measured_gpu_hours": 0.06867792559891112,
+    "arithmetic_cost_usd_at_0_44_per_hour": 0.030218287263520893,
+    "provider_billing_bucket_ms": 266094,
+    "provider_billing_bucket_cost_usd": 0.0325226
+  },
+  "round3_public_probe": {
+    "status": "completed_and_sanitized",
+    "pod_ids": ["t5k58rh2kj1701", "awsd9d1i6zh81h"],
+    "pod_note": "The first pod was deleted after a port declaration error; the second was the single successful auto-terminating A40 probe. Both were deleted and the final list was empty.",
+    "sample_size": 100,
+    "input_sha256": "7609c8a799d9ce6f931131cfcac14c187e596c5a955d50620653a4e737fbb2a2",
+    "input_source": "first 100 token-count metadata rows from the validated 200-document sample; no plaintext transferred",
+    "source_token_count": {
+      "total": 374023,
+      "p50": 1310.0,
+      "p95": 14796,
+      "maximum": 37006
+    },
+    "embedding": {
+      "model_id": "Qwen/Qwen3-Embedding-8B",
+      "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+      "tokenizer_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+      "dimension": 4096,
+      "dtype": "float16",
+      "batch_size": 4,
+      "pooling": "last_token/normalization performed by runtime model probe",
+      "grids": {
+        "512-64": {"passages": 872, "embedded_tokens": 444647, "seconds": 84.43227789085358, "tokens_per_second": 5266.315337065754},
+        "1024-128": {"passages": 457, "embedded_tokens": 449287, "seconds": 85.35704923700541, "tokens_per_second": 5263.61916228493},
+        "2048-256": {"passages": 256, "embedded_tokens": 451156, "seconds": 84.31099525745958, "tokens_per_second": 5351.093278193547},
+        "4096-512": {"passages": 163, "embedded_tokens": 454537, "seconds": 87.67881082650274, "tokens_per_second": 5184.114562176598}
+      },
+      "elapsed_seconds": 341.7791332118213,
+      "cuda_peak_bytes": 19311414272
+    },
+    "reranking": {
+      "model_id": "Qwen/Qwen3-Reranker-0.6B",
+      "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+      "tokenizer_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+      "pairs": 100,
+      "input_tokens": {"min": 85, "p50": 523.0, "p95": 523, "maximum": 523},
+      "seconds": 1.683673762716353,
+      "pairs_per_second": 59.39392904636414,
+      "cuda_peak_bytes": 2956346880,
+      "dtype": "float16",
+      "batch_size": 4
+    },
+    "runtime": {
+      "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+      "launch_oci_digest": "unavailable",
+      "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+      "image_digest_capture": "Pod creation used the tag. The digest was resolved from the public registry later and is not launch-time binding.",
+      "gpu": "NVIDIA A40",
+      "python": "3.12.3",
+      "torch": "2.9.1+cu128",
+      "cuda": "12.8",
+      "transformers": "4.51.3",
+      "transformers_version_evidence": "Exact remote version-probe command/output retained in task11-probe-audit.json",
+      "management_port_only": true,
+      "script_sha256": "3b72c8b8f8c8ec4676bd5ada66bb0b77a73ac2ccecf1d531fd05888a21e6210e",
+      "raw_result_sha256": "409d22811d103a07c79c6cc6ac891d039605a3f7ad8869fd88de454a08cfb554",
+      "sanitized_result_sha256": "8e8e4bc9e95764ef7b5860c1d3f7fe0b3f8f214cc797642c0811f9854559e583",
+      "wall_seconds": 351.1386239659041
+    },
+    "audit_manifest": "reports/manifests/task11-probe-audit.json",
+    "cost": {
+      "a40_rate_usd_per_hour": 0.44,
+      "successful_pod_uptime_seconds": 626,
+      "successful_pod_arithmetic_cost_usd": 0.07648888888888889,
+      "failed_port_pod_arithmetic_cost_usd": 0.0004888888888888889,
+      "round3_added_arithmetic_cost_usd": 0.07697777777777778,
+      "provider_invoice": "not yet returned; conservative billing bound is 0.11 USD"
+    },
+    "holdout_opened": false
+  },
+  "holdout_opened": false
+}

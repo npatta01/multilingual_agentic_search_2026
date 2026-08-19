@@ -1,0 +1,21 @@
+{
+  "schema": "mast-embedding-norm-audit-v1",
+  "calculation": "numpy.linalg.norm over every float32 passage-embedding row",
+  "tolerance": 0.001,
+  "models": {
+    "harrier": {
+      "rows": 36081,
+      "min_norm": 0.9999998211860657,
+      "max_norm": 1.0000001192092896,
+      "mean_norm": 1.0,
+      "outside_tolerance": 0
+    },
+    "kalm": {
+      "rows": 36081,
+      "min_norm": 0.9999998807907104,
+      "max_norm": 1.0000001192092896,
+      "mean_norm": 1.0,
+      "outside_tolerance": 0
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "schema": "mast-retrieval-pilot-task11-v3",
+  "status": "BLOCKED",
+  "blocked_at": "cost_gate_before_shard_screen",
+  "completed_stage": "performance_sample_and_structural_cli_replay",
+  "next_stage": "shard_screen",
+  "local_verification": {
+    "status": "passed",
+    "pytest": "174 passed in 1.95s",
+    "ruff": "All checks passed",
+    "mypy": "Success: no issues found in 23 source files",
+    "commands": ["uv run pytest -q", "uv run ruff check .", "uv run mypy src"]
+  },
+  "source_validation": {
+    "status": "validated",
+    "acquisition": "full prepare-sources download and row-level validation; not metadata-only",
+    "document_count": 100195,
+    "query_id_count": 50,
+    "language_count": 21,
+    "source_manifest_sha256": "3f7db77dfe97c72830db6c331dd3a0f371fecc321e66901b0e0c5b817b8ef85c",
+    "query_manifest_sha256": "b47e3864d64bfbb729872ae7071d953e6ff540cbd3c6cb59cd19a4999f70eb8c",
+    "revisions": {
+      "mast_corpus": "8c0eab1689410716fe699083b4ea5898e7cc3673",
+      "tevatron_corpus": "b27b02bc3e45511b8b82a13e6f90ce761df726f6",
+      "multilingual_queries": "a03771f51db22a0385e1ee36ff2776f11092ec53",
+      "indic_queries": "8136627a451329a860ecde6a67029136c4233f4f",
+      "qrels": "046949032b0328319cc9a02663a759ec601d9402"
+    }
+  },
+  "qid_partition": {
+    "schema": "mast-2026-pilot-v1",
+    "development_count": 30,
+    "holdout_count": 20,
+    "qid_count": 50,
+    "language_count": 21,
+    "all_languages_share_exact_qid_set": true,
+    "partition_artifact_sha256": "0217adcd76337513397be768eac0f2aa21be82a96012355a9d76f55d4bc4d86d",
+    "development_sha256": "e665bd4831f37a2b17159f5ed59c82943d956e1b63c14757731f9249d51408de",
+    "holdout_sha256": "900e1554cca53a51f6b157c564f373a8dfab6c30a60dbec741b37202bfbfbb33",
+    "holdout_opened": false,
+    "holdout_text_or_metrics_read": false
+  },
+  "performance_sample": {
+    "manifest": "reports/manifests/task11-performance-sample.json",
+    "replay_manifest": "reports/manifests/task11-performance-replay.json",
+    "sample_sha256": "2ed0cbbade41e4efd4419a66b88b659cff87331d087087d02d6a680a16b804b9",
+    "documents": 200,
+    "positive_documents": 100,
+    "distractor_documents": 100,
+    "length_strata": {"short": 50, "median": 50, "long": 50, "extreme": 50},
+    "source_tokens_total": 927084,
+    "source_tokens_p50_committed_sampler": 1663,
+    "source_tokens_p50_raw_probe": 1681,
+    "committed_embedded_tokens": {
+      "512-64": 1069868,
+      "1024-128": 1054828,
+      "2048-256": 1039724,
+      "4096-512": 1017708
+    },
+    "raw_probe_grids": {
+      "512-64": {"passages": 2144, "embedded_tokens": 1051500},
+      "1024-128": {"passages": 1113, "embedded_tokens": 1043948},
+      "2048-256": {"passages": 611, "embedded_tokens": 1032300},
+      "4096-512": {"passages": 372, "embedded_tokens": 1015148}
+    },
+    "embedding_tokens_per_second": 5099.693124741222,
+    "embedding_dimension": 4096,
+    "rerank_pairs": 174,
+    "rerank_pairs_per_second": 47.5564350908091,
+    "embedding_cuda_peak_bytes": 16221561856,
+    "reranking_cuda_peak_bytes": 4600354816,
+    "working_set_peak_bytes": 20748472320,
+    "launch_image_reference": "runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404",
+    "launch_oci_digest": "unavailable",
+    "post_teardown_registry_digest": "sha256:60baa36d3fb6b98fd4f4ece6b96776c83c01a8b7c540e54460ab4d496816141f",
+    "probe_audit_manifest": "reports/manifests/task11-probe-audit.json",
+    "script_sha256": "4cd26535ded1a7778803cecd4a9fb9cdd59f2cdcb9a40ef0a3c412a3f3386b71",
+    "dependency_lock_sha256": "2cfed012812f5726d788dca513aff3a181ca944c1f3f65c91352d93668e2c751",
+    "corrected_sample_workload_cost_usd": 0.0325226,
+    "repaired_cli_stage_status": "passed_with_deterministic_contract_adapters; not model evidence"
+  },
+  "cost": {
+    "projection_manifest": "reports/manifests/task11-cost-projection.json",
+    "planned_paid_jobs_lower_usd": 37.420758913120075,
+    "planned_paid_jobs_central_usd": 46.858448641400095,
+    "planned_paid_jobs_upper_usd": 58.65556080175012,
+    "remaining_cap_conservative_usd": 11.7276774,
+    "safe_next_stage_cap_usd": 10.0,
+    "unsupported_exact_minimum_removed": true
+  },
+  "stages_not_run": [
+    "shard_chunk_sweep",
+    "chunk_selection",
+    "embedding_model_sweep",
+    "translation_and_bm25",
+    "reranker_finalists",
+    "full_dev",
+    "final_holdout"
+  ],
+  "resources": {
+    "prior_performance_pod": "ags4hvgils04z6",
+    "round3_probe_pods": ["t5k58rh2kj1701", "awsd9d1i6zh81h"],
+    "paid_probe_attempt_count": 2,
+    "later_evaluation_job_count": 0,
+    "auto_termination_guard": "15 minutes",
+    "deleted": true,
+    "round3_added_arithmetic_cost_usd": 0.07697777777777778,
+    "final_pod_list": []
+  },
+  "concerns": [
+    "The corrected CLI replay uses deterministic contract adapters; the real A40 probe is the only model-throughput evidence.",
+    "Unmeasured embedding models, the 4B reranker, and NLLB translation are represented by explicit ranges, not claimed measurements.",
+    "Two paid round-3 probe pod attempts preceded the final correction; after the cost gate was recomputed, no later shard/model/full/holdout evaluation job was launched.",
+    "No holdout plaintext, holdout metrics, or holdout-derived artifact was opened."
+  ]
+}
