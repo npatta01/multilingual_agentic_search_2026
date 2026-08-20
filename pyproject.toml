@@ -5,7 +5,9 @@ description = "Reproducible multilingual retrieval pilot"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "huggingface-hub>=0.31,<1",
+    "fsspec>=2026.7,<2027",
+    "huggingface-hub>=1.5,<2",
+    "msgspec>=0.19,<1",
     "numpy>=2.0,<3",
     "pyarrow>=18,<22",
     "semantic-text-splitter==0.32.0",

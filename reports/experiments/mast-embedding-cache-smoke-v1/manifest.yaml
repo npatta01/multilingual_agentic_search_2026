@@ -1,0 +1,86 @@
+experiment:
+  id: mast-embedding-cache-smoke-v1
+  run_date: 2026-08-19
+  status: completed
+  track: infrastructure
+  hypothesis: A content-addressed private embedding cache restores verified Qwen vectors from L2 and then L1 without additional inference.
+
+data:
+  source: synthetic_private_smoke
+  passage_count: 1
+  query_count: 0
+  corpus_documents_used: 0
+  final_holdout_opened: false
+
+system:
+  model: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  inference_dtype: float16
+  output_dtype: float32
+  model_batch_size: 4
+  artifact_batch_size: 1
+  embedding_dimension: 4096
+  normalization: true
+  cache_schema: mast-embedding-cache-v1
+  embedding_manifest_schema: mast-embedding-manifest-v2
+  runtime:
+    image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+    python: 3.12.3
+    torch: 2.9.1+cu128
+    cuda: "12.8"
+    transformers: 5.15.1
+    huggingface_hub: 1.28.0
+    gpu: NVIDIA A40
+  source_revision: bc40d06f309de4d6f66bf8d03d4a171c30d534e3
+  transported_code_sha256: c61448166a199bb46a3ea084b89b1e5cf94eb724ed0b746b87c971a25d7d2afb
+  uv_lock_sha256: 76d16938ac41c2aa247bdbe21af1ba7e9ecf7b30b04e20e239b95e37f824fd67
+
+cache:
+  bucket: Npatta01/mast-2026-artifacts
+  private_verified: true
+  namespace: mast-2026-v1
+  identity_sha256: b909ab2b39ed3e6d6fa0adb0d2cd0c1c22c8c66b537580e8517e88897a832903
+  manifest_sha256: e69547d08e1af48cedfdc086e237d75819dd62a08f6d04f87a08268a9a6c87cb
+  batch_sha256: 8ee157c757fb4d51404415dfe75eb4988d6c2ba1d3768119a569eeea1257f943
+  checkpoint_sha256: 342a9552b64624d694e08f87e837001eb101d10b6b2889284ea8b7ad5ec6755a
+  cache_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/embeddings/mast-embedding-cache-v1/b909ab2b39ed3e6d6fa0adb0d2cd0c1c22c8c66b537580e8517e88897a832903/
+
+artifacts:
+  evidence_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue5-cache-smoke-r4/
+  result_sha256: 5e2ad7f2d5f3fa3786761893a36a4e9846224d02bb610b9a8a16a1bba162e544
+  checksums_sha256: 03cb943581f6dbeacb2fddf9564951184b061ec95b58590ea19a97f0f0c82721
+
+metrics:
+  model_embed_calls: 1
+  additional_inference_after_restore: 0
+  l2_restore_complete: true
+  l1_restore_complete: true
+  exact_search_verified: true
+  remote_publication_complete: true
+  model_load_seconds: 33.868
+  inference_and_publish_seconds: 4.338
+  l2_restore_seconds: 2.544
+  l1_restore_seconds: 0.005
+
+cost:
+  backend: runpod
+  gpu_rate_usd_per_hour: 0.44
+  successful_run_usd: 0.0144
+  failed_preflight_attempts_usd: 0.0457
+  total_usd: 0.0601
+
+decision:
+  outcome: accepted_for_merge
+  evidence: The real Qwen vector was validated after L2 and L1 restoration with zero additional inference, and independently downloaded cache objects passed checksum, shape, dtype, finiteness, and unit-norm checks.
+  legacy_shard_0000: reject_for_canonical_reuse
+  next_gate: Recompute complete shard 0000 under issue 8 using the evaluated configuration after this cache implementation is merged.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  credentials_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  final_holdout_opened: false

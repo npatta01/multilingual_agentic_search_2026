@@ -1,6 +1,7 @@
 """Command-line entry point for the retrieval pilot."""
 
 import hashlib
+import importlib.metadata
 import json
 import math
 import os
@@ -15,9 +16,11 @@ from typing import Annotated, Any
 
 import typer
 
+from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.chunking import (
     ChunkSpec,
     PassageChunker,
+    passage_manifest_hash,
     write_passage_manifest,
     write_passage_parquet,
 )
@@ -29,7 +32,11 @@ from mast_retrieval.data import (
     prepare_sources,
     secure_artifact_root,
 )
-from mast_retrieval.embedding import embed_shards
+from mast_retrieval.embedding import embed_shards, load_validated_passages
+from mast_retrieval.embedding_cache import (
+    EmbeddingArtifactCache,
+    EmbeddingCacheIdentity,
+)
 from mast_retrieval.experiment import (
     assert_stage_ready,
     claim_holdout_result,
@@ -45,6 +52,7 @@ from mast_retrieval.manifest import RunManifest, canonical_json, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
     load_model_registry,
+    resolve_embedding_model_spec,
     resolve_hub_revision,
 )
 from mast_retrieval.models.qwen_reranker import QwenReranker
@@ -1551,7 +1559,51 @@ def embed_command(
     passage_hash = metadata.get("manifest_sha256")
     if not isinstance(passage_hash, str) or not passage_hash:
         raise ValueError("passage manifest has no manifest hash")
-    adapter = load_embedding_model(model)
+    passages = load_validated_passages(passage_path)
+    if passage_manifest_hash(passages) != passage_hash:
+        raise ValueError("passage manifest hash mismatch")
+    model_registry = load_model_registry()
+    try:
+        spec = resolve_embedding_model_spec(model, model_registry)
+    except KeyError as exc:
+        raise ValueError(f"unknown embedding model: {model}") from exc
+    if spec.dimension is None or spec.max_input_tokens is None:
+        raise ValueError("embedding cache requires declared model dimensions")
+    source_manifest = _load_document_source_manifest(loaded)
+    source_name = f"train-{shard_number:05d}-of-00007.parquet"
+    sources = tuple(
+        source
+        for source in source_manifest.files.get("mast_corpus", ())
+        if isinstance(source, SourceFile) and source.path.name == source_name
+    )
+    if len(sources) != 1 or not sources[0].sha256:
+        raise ValueError("embedding cache requires one validated corpus shard")
+    overlap = dict(loaded.chunks)[tokens]
+    identity = EmbeddingCacheIdentity(
+        corpus_id="mast-benchmark/100k-corpus-2026",
+        corpus_revision=str(source_manifest.revisions["mast_corpus"]),
+        shard=f"data/{source_name}",
+        source_sha256=sources[0].sha256,
+        passage_manifest_hash=passage_hash,
+        chunker="semantic-text-splitter",
+        chunker_version=importlib.metadata.version("semantic-text-splitter"),
+        chunk_tokens=tokens,
+        chunk_overlap=overlap,
+        model_id=spec.model_id,
+        model_revision=spec.revision,
+        tokenizer_revision=spec.tokenizer_revision or spec.revision,
+        query_instruction=spec.query_instruction,
+        query_template=spec.query_template,
+        document_prefix=spec.document_prefix,
+        pooling=spec.pooling,
+        normalize=spec.normalize,
+        max_input_tokens=spec.max_input_tokens,
+        inference_dtype=spec.inference_dtype,
+        output_dtype="float32",
+        dimension=spec.dimension,
+        model_batch_size=spec.batch_size,
+        artifact_batch_size=batch_size,
+    )
     output = (
         secure_artifact_root(loaded)
         / "embeddings"
@@ -1559,16 +1611,39 @@ def embed_command(
         / f"shard-{shard}"
         / f"tokens-{tokens}"
     )
+    cache = EmbeddingArtifactCache(ArtifactStore.from_env(), identity)
+    had_local_manifest = (output / "embedding-manifest.json").is_file()
+    restored = cache.restore(output)
+    if had_local_manifest and restored is None:
+        raise ValueError(
+            "local embedding output failed cache provenance validation"
+        )
+    if restored is not None and restored.complete:
+        cache_status = "hit"
+        if had_local_manifest:
+            cache.publish(restored)
+            cache_status = "local"
+        typer.echo(
+            f"embedded shard={shard} tokens={tokens} rows={restored.total_rows} "
+            f"batches={len(restored.batches)} cache={cache_status} "
+            f"manifest={restored.path}"
+        )
+        return
+    adapter = load_embedding_model(model)
     manifest = embed_shards(
         adapter,
-        passage_path,
+        passages,
         output,
         batch_size=batch_size,
         passage_manifest_hash=passage_hash,
+        inference_dtype=spec.inference_dtype,
+        model_batch_size=spec.batch_size,
+        on_checkpoint=cache.publish,
     )
     typer.echo(
         f"embedded shard={shard} tokens={tokens} rows={manifest.total_rows} "
-        f"batches={len(manifest.batches)} manifest={manifest.path}"
+        f"batches={len(manifest.batches)} cache="
+        f"{'resume' if restored is not None else 'miss'} manifest={manifest.path}"
     )
 
 

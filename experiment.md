@@ -25,6 +25,10 @@ or organizer-comparable result.
 
 ## Active / unmerged
 
+- The issue #5 private embedding cache passed its bounded real-Qwen L1/L2
+  acceptance smoke. Evidence and the legacy shard-0000 recompute decision are
+  recorded in
+  [`reports/experiments/mast-embedding-cache-smoke-v1/notes.md`](reports/experiments/mast-embedding-cache-smoke-v1/notes.md).
 - Cross-encoder reranking has not started. Its model revision, pair construction,
   token limit, truncation policy, and cost/teardown manifest remain to be frozen.
 - The final holdout remains unopened.
