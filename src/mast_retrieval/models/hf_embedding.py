@@ -75,6 +75,11 @@ def load_model_registry(path: Path = _DEFAULT_REGISTRY) -> dict[str, ModelSpec]:
             max_input_tokens=_optional_positive_int(
                 value.get("max_input_tokens"), name
             ),
+            dimension=_optional_positive_int(value.get("dimension"), name),
+            inference_dtype=(
+                _optional_string(value, "inference_dtype") or "model-default"
+            ),
+            batch_size=_optional_positive_int(value.get("batch_size"), name) or 8,
         )
     return result
 
@@ -141,6 +146,7 @@ class HFEmbeddingModel:
         dimension: int | None = None,
         device: str | None = None,
         dtype: Any = None,
+        inference_dtype: str = "model-default",
         batch_size: int = 8,
         model_revision: str | None = None,
     ) -> None:
@@ -166,6 +172,7 @@ class HFEmbeddingModel:
         self.normalize = normalize
         self.device = device or "cpu"
         self.dtype = dtype
+        self.inference_dtype = inference_dtype
         self.batch_size = batch_size
         self.tokenizer = tokenizer
         self.model = model
@@ -370,6 +377,14 @@ def _lookup_spec(registry: Mapping[str, ModelSpec], name: str) -> ModelSpec:
     raise KeyError(name)
 
 
+def resolve_embedding_model_spec(
+    name: str, registry: Mapping[str, ModelSpec]
+) -> ModelSpec:
+    """Resolve a registry key or supported CLI alias to one model spec."""
+
+    return _lookup_spec(registry, name)
+
+
 def load_embedding_model(
     model_name: str,
     *,
@@ -378,9 +393,23 @@ def load_embedding_model(
 ) -> HFEmbeddingModel:
     """Convenience constructor used by the CLI and smoke tests."""
 
-    return HFEmbeddingModel.from_pretrained(
-        _lookup_spec(load_model_registry(registry_path), model_name), **kwargs
-    )
+    spec = _lookup_spec(load_model_registry(registry_path), model_name)
+    kwargs.setdefault("batch_size", spec.batch_size)
+    kwargs.setdefault("inference_dtype", spec.inference_dtype)
+    if spec.inference_dtype != "model-default" and "dtype" not in kwargs:
+        try:
+            import torch
+        except ImportError as exc:  # pragma: no cover - real model runtime only.
+            raise RuntimeError(
+                "torch is required for a pinned embedding inference dtype"
+            ) from exc
+        dtype = getattr(torch, spec.inference_dtype, None)
+        if dtype is None:
+            raise ValueError(
+                f"unsupported embedding inference dtype: {spec.inference_dtype}"
+            )
+        kwargs["dtype"] = dtype
+    return HFEmbeddingModel.from_pretrained(spec, **kwargs)
 
 
 def _infer_dimension(value: Any) -> int | None:
@@ -525,4 +554,5 @@ __all__ = [
     "load_embedding_model",
     "load_model_registry",
     "resolve_hub_revision",
+    "resolve_embedding_model_spec",
 ]

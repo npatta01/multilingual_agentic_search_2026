@@ -6,7 +6,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from mast_retrieval.models.hf_embedding import HFEmbeddingModel, _to_numpy_float32
+from mast_retrieval.models.hf_embedding import (
+    HFEmbeddingModel,
+    _to_numpy_float32,
+    load_embedding_model,
+    load_model_registry,
+)
 
 
 class FakeTokenizer:
@@ -43,6 +48,42 @@ class FakeModel:
         for values in ids:
             rows.append([[float(value), float(value + 1), 1.0] for value in values])
         return type("Output", (), {"last_hidden_state": np.asarray(rows)})()
+
+
+def test_selected_qwen_registry_pins_evaluated_precision_and_batch_size() -> None:
+    spec = load_model_registry()["qwen3_8b"]
+
+    assert spec.dimension == 4096
+    assert spec.inference_dtype == "float16"
+    assert spec.batch_size == 4
+
+
+def test_model_loader_applies_registry_precision_and_batch_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dtype = object()
+    captured: dict[str, object] = {}
+
+    def fake_from_pretrained(
+        cls: type[HFEmbeddingModel], spec: object, **kwargs: object
+    ) -> object:
+        del cls
+        captured["spec"] = spec
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(float16=dtype))
+    monkeypatch.setattr(
+        HFEmbeddingModel, "from_pretrained", classmethod(fake_from_pretrained)
+    )
+
+    load_embedding_model("qwen3_8b")
+
+    assert captured["kwargs"] == {
+        "dtype": dtype,
+        "inference_dtype": "float16",
+        "batch_size": 4,
+    }
 
 
 def test_queries_and_passages_use_distinct_model_card_formatting() -> None:

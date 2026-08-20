@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -50,6 +50,8 @@ class EmbeddingManifest:
     tokenizer_revision: str
     config_hash: str
     passage_manifest_hash: str
+    inference_dtype: str
+    model_batch_size: int
     dimension: int
     dtype: str
     total_rows: int
@@ -59,9 +61,12 @@ class EmbeddingManifest:
 
     @property
     def complete(self) -> bool:
-        return self.total_rows == 0 or (
-            bool(self.batches) and self.batches[-1].row_end == self.total_rows
-        )
+        try:
+            validate_embedding_manifest_layout(self)
+        except ValueError:
+            return False
+        completed_rows = self.batches[-1].row_end if self.batches else 0
+        return completed_rows == self.total_rows
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -71,6 +76,8 @@ class EmbeddingManifest:
             "tokenizer_revision": self.tokenizer_revision,
             "config_hash": self.config_hash,
             "passage_manifest_hash": self.passage_manifest_hash,
+            "inference_dtype": self.inference_dtype,
+            "model_batch_size": self.model_batch_size,
             "dimension": self.dimension,
             "dtype": self.dtype,
             "total_rows": self.total_rows,
@@ -80,7 +87,7 @@ class EmbeddingManifest:
         }
 
 
-_SCHEMA = "mast-embedding-manifest-v1"
+_SCHEMA = "mast-embedding-manifest-v2"
 
 
 def embed_shards(
@@ -93,8 +100,11 @@ def embed_shards(
     model_revision: str | None = None,
     tokenizer_revision: str | None = None,
     config_hash: str | None = None,
+    inference_dtype: str | None = None,
+    model_batch_size: int | None = None,
     resume: bool = True,
     stop_after_batches: int | None = None,
+    on_checkpoint: Callable[[EmbeddingManifest], object] | None = None,
 ) -> EmbeddingManifest:
     """Embed passages into atomic ``.npy`` batches and resume safely.
 
@@ -112,8 +122,7 @@ def embed_shards(
         type(stop_after_batches) is not int or stop_after_batches <= 0
     ):
         raise ValueError("stop_after_batches must be positive")
-    passage_values = _load_passages(passages)
-    _validate_passage_text_hashes(passage_values)
+    passage_values = load_validated_passages(passages)
     total_rows = len(passage_values)
     computed_passage_hash = hash_passages(passage_values)
     if (
@@ -127,12 +136,26 @@ def embed_shards(
         model, "tokenizer_revision", fallback=resolved_model_revision
     )
     model_id = str(getattr(model, "model_id", "unknown"))
+    resolved_inference_dtype = inference_dtype or str(
+        getattr(model, "inference_dtype", "model-default")
+    )
+    resolved_model_batch_size = model_batch_size or int(
+        getattr(model, "batch_size", actual_batch_size)
+    )
+    if not resolved_inference_dtype or resolved_model_batch_size <= 0:
+        raise ValueError("embedding inference provenance is invalid")
     dimension = int(getattr(model, "dimension", 0))
     if dimension < 0:
         raise ValueError("embedding dimension must be non-negative")
     device = str(getattr(model, "device", "cpu"))
     dtype = "float32"
-    resolved_config_hash = config_hash or _config_hash(model, actual_batch_size, dtype)
+    resolved_config_hash = config_hash or _config_hash(
+        model,
+        actual_batch_size,
+        dtype,
+        resolved_inference_dtype,
+        resolved_model_batch_size,
+    )
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     manifest_path = root / "embedding-manifest.json"
@@ -148,6 +171,8 @@ def embed_shards(
             tokenizer_revision=resolved_tokenizer_revision,
             config_hash=resolved_config_hash,
             passage_hash=passage_hash,
+            inference_dtype=resolved_inference_dtype,
+            model_batch_size=resolved_model_batch_size,
             dimension=dimension or existing.dimension,
             batch_size=actual_batch_size,
         )
@@ -161,6 +186,7 @@ def embed_shards(
             raise ValueError("vector batches exist without an embedding manifest")
         batches = []
     completed = {batch.row_start: batch for batch in batches}
+    checkpoint_written = False
     for row_start in range(0, total_rows, actual_batch_size):
         row_end = min(total_rows, row_start + actual_batch_size)
         if row_start in completed:
@@ -214,6 +240,8 @@ def embed_shards(
             tokenizer_revision=resolved_tokenizer_revision,
             config_hash=resolved_config_hash,
             passage_manifest_hash=passage_hash,
+            inference_dtype=resolved_inference_dtype,
+            model_batch_size=resolved_model_batch_size,
             dimension=dimension,
             dtype="float32",
             total_rows=total_rows,
@@ -222,6 +250,9 @@ def embed_shards(
             batches=tuple(batches),
         )
         _atomic_write_json(manifest_path, manifest.as_dict())
+        if on_checkpoint is not None:
+            on_checkpoint(manifest)
+        checkpoint_written = True
         if stop_after_batches is not None and len(batches) >= stop_after_batches:
             raise RuntimeError("interrupt requested after completed embedding batches")
     if not batches and total_rows == 0:
@@ -234,6 +265,8 @@ def embed_shards(
         tokenizer_revision=resolved_tokenizer_revision,
         config_hash=resolved_config_hash,
         passage_manifest_hash=passage_hash,
+        inference_dtype=resolved_inference_dtype,
+        model_batch_size=resolved_model_batch_size,
         dimension=dimension,
         dtype="float32",
         total_rows=total_rows,
@@ -242,6 +275,8 @@ def embed_shards(
         batches=tuple(sorted(batches, key=lambda item: item.row_start)),
     )
     _atomic_write_json(manifest_path, final.as_dict())
+    if on_checkpoint is not None and not checkpoint_written:
+        on_checkpoint(final)
     return final
 
 
@@ -249,44 +284,94 @@ def read_embedding_manifest(path: Path) -> EmbeddingManifest:
     """Read and structurally validate a resumable embedding manifest."""
 
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        payload = Path(path).read_bytes()
+    except OSError as exc:
         raise ValueError(f"could not read embedding manifest: {exc}") from exc
-    if payload.get("schema") != _SCHEMA:
-        raise ValueError("unsupported embedding manifest schema")
-    batches: list[EmbeddingBatch] = []
-    for value in payload.get("batches", []):
+    return decode_embedding_manifest(payload, Path(path))
+
+
+def decode_embedding_manifest(payload: bytes, path: Path) -> EmbeddingManifest:
+    """Decode manifest bytes and reject malformed or unsafe batch metadata."""
+
+    try:
+        value = json.loads(payload)
         if not isinstance(value, dict):
-            raise ValueError("embedding batch metadata is malformed")
-        batches.append(
-            EmbeddingBatch(
-                batch_index=int(value["batch_index"]),
-                row_start=int(value["row_start"]),
-                row_end=int(value["row_end"]),
-                path=str(value["path"]),
-                shape=_shape(value["shape"]),
-                dtype=str(value["dtype"]),
-                sha256=str(value["sha256"]),
-                elapsed_seconds=float(value["elapsed_seconds"]),
-                peak_memory_bytes=int(value["peak_memory_bytes"]),
-                device=str(value["device"]),
+            raise ValueError("embedding manifest must be an object")
+        if value.get("schema") != _SCHEMA:
+            raise ValueError("unsupported embedding manifest schema")
+        batches: list[EmbeddingBatch] = []
+        for batch_value in value.get("batches", []):
+            if not isinstance(batch_value, dict):
+                raise ValueError("embedding batch metadata is malformed")
+            batches.append(
+                EmbeddingBatch(
+                    batch_index=int(batch_value["batch_index"]),
+                    row_start=int(batch_value["row_start"]),
+                    row_end=int(batch_value["row_end"]),
+                    path=str(batch_value["path"]),
+                    shape=_shape(batch_value["shape"]),
+                    dtype=str(batch_value["dtype"]),
+                    sha256=str(batch_value["sha256"]),
+                    elapsed_seconds=float(batch_value["elapsed_seconds"]),
+                    peak_memory_bytes=int(batch_value["peak_memory_bytes"]),
+                    device=str(batch_value["device"]),
+                )
             )
+        manifest = EmbeddingManifest(
+            path=Path(path),
+            schema=str(value["schema"]),
+            model_id=str(value["model_id"]),
+            model_revision=str(value["model_revision"]),
+            tokenizer_revision=str(value["tokenizer_revision"]),
+            config_hash=str(value["config_hash"]),
+            passage_manifest_hash=str(value["passage_manifest_hash"]),
+            inference_dtype=str(value["inference_dtype"]),
+            model_batch_size=int(value["model_batch_size"]),
+            dimension=int(value["dimension"]),
+            dtype=str(value["dtype"]),
+            total_rows=int(value["total_rows"]),
+            batch_size=int(value["batch_size"]),
+            device=str(value["device"]),
+            batches=tuple(batches),
         )
-    return EmbeddingManifest(
-        path=Path(path),
-        schema=str(payload["schema"]),
-        model_id=str(payload["model_id"]),
-        model_revision=str(payload["model_revision"]),
-        tokenizer_revision=str(payload["tokenizer_revision"]),
-        config_hash=str(payload["config_hash"]),
-        passage_manifest_hash=str(payload["passage_manifest_hash"]),
-        dimension=int(payload["dimension"]),
-        dtype=str(payload["dtype"]),
-        total_rows=int(payload["total_rows"]),
-        batch_size=int(payload["batch_size"]),
-        device=str(payload["device"]),
-        batches=tuple(sorted(batches, key=lambda item: item.row_start)),
-    )
+        validate_embedding_manifest_layout(manifest)
+        return manifest
+    except (
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        OverflowError,
+    ) as exc:
+        if isinstance(exc, ValueError) and str(exc).startswith("embedding manifest"):
+            raise
+        raise ValueError("embedding manifest is malformed") from exc
+
+
+def validate_embedding_manifest_layout(manifest: EmbeddingManifest) -> None:
+    """Validate a complete manifest or a contiguous resumable prefix."""
+
+    if manifest.total_rows < 0 or manifest.batch_size <= 0 or manifest.dimension < 0:
+        raise ValueError("embedding manifest batch layout is invalid")
+    expected_start = 0
+    for index, batch in enumerate(manifest.batches):
+        row_count = batch.row_end - batch.row_start
+        expected_count = min(
+            manifest.batch_size, manifest.total_rows - batch.row_start
+        )
+        if (
+            batch.batch_index != index
+            or batch.path != f"batch-{index:06d}.npy"
+            or batch.row_start != expected_start
+            or row_count <= 0
+            or row_count != expected_count
+            or batch.shape != (row_count, manifest.dimension)
+            or batch.dtype != manifest.dtype
+        ):
+            raise ValueError("embedding manifest batch layout is invalid")
+        expected_start = batch.row_end
+    if expected_start > manifest.total_rows:
+        raise ValueError("embedding manifest batch layout is invalid")
 
 
 def _shape(value: Any) -> tuple[int, int]:
@@ -305,6 +390,7 @@ def iter_embedding_batches(
         if isinstance(source, EmbeddingManifest)
         else read_embedding_manifest(source)
     )
+    validate_embedding_manifest_layout(manifest)
     root = manifest.path.parent
     for batch in manifest.batches:
         path = root / batch.path
@@ -458,6 +544,16 @@ def _load_passages(
     return result
 
 
+def load_validated_passages(
+    value: Sequence[Passage] | Iterable[Passage] | Path | str,
+) -> tuple[Passage, ...]:
+    """Load passage records and verify that stored text hashes match content."""
+
+    passages = _load_passages(value)
+    _validate_passage_text_hashes(passages)
+    return passages
+
+
 def _revision(model: Any, name: str, fallback: str | None = None) -> str:
     value = getattr(model, name, fallback)
     if not isinstance(value, str) or not value:
@@ -472,10 +568,18 @@ def _validate_passage_text_hashes(passages: Sequence[Passage]) -> None:
             raise ValueError(f"passage text hash mismatch for {passage.passage_id}")
 
 
-def _config_hash(model: Any, batch_size: int, dtype: str) -> str:
+def _config_hash(
+    model: Any,
+    batch_size: int,
+    dtype: str,
+    inference_dtype: str,
+    model_batch_size: int,
+) -> str:
     payload = {
         "batch_size": batch_size,
         "dtype": dtype,
+        "inference_dtype": inference_dtype,
+        "model_batch_size": model_batch_size,
         "query_instruction": getattr(model, "query_instruction", ""),
         "query_template": getattr(model, "query_template", None),
         "document_prefix": getattr(model, "document_prefix", ""),
@@ -496,6 +600,8 @@ def _assert_compatible(
     tokenizer_revision: str,
     config_hash: str,
     passage_hash: str,
+    inference_dtype: str,
+    model_batch_size: int,
     dimension: int,
     batch_size: int,
 ) -> None:
@@ -510,6 +616,11 @@ def _assert_compatible(
         raise ValueError("embedding configuration mismatch")
     if manifest.passage_manifest_hash != passage_hash:
         raise ValueError("passage manifest hash mismatch")
+    if (
+        manifest.inference_dtype != inference_dtype
+        or manifest.model_batch_size != model_batch_size
+    ):
+        raise ValueError("embedding inference provenance mismatch")
     if manifest.batch_size != batch_size:
         raise ValueError("embedding batch size mismatch")
     if dimension and manifest.dimension != dimension:
@@ -517,14 +628,11 @@ def _assert_compatible(
 
 
 def _validate_existing_batches(manifest: EmbeddingManifest, root: Path) -> None:
-    expected_start = 0
+    validate_embedding_manifest_layout(manifest)
     for batch in manifest.batches:
-        if batch.row_start != expected_start or batch.row_end <= batch.row_start:
-            raise ValueError("embedding manifest has non-contiguous batches")
         path = root / batch.path
         if _sha256_file(path) != batch.sha256:
             raise ValueError(f"embedding batch checksum mismatch: {batch.path}")
-        expected_start = batch.row_end
 
 
 def _atomic_save_npy(path: Path, values: np.ndarray) -> None:
@@ -599,9 +707,12 @@ __all__ = [
     "EmbeddingModel",
     "EmbeddingManifest",
     "FloatArray",
+    "decode_embedding_manifest",
     "embed_shards",
     "exact_search",
     "iter_embedding_batches",
+    "load_validated_passages",
     "read_embedding_manifest",
     "search_query_record",
+    "validate_embedding_manifest_layout",
 ]

@@ -46,3 +46,6 @@ class ModelSpec:
     )
     normalize: bool = True
     max_input_tokens: int | None = None
+    dimension: int | None = None
+    inference_dtype: str = "model-default"
+    batch_size: int = 8
