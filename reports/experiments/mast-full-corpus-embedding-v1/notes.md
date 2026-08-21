@@ -67,3 +67,9 @@ the repository there. It cost $0.0258. Every Issue #6 task now maps the current
 repository to that path with `if_exists: error`, and the config tests require
 that mapping. Cumulative spend before the repository-transport regression
 smoke is $0.0728.
+
+The repository-transport regression smoke (`mast-issue6-watchdog-smoke-r3`)
+completed successfully for $0.0114. Its dstack record contains a non-null
+transported repository code hash, the worker found the required project files,
+and the private checksum set restored cleanly. Cumulative spend before the
+shard-0001 `r3` attempt is $0.0842.
