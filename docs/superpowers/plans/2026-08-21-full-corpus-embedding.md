@@ -136,29 +136,29 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 - Produces: sanitized JSONL state/cost/stop evidence and a nonzero exit when the
   cap, deadline, missing run, or malformed control-plane response is observed.
 
-- [ ] **Step 1: Write failing state-machine tests**
+- [x] **Step 1: Write failing state-machine tests**
 
   Cover successful completion, workload failure, cost-cap stop, wall-deadline
   stop, malformed JSON, missing run, and summed multi-job cost. Assert that stop
   is issued once and no credential/environment value is logged.
 
-- [ ] **Step 2: Run the focused tests and confirm failure**
+- [x] **Step 2: Run the focused tests and confirm failure**
 
   Run: `uv run --frozen pytest -q tests/test_issue6_watchdog.py`
 
-- [ ] **Step 3: Implement the issue-specific watchdog**
+- [x] **Step 3: Implement the issue-specific watchdog**
 
   Default to the server-compatible command
   `uvx --from dstack==0.20.29 dstack`. Poll `ps --all --format json`; invoke
   `stop -y <run>` at cap/deadline and after terminal observation as an explicit
   cleanup request. Write atomically to an ignored output path.
 
-- [ ] **Step 4: Run focused tests and CLI help**
+- [x] **Step 4: Run focused tests and CLI help**
 
   Run:
   `uv run --frozen pytest -q tests/test_issue6_watchdog.py && uv run --frozen python scripts/watch_issue6_runs.py --help`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit message: `Add Issue 6 teardown watchdog`
 
