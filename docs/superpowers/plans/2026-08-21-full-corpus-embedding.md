@@ -12,9 +12,11 @@ deterministic exact search without rechunking or re-embedding corpus passages.
 **Architecture:** Keep the existing `chunk`, `embed`, `ArtifactStore`, and
 streaming exact-search paths unchanged. Add one small typed full-index inventory
 and one experiment-specific verifier, plus a host-side dstack watchdog. Run
-shard `0001` alone first; if it passes, run shards `0002`–`0006` as five
-independent one-node dstack tasks so marketplace offers can be placed across
-providers and regions. Their combined cost is monitored against one global cap.
+shard `0001` alone first. Preconstruct shards `0002`–`0006` with the unchanged
+canonical CLI on the local CPU host, seal and privately upload them, then run
+five independent one-node dstack embedding tasks so marketplace offers can be
+placed across providers and regions. Their combined cost is monitored against
+one global cap.
 
 **Tech Stack:** Python 3.12, NumPy, PyArrow, msgspec, Typer, dstack 0.20.29,
 private Hugging Face Buckets, pytest, Ruff, mypy.
@@ -37,6 +39,8 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 - Private passage artifacts go under
   `multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages/`.
   Embeddings remain in the existing `mast-embedding-cache-v1` namespace.
+- Fan-out GPU workers restore and validate sealed passage artifacts before
+  loading Qwen. They do not download corpus sources or reconstruct passages.
 - Keep plaintext queries, corpus text, vectors, caches, credentials, and raw
   logs out of Git. Commit only sanitized manifests and aggregate evidence.
 - Stop after any correctness, cache, checksum, teardown, or cost-cap failure.
@@ -191,10 +195,10 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   The stage task has one node. It reconstructs and uploads passages for shards
   `0000` and `0001`, verifies the frozen shard-`0000` passage hash, and embeds
   only shard `0001`. Five independent fan-out tasks map one run to each shard
-  `0002`–`0006`; the initial five-node preview had no multi-node offer. Each node runs the real
-  preflight, prepares sources, chunks once, embeds/resumes, validates the
-  complete manifest, uploads passages plus checksummed sanitized evidence, and
-  preserves workload/sync failure codes.
+  `0002`–`0006`; the initial five-node preview had no multi-node offer. Each
+  node runs the real preflight, restores and validates the preconstructed
+  passage artifact, embeds/resumes, validates the complete manifest, uploads
+  checksummed sanitized evidence, and preserves workload/sync failure codes.
 
 - [x] **Step 3: Run local and declined remote preflights**
 
@@ -252,9 +256,11 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 
 - [ ] **Step 4: Launch shards `0002`–`0006` once with the global watchdog**
 
-  Use five compatible 48 GB nodes, a `$1.00/GPU-hour` per-node ceiling, a 10-hour deadline,
-  and the remaining aggregate dollar cap after stage 1. Completed cache batches
-  are valid resume boundaries; no automatic retry except `no-capacity`.
+  First require checksum- and provenance-validated passage artifacts for all
+  five shards in the private bucket. Then use five compatible 48 GB nodes, a
+  `$1.00/GPU-hour` per-node ceiling, a 10-hour deadline, and the remaining
+  aggregate dollar cap after stage 1. Completed cache batches are valid resume
+  boundaries; no automatic retry except `no-capacity`.
 
 - [ ] **Step 5: Verify every remote shard and build the global inventory**
 

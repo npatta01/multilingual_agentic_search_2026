@@ -97,6 +97,19 @@ execution:
     shards_embedded: ["0002", "0003", "0004", "0005", "0006"]
     nodes_per_run: 1
     maximum_concurrent_runs: 5
+    passage_preconstruction:
+      location: local_cpu_host
+      maximum_concurrent_shards: 4
+      canonical_chunker_unchanged: true
+      sealed_before_gpu_launch: true
+      gpu_workers_restore_only: true
+      status: passed
+      shards:
+        - {shard: "0002", passage_count: 70078, manifest_sha256: 975d8449e2595c024611d2529ec6f797f99e3cfc2a3134b4d66f4d08089ed88d, parquet_sha256: 382ee3d8853519eacec0c0334ffd8e9a50572fa9f95fb57b7982c44a3e9ac88a, chunk_seconds: 1483.41, peak_rss_bytes: 3226198016, remote_restore_verified: true}
+        - {shard: "0003", passage_count: 66096, manifest_sha256: 7676b3ea2613509af45a0a2846c672a27e8419fdda9268a82417623d6ed251cf, parquet_sha256: e19de4593bd7b48ec672fb6941e9bd51e64e9a847ac0768c83b8b2fed89b0ee8, chunk_seconds: 1528.48, peak_rss_bytes: 2913333248, remote_restore_verified: true}
+        - {shard: "0004", passage_count: 71649, manifest_sha256: f13fdbabd2232a2bc537820b7703065afa121d41a0020b78dd23e1e34c7fae79, parquet_sha256: 96344c17ebf8c30d9637463a889373965b79a95af6ef5421312fad1e0ef3d46c, chunk_seconds: 1485.15, peak_rss_bytes: 2708258816, remote_restore_verified: true}
+        - {shard: "0005", passage_count: 69630, manifest_sha256: ccfa2d01716d66fa5dcd669ed7495457706a4ce16a85e238fdcdc1dca16a10bd, parquet_sha256: 204a297416d8e3df3c37b922c00213fe89dbef0c42245f0f3a1e99736c30fd10, chunk_seconds: 1311.62, peak_rss_bytes: 2756395008, remote_restore_verified: true}
+        - {shard: "0006", passage_count: 73053, manifest_sha256: 895ac36342e591db47563798605588b3b344d90ac3352ab79ad73a83127c5c4b, parquet_sha256: fcf64a49467e21f2622dfb00886501950cdbcf31209321d890f5cc5dad44dfe8, chunk_seconds: 1339.00, peak_rss_bytes: 2765590528, remote_restore_verified: true}
   watchdog_smoke:
     run_name: mast-issue6-watchdog-smoke-r1
     status: passed

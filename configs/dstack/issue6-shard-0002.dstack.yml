@@ -16,6 +16,7 @@ env:
   MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
   MAST_ARTIFACT_CACHE_DIR: /dstack/cache/mast-issue6-0002
   MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_EXPECTED_PASSAGE_HASH: 975d8449e2595c024611d2529ec6f797f99e3cfc2a3134b4d66f4d08089ed88d
 commands:
   - |
     set -euo pipefail
@@ -24,6 +25,7 @@ commands:
     hf auth whoami >/dev/null
     python scripts/prepare_issue6_shards.py --preflight
     python scripts/verify_full_index.py --preflight
+    bash scripts/run_issue6_embedding_shard.sh --preflight 0002
     bash scripts/run_issue6_embedding_shard.sh 0002
 resources:
   gpu:

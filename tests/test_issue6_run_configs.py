@@ -49,14 +49,33 @@ def test_stage_and_fanout_freeze_bounded_gpu_tasks() -> None:
         serialized = str(config)
         assert re.search(r"hf_[A-Za-z0-9]{20,}", serialized) is None
         assert "run_issue6_embedding_shard.sh" in serialized
+    assert all(
+        "run_issue6_embedding_shard.sh --preflight" in config["commands"][0]
+        for config in fanout
+    )
     runner = Path("scripts/run_issue6_embedding_shard.sh").read_text(encoding="utf-8")
     assert "mast-retrieval embed" in runner
     assert "hf buckets sync" in runner
+    assert "verify_issue6_passages.py" in runner
+    assert "MAST_EXPECTED_PASSAGE_HASH" in runner
+    assert "mast-retrieval chunk" not in runner
+    assert "prepare_issue6_shards.py --shard" not in runner
     assert "run_issue6_embedding_shard.sh 0001" in stage["commands"][0]
     assert [
-        config["commands"][0].split("run_issue6_embedding_shard.sh ", 1)[1].split()[0]
+        config["commands"][0].rsplit("run_issue6_embedding_shard.sh ", 1)[1].split()[0]
         for config in fanout
     ] == ["0002", "0003", "0004", "0005", "0006"]
+    expected_passage_hashes = {
+        "0002": "975d8449e2595c024611d2529ec6f797f99e3cfc2a3134b4d66f4d08089ed88d",
+        "0003": "7676b3ea2613509af45a0a2846c672a27e8419fdda9268a82417623d6ed251cf",
+        "0004": "f13fdbabd2232a2bc537820b7703065afa121d41a0020b78dd23e1e34c7fae79",
+        "0005": "ccfa2d01716d66fa5dcd669ed7495457706a4ce16a85e238fdcdc1dca16a10bd",
+        "0006": "895ac36342e591db47563798605588b3b344d90ac3352ab79ad73a83127c5c4b",
+    }
+    for shard, config in zip(expected_passage_hashes, fanout, strict=True):
+        assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == (
+            expected_passage_hashes[shard]
+        )
 
 
 def test_bounded_smoke_uploads_checksummed_evidence() -> None:

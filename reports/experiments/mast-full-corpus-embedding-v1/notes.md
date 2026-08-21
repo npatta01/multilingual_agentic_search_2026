@@ -1,5 +1,23 @@
 # Full-corpus embedding run notes
 
+## Local passage preconstruction
+
+The unchanged canonical chunk command reproduced shard `0000` exactly: 63,228
+passages and frozen manifest hash
+`91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c`.
+It took 24:07 on one local CPU core and peaked at 2,345,652 KiB RSS.
+
+Shards `0002`–`0006` were then constructed locally with at most four concurrent
+shard processes. Each completed Parquet and metadata manifest was sealed with
+`SHA256SUMS`, uploaded to the existing private Hugging Face Bucket prefix,
+downloaded into a clean ignored directory, and independently revalidated.
+Their passage counts were 70,078; 66,096; 71,649; 69,630; and 73,053. No model,
+GPU, or LLM/provider call was made during this work.
+
+Fan-out GPU workers now restore the corresponding sealed passage artifact and
+require its frozen manifest hash before loading Qwen. They do not download the
+corpus source or run passage construction.
+
 ## Prelaunch decision
 
 Issue #6 materializes the six missing physical corpus shards and reuses the
