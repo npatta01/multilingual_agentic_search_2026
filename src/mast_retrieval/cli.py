@@ -1537,6 +1537,9 @@ def embed_command(
         typer.Option(..., "--shard", help="Four-digit corpus shard, for example 0000."),
     ],
     batch_size: int = typer.Option(32, "--batch-size", min=1),
+    device: str = typer.Option(
+        "cpu", "--device", help="Inference device: cpu or cuda."
+    ),
 ) -> None:
     """Embed one private canonical passage shard with resumable batches."""
 
@@ -1549,6 +1552,8 @@ def embed_command(
         raise ValueError("shard must be a four-digit value from 0000 through 0006")
     if tokens not in {size for size, _overlap in loaded.chunks}:
         raise ValueError("tokens must match an approved chunk size")
+    if device not in {"cpu", "cuda"}:
+        raise ValueError("device must be cpu or cuda")
     passage_root = secure_artifact_root(loaded) / "passages" / f"shard-{shard}"
     passage_path = passage_root / f"tokens-{tokens}.parquet"
     metadata_path = passage_root / f"tokens-{tokens}.manifest.json"
@@ -1629,7 +1634,7 @@ def embed_command(
             f"manifest={restored.path}"
         )
         return
-    adapter = load_embedding_model(model)
+    adapter = load_embedding_model(model, device=device)
     manifest = embed_shards(
         adapter,
         passages,
@@ -1640,10 +1645,13 @@ def embed_command(
         model_batch_size=spec.batch_size,
         on_checkpoint=cache.publish,
     )
+    published = cache.publish(manifest)
     typer.echo(
         f"embedded shard={shard} tokens={tokens} rows={manifest.total_rows} "
         f"batches={len(manifest.batches)} cache="
-        f"{'resume' if restored is not None else 'miss'} manifest={manifest.path}"
+        f"{'resume' if restored is not None else 'miss'} "
+        f"published={str(published).lower()} identity={identity.fingerprint()} "
+        f"manifest={manifest.path}"
     )
 
 
