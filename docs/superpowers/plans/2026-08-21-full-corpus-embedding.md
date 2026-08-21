@@ -56,28 +56,28 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   `build_full_index_manifest(inputs)`, `read_full_index_manifest(path)`, and
   `write_full_index_manifest(path, manifest)`.
 
-- [ ] **Step 1: Write failing manifest tests**
+- [x] **Step 1: Write failing manifest tests**
 
   Cover exact shards `0000`–`0006`, 100,195 unique documents, global passage-ID
   uniqueness, per-shard passage/embedding row equality, compatible embedding
   provenance, complete batch/checksum validation, and sanitized serialization.
 
-- [ ] **Step 2: Run the focused tests and confirm failure**
+- [x] **Step 2: Run the focused tests and confirm failure**
 
   Run: `uv run --frozen pytest -q tests/test_full_index.py`
 
-- [ ] **Step 3: Implement the smallest typed inventory**
+- [x] **Step 3: Implement the smallest typed inventory**
 
   Persist only source hashes, counts, passage/embedding manifest hashes, cache
   identities/URIs, and private passage URIs. Local paths are construction inputs
   and must not be serialized.
 
-- [ ] **Step 4: Run focused and adjacent search tests**
+- [x] **Step 4: Run focused and adjacent search tests**
 
   Run:
   `uv run --frozen pytest -q tests/test_full_index.py tests/test_quick_screen.py`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit message: `Add full-index artifact inventory`
 
@@ -95,18 +95,18 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   already-used development query and serializes only its hash; it never
   serializes query or passage text, candidates, or vectors.
 
-- [ ] **Step 1: Write failing preflight and privacy tests**
+- [x] **Step 1: Write failing preflight and privacy tests**
 
   Require `--preflight` to validate the frozen constants without reading data.
   Require the real path to reject missing shards, incompatible provenance,
   duplicate IDs, checksum failures, and result payloads containing forbidden
   text/vector fields.
 
-- [ ] **Step 2: Run the focused tests and confirm failure**
+- [x] **Step 2: Run the focused tests and confirm failure**
 
   Run: `uv run --frozen pytest -q tests/test_verify_full_index.py`
 
-- [ ] **Step 3: Implement verification and deterministic smoke search**
+- [x] **Step 3: Implement verification and deterministic smoke search**
 
   Build the global inventory, read every vector batch through existing checksum
   validation, embed one deterministic development query with the frozen Qwen
@@ -114,12 +114,12 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   only the query hash, equality, timing, streaming counters, peak RSS, and a
   SHA-256 digest of ranked IDs/scores.
 
-- [ ] **Step 4: Run focused tests and script preflight**
+- [x] **Step 4: Run focused tests and script preflight**
 
   Run:
   `uv run --frozen pytest -q tests/test_verify_full_index.py && uv run --frozen python scripts/verify_full_index.py --preflight`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   Commit message: `Add full-index verification runner`
 
