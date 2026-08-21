@@ -202,18 +202,18 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   declined `dstack apply` preview. Require at least two distinct eligible 48 GB
   GPU offers and a price no higher than `$1.00/GPU-hour`.
 
-- [ ] **Step 4: Launch the cheap bounded smoke and independent watchdog**
+- [x] **Step 4: Launch the cheap bounded smoke and independent watchdog**
 
   The initial CPU preview found no eligible offers, so the smoke uses one
   compatible 48 GB GPU for at most 10 minutes (at most about $0.17). It must finish, upload a
   checksum file, reach terminal state, receive the independent stop request,
   and show no remaining running GPU resource.
 
-- [ ] **Step 5: Verify remote smoke artifacts and update the run manifest**
+- [x] **Step 5: Verify remote smoke artifacts and update the run manifest**
 
   Download from the private bucket and run `sha256sum -c SHA256SUMS`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
   Commit message: `Freeze Issue 6 embedding run`
 

@@ -40,4 +40,10 @@ watchdog.
 
 ## Results
 
-Pending preflight and execution.
+The watchdog smoke completed successfully on run
+`mast-issue6-watchdog-smoke-r1` for $0.0109. The independent watcher observed
+`done`, requested explicit teardown, and the subsequent control-plane check
+showed terminal state `done` with `all_jobs_done`. Both private HF files were
+downloaded into a clean local directory and `sha256sum -c` passed.
+
+Shard 0001 and the remaining fan-out are pending.
