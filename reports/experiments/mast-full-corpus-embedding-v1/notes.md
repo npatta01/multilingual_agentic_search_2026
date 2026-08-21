@@ -59,3 +59,11 @@ The Bash-entrypoint regression smoke (`mast-issue6-watchdog-smoke-r2`) then
 completed, uploaded its private checksum set, and was independently restored
 and verified. It cost $0.0118. Cumulative Issue #6 spend before the shard-0001
 retry is $0.0470.
+
+The second shard attempt (`mast-issue6-shard0001-r2`) then failed before data
+download or model load because the task configuration named
+`/dstack/run/mast` as its working directory without explicitly transporting
+the repository there. It cost $0.0258. Every Issue #6 task now maps the current
+repository to that path with `if_exists: error`, and the config tests require
+that mapping. Cumulative spend before the repository-transport regression
+smoke is $0.0728.

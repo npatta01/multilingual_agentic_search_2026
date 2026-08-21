@@ -29,6 +29,13 @@ def test_stage_and_fanout_freeze_bounded_gpu_tasks() -> None:
         assert config["type"] == "task"
         assert config["entrypoint"] == "/bin/bash -c"
         assert config["shell"] == "bash"
+        assert config["repos"] == [
+            {
+                "local_path": "../..",
+                "path": "/dstack/run/mast",
+                "if_exists": "error",
+            }
+        ]
         assert config["resources"]["gpu"]["count"] == 1
         assert config["resources"]["gpu"]["memory"] == "48GB.."
         assert config["resources"]["gpu"]["vendor"] == "nvidia"
@@ -58,10 +65,20 @@ def test_bounded_smoke_uploads_checksummed_evidence() -> None:
     assert smoke["type"] == "task"
     assert smoke["entrypoint"] == "/bin/bash -c"
     assert smoke["shell"] == "bash"
+    assert smoke["working_dir"] == "/dstack/run/mast"
+    assert smoke["repos"] == [
+        {
+            "local_path": "../..",
+            "path": "/dstack/run/mast",
+            "if_exists": "error",
+        }
+    ]
     assert smoke["resources"]["gpu"]["count"] == 1
     assert smoke["max_price"] == 1.0
     assert smoke["max_duration"] == "10m"
     commands = smoke["commands"][0]
+    assert "test -f pyproject.toml" in commands
+    assert "test -f scripts/run_issue6_embedding_shard.sh" in commands
     assert "SHA256SUMS" in commands
     assert "hf buckets sync" in commands
 
