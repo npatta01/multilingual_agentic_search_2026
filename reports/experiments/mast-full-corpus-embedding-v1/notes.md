@@ -47,3 +47,10 @@ showed terminal state `done` with `all_jobs_done`. Both private HF files were
 downloaded into a clean local directory and `sha256sum -c` passed.
 
 Shard 0001 and the remaining fan-out are pending.
+
+The first shard-0001 attempt (`mast-issue6-shard0001-r1`) failed before any
+download or model load because the pinned image defaulted to `/bin/sh`, which
+does not support `set -o pipefail`. It cost $0.0243 and was explicitly stopped.
+All Issue #6 configs now declare the proven `/bin/bash -c` entrypoint and Bash
+shell, and the configuration test requires both fields. A second cheap smoke is
+required before retrying shard 0001.

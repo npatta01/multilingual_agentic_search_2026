@@ -70,7 +70,13 @@ execution:
     distinct_lowest_offer_regions: [CA-MTL-1, EU-SE-1]
     multi_node_offer_available: false
   stage_1:
-    run_name: mast-issue6-shard0001-r1
+    run_name: mast-issue6-shard0001-r2
+    failed_attempts:
+      - run_name: mast-issue6-shard0001-r1
+        cause: missing_explicit_bash_entrypoint
+        model_loaded: false
+        data_downloaded: false
+        cost_usd: 0.0243
     shards_chunked: ["0000", "0001"]
     shards_embedded: ["0001"]
     nodes: 1
@@ -96,6 +102,8 @@ execution:
     result_sha256: 253fbec1861086f94b046eb2da78e4c977acebaae7f13a785ccef076972ed3e7
     checksums_sha256: 1bf717d3a0d78ac8c565ed735e9056a1ef95541c5e1d634432475b7619f417dd
     watchdog_sha256: 74c6badde8d335b123c87229f10bfcb666a22b69d2ce1ebfd12e8555119d43a1
+    bash_entrypoint_regression_run: mast-issue6-watchdog-smoke-r2
+    bash_entrypoint_regression_status: pending
 
 cost:
   currency: USD
@@ -104,7 +112,7 @@ cost:
   max_rate_usd_per_gpu_hour: 1.0
   fanout_max_concurrent_gpus: 5
   prior_issue_cost_excluded: true
-  actual_usd: 0.0109
+  actual_usd: 0.0352
 
 gates:
   local_preflight: passed

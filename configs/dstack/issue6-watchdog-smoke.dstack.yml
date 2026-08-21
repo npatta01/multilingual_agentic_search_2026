@@ -1,5 +1,7 @@
 type: task
-name: mast-issue6-watchdog-smoke-r1
+entrypoint: /bin/bash -c
+shell: bash
+name: mast-issue6-watchdog-smoke-r2
 nodes: 1
 image: python:3.12-slim
 env:

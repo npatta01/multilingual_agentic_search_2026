@@ -27,6 +27,8 @@ def test_stage_and_fanout_freeze_bounded_gpu_tasks() -> None:
     assert all(config["nodes"] == 1 for config in fanout)
     for config in (stage, *fanout):
         assert config["type"] == "task"
+        assert config["entrypoint"] == "/bin/bash -c"
+        assert config["shell"] == "bash"
         assert config["resources"]["gpu"]["count"] == 1
         assert config["resources"]["gpu"]["memory"] == "48GB.."
         assert config["resources"]["gpu"]["vendor"] == "nvidia"
@@ -54,6 +56,8 @@ def test_bounded_smoke_uploads_checksummed_evidence() -> None:
     smoke = _config("issue6-watchdog-smoke.dstack.yml")
 
     assert smoke["type"] == "task"
+    assert smoke["entrypoint"] == "/bin/bash -c"
+    assert smoke["shell"] == "bash"
     assert smoke["resources"]["gpu"]["count"] == 1
     assert smoke["max_price"] == 1.0
     assert smoke["max_duration"] == "10m"

@@ -1,4 +1,6 @@
 type: task
+entrypoint: /bin/bash -c
+shell: bash
 name: mast-issue6-shard0005-r1
 nodes: 1
 image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
@@ -33,4 +35,3 @@ retry:
   on_events: [no-capacity]
   duration: 30m
 max_duration: 10h
-
