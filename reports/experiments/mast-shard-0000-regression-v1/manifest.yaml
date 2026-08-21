@@ -1,0 +1,163 @@
+experiment:
+  id: mast-shard-0000-regression-v1
+  run_date: 2026-08-20
+  status: completed
+  track: retrieval_infrastructure
+  hypothesis: The canonical shard-0000 Qwen cache can be restored without inference, replay the retained retrieval baseline within tolerance, and support deterministic streaming search across independently addressed manifests.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  source_qids: 30
+  native_query_rows: 600
+  english_diagnostic_rows: 30
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_shard: "0000"
+  document_count: 14314
+  passage_count: 63228
+  qrels_dataset: texttron/BrowseComp-Plus
+  qrels_revision: 046949032b0328319cc9a02663a759ec601d9402
+  evidence_qrels_sha256: a6f594975be57339de9e4e9f67f13c044f647feda77c0b84c45a1581e3041bd1
+  gold_qrels_sha256: b875af4a745712bee7a94f464ed989232f8c77977c31824428470e11dcb28c73
+  final_holdout_opened: false
+
+system:
+  strategy: retrieval_regression
+  retriever: dense_exact_streaming_search
+  model: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  inference_dtype: float16
+  output_dtype: float32
+  model_batch_size: 4
+  query_instruction: Given a web search query, retrieve relevant passages that answer the query
+  query_template: |-
+    Instruct: {instruction}
+    Query:{text}
+  max_input_tokens: 40960
+  artifact_batch_size: 256
+  embedding_dimension: 4096
+  pooling: model_card
+  normalization: true
+  passage_tokens: 2048
+  passage_overlap_tokens: 256
+  candidate_documents: 100
+  ranked_documents: 200
+  passages_per_document: 2
+  query_batch_size: 630
+  runtime:
+    image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+    python: 3.12.3
+    transformers: 5.15.1
+    gpu: NVIDIA A40
+  source_revision: 9ba74fca68b3e57478d91a4c3c4e74221f08fa76
+  transported_code_sha256: 916be0cf37c6f584c443352a8b32d4dd09114df10c44114e47fa67ab6e7ba0c6
+  uv_lock_sha256: 76d16938ac41c2aa247bdbe21af1ba7e9ecf7b30b04e20e239b95e37f824fd67
+
+cache:
+  bucket: Npatta01/mast-2026-artifacts
+  private_verified: true
+  namespace: mast-2026-v1
+  schema: mast-embedding-cache-v1
+  identity_sha256: e90a0157d126747164403812449ed476a8534baa7868d4bd36c057af811c235e
+  passage_manifest_sha256: 91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c
+  embedding_manifest_sha256: e9364f11aeb8b938173955fc8698b37d56725c83ec7c0579ca637870f9e22e33
+  cache_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/embeddings/mast-embedding-cache-v1/e90a0157d126747164403812449ed476a8534baa7868d4bd36c057af811c235e/
+  remote_restore_complete: true
+  additional_embedding_inference: 0
+
+gates:
+  artifact_identity_and_integrity:
+    passed: true
+    mapping_verified: true
+    vectors_per_passage: 1
+    stable_ordering_verified: true
+    remote_batch_objects: 247
+    remote_completion_objects: 1
+    remote_content_addressed_checkpoints: 1
+  retained_retrieval_regression:
+    passed: true
+    query_rows: 630
+    mean_top10_document_overlap: 0.997619047619
+    minimum_top10_document_overlap: 0.9
+    required_mean_top10_overlap: 0.95
+    below_threshold_rows_investigated: 15
+    maximum_boundary_margin: 0.00026726722717285156
+    allowed_boundary_margin: 0.001
+    maximum_entering_baseline_rank: 12
+    maximum_leaving_current_rank: 11
+    allowed_boundary_rank: 12
+    passage_id_jaccard: 0.9980249539472434
+    required_passage_id_jaccard: 0.95
+    maximum_absolute_metric_delta: 0.000390548837
+    metric_delta_tolerance: 0.005
+    candidate_contract_verified: true
+    query_adapter_provenance_verified: true
+  seven_manifest_orchestration:
+    passed: true
+    streaming: true
+    concatenated_vector_matrix: false
+    deduplicated_result_equal_to_single_manifest: true
+    single_manifest_batch_reads: 247
+    seven_manifest_batch_reads: 1729
+    distinct_manifest_addresses: 7
+    manifest_file_reads: 7
+    maximum_vector_batch_rows: 256
+    maximum_vector_batch_bytes: 4194304
+    single_manifest_seconds: 7.980018004775047
+    seven_manifest_seconds: 19.462278231978416
+    peak_rss_bytes: 32906407936
+
+metrics:
+  query_count: 630
+  evidence_ndcg_at_10: 0.31193628017759345
+  evidence_recall_at_100: 0.6508241758241758
+  gold_ndcg_at_10: 0.27462527290329836
+  gold_recall_at_100: 0.7528445452254976
+  evidence_ndcg_at_10_delta: 0.000390548837
+  evidence_recall_at_100_delta: -0.000166666667
+  gold_ndcg_at_10_delta: 0.000156087969
+  gold_recall_at_100_delta: -0.000185185185
+
+artifacts:
+  evidence_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue8-shard0000-r6/
+  result_sha256: bf7ac90436f48380f279df03116019d0983ea7347be7467e29d9053a936779a2
+  checksums_sha256: 4de7c18957fc58d255d5c10df704fc54effe1347889af21b6e919db903e09fd6
+  verification_sha256: 62039b4624f9aab5ec698d6255634c079224b43b2f7f433d59075f03eeaed873
+  local_private_copy: artifacts/private/issue8/shard-regression-r6
+  submission_candidate: null
+
+cost:
+  backend: runpod
+  successful_gpu: NVIDIA A40
+  successful_rate_usd_per_hour: 0.44
+  run_r1_usd: 0.3406
+  run_r2_usd: 3.5189
+  run_r3_usd: 0.7923
+  run_r4_usd: 0.3447
+  run_r5_usd: 0.3532
+  run_r6_usd: 0.3346
+  total_usd: 5.6843
+
+diagnostics:
+  controlled_probe_count: 0
+  optional_benchmark_inspection_count: 0
+  note: The three hard gates passed; the issue's controlled 50-passage diagnostic probe remains unrun and is not represented as completed evidence.
+
+decision:
+  outcome: hard_gates_passed
+  evidence: The private canonical artifact restored with zero embedding inference, all identity and mapping checks passed, retrieval remained within the predeclared tolerance, and seven-manifest streaming reproduced the single-manifest result without concatenating the vector matrix.
+  issue_6: technically_unblocked_by_hard_gates
+  issue_8_closure: pending_diagnostic_scope_decision_and_merge
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  candidate_rows_committed: false
+  credentials_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  raw_logs_committed: false
+  final_holdout_opened: false

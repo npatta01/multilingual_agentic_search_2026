@@ -163,9 +163,15 @@ def test_embed_command_restores_cache_before_loading_model(
         batch_size=FakeQwen.batch_size,
     )
     model = FakeQwen()
+    loaded_devices: list[str] = []
+
+    def load_model(_name: str, *, device: str) -> FakeQwen:
+        loaded_devices.append(device)
+        return model
+
     monkeypatch.setattr(cli_module.ArtifactStore, "from_env", lambda: store)
     monkeypatch.setattr(cli_module, "load_model_registry", lambda: {"qwen3_8b": spec})
-    monkeypatch.setattr(cli_module, "load_embedding_model", lambda _name: model)
+    monkeypatch.setattr(cli_module, "load_embedding_model", load_model)
     arguments = [
         "embed",
         "--config",
@@ -178,11 +184,18 @@ def test_embed_command_restores_cache_before_loading_model(
         "0000",
         "--batch-size",
         "2",
+        "--device",
+        "cuda",
     ]
 
     first = CliRunner().invoke(app, arguments)
     assert first.exit_code == 0, first.stdout
     assert model.calls == 1
+    assert loaded_devices == ["cuda"]
+    assert "published=true" in first.stdout
+    identity_value = first.stdout.split("identity=", 1)[1].split()[0]
+    assert len(identity_value) == 64
+    assert set(identity_value) <= set("0123456789abcdef")
     output = private_root / "embeddings" / "qwen3_8b" / "shard-0000" / "tokens-2048"
     shutil.rmtree(output)
 
@@ -222,7 +235,9 @@ def test_embed_command_validates_passage_parquet_before_cache_hit(
     model = FakeQwen()
     monkeypatch.setattr(cli_module.ArtifactStore, "from_env", lambda: store)
     monkeypatch.setattr(cli_module, "load_model_registry", lambda: {"qwen3_8b": spec})
-    monkeypatch.setattr(cli_module, "load_embedding_model", lambda _name: model)
+    monkeypatch.setattr(
+        cli_module, "load_embedding_model", lambda _name, **_kwargs: model
+    )
     arguments = [
         "embed",
         "--config",
@@ -293,7 +308,9 @@ def test_embed_command_preserves_documented_model_alias(
     model = FakeQwen()
     monkeypatch.setattr(cli_module.ArtifactStore, "from_env", lambda: store)
     monkeypatch.setattr(cli_module, "load_model_registry", lambda: {"qwen3_8b": spec})
-    monkeypatch.setattr(cli_module, "load_embedding_model", lambda _name: model)
+    monkeypatch.setattr(
+        cli_module, "load_embedding_model", lambda _name, **_kwargs: model
+    )
 
     result = CliRunner().invoke(
         app,

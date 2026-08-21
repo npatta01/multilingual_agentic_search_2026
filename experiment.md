@@ -25,6 +25,12 @@ or organizer-comparable result.
 
 ## Active / unmerged
 
+- The issue #8 shard-0000 regression passed all three hard gates: canonical
+  cache restoration without inference, retained retrieval within tolerance,
+  and deterministic streaming search across seven addressed manifests. The
+  controlled 50-passage diagnostic probe remains outstanding. Evidence is
+  recorded in
+  [`reports/experiments/mast-shard-0000-regression-v1/notes.md`](reports/experiments/mast-shard-0000-regression-v1/notes.md).
 - The issue #5 private embedding cache passed its bounded real-Qwen L1/L2
   acceptance smoke. Evidence and the legacy shard-0000 recompute decision are
   recorded in
