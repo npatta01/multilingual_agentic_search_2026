@@ -103,7 +103,8 @@ execution:
     checksums_sha256: 1bf717d3a0d78ac8c565ed735e9056a1ef95541c5e1d634432475b7619f417dd
     watchdog_sha256: 74c6badde8d335b123c87229f10bfcb666a22b69d2ce1ebfd12e8555119d43a1
     bash_entrypoint_regression_run: mast-issue6-watchdog-smoke-r2
-    bash_entrypoint_regression_status: pending
+    bash_entrypoint_regression_status: passed
+    bash_entrypoint_regression_cost_usd: 0.0118
 
 cost:
   currency: USD
@@ -112,7 +113,7 @@ cost:
   max_rate_usd_per_gpu_hour: 1.0
   fanout_max_concurrent_gpus: 5
   prior_issue_cost_excluded: true
-  actual_usd: 0.0352
+  actual_usd: 0.0470
 
 gates:
   local_preflight: passed

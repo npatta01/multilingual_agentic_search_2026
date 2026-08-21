@@ -54,3 +54,8 @@ does not support `set -o pipefail`. It cost $0.0243 and was explicitly stopped.
 All Issue #6 configs now declare the proven `/bin/bash -c` entrypoint and Bash
 shell, and the configuration test requires both fields. A second cheap smoke is
 required before retrying shard 0001.
+
+The Bash-entrypoint regression smoke (`mast-issue6-watchdog-smoke-r2`) then
+completed, uploaded its private checksum set, and was independently restored
+and verified. It cost $0.0118. Cumulative Issue #6 spend before the shard-0001
+retry is $0.0470.
