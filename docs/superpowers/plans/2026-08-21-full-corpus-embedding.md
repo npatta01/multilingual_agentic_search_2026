@@ -12,9 +12,9 @@ deterministic exact search without rechunking or re-embedding corpus passages.
 **Architecture:** Keep the existing `chunk`, `embed`, `ArtifactStore`, and
 streaming exact-search paths unchanged. Add one small typed full-index inventory
 and one experiment-specific verifier, plus a host-side dstack watchdog. Run
-shard `0001` alone first; if it passes, run shards `0002`–`0006` as a five-node
-dstack task, where `DSTACK_NODE_RANK` selects the shard and the shared run cost
-is monitored against one global cap.
+shard `0001` alone first; if it passes, run shards `0002`–`0006` as five
+independent one-node dstack tasks so marketplace offers can be placed across
+providers and regions. Their combined cost is monitored against one global cap.
 
 **Tech Stack:** Python 3.12, NumPy, PyArrow, msgspec, Typer, dstack 0.20.29,
 private Hugging Face Buckets, pytest, Ruff, mypy.
@@ -30,9 +30,9 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 - Embeddings: normalized float32, 4,096 dimensions; model batch size 4;
   artifact batch size 256.
 - Reuse shard `0000`; do not perform passage inference for it.
-- Stage-1 cap: `$4.50`. Whole Issue #6 cap: `$30.00` including stage 1.
+- Stage-1 cap: `$7.00`. Whole Issue #6 cap: `$36.00` including stage 1.
 - After stage 1, use at most five concurrent GPUs for the five unmaterialized
-  shards. Never exceed six GPUs total or the global cap.
+  shards. Never exceed five concurrent GPUs or the global cap.
 - Only `no-capacity` is automatically retried, for at most 30 minutes.
 - Private passage artifacts go under
   `multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages/`.
@@ -167,7 +167,8 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 **Files:**
 - Create: `configs/dstack/issue6-watchdog-smoke.dstack.yml`
 - Create: `configs/dstack/issue6-shard-0001.dstack.yml`
-- Create: `configs/dstack/issue6-shards-0002-0006.dstack.yml`
+- Create: `configs/dstack/issue6-shard-0002.dstack.yml` through
+  `configs/dstack/issue6-shard-0006.dstack.yml`
 - Create: `reports/experiments/mast-full-corpus-embedding-v1/run-manifest.yaml`
 - Create: `reports/experiments/mast-full-corpus-embedding-v1/notes.md`
 
@@ -177,34 +178,36 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 - Produces: reviewed launch commands, immutable artifact destinations, exact
   expected cache calls, per-stage caps, and stop/resume behavior.
 
-- [ ] **Step 1: Record exact prelaunch identities and estimates**
+- [x] **Step 1: Record exact prelaunch identities and estimates**
 
   Include all seven source hashes/row counts, shard `0000` cache identity,
   expected misses for `0001`–`0006`, 55k–80k expected passages per remaining
   shard pending deterministic chunking, one model load per miss, stage/global
-  caps, 10-hour job deadline, A40 compatibility, private URIs, and 12 GB remote
+  caps, 10-hour job deadline, 48 GB GPU compatibility, private URIs, and 12 GB remote
   capacity allowance.
 
-- [ ] **Step 2: Add two explicit dstack task configurations**
+- [x] **Step 2: Add explicit dstack task configurations**
 
   The stage task has one node. It reconstructs and uploads passages for shards
   `0000` and `0001`, verifies the frozen shard-`0000` passage hash, and embeds
-  only shard `0001`. The fan-out task has five nodes and maps
-  `DSTACK_NODE_RANK` 0–4 to shards `0002`–`0006`. Each node runs the real
+  only shard `0001`. Five independent fan-out tasks map one run to each shard
+  `0002`–`0006`; the initial five-node preview had no multi-node offer. Each node runs the real
   preflight, prepares sources, chunks once, embeds/resumes, validates the
   complete manifest, uploads passages plus checksummed sanitized evidence, and
   preserves workload/sync failure codes.
 
-- [ ] **Step 3: Run local and declined remote preflights**
+- [x] **Step 3: Run local and declined remote preflights**
 
   Run the bundled dstack/HF capability preflight, both script preflights, and a
-  declined `dstack apply` preview. Require at least two distinct eligible A40
-  offers and a price no higher than `$0.50/GPU-hour`.
+  declined `dstack apply` preview. Require at least two distinct eligible 48 GB
+  GPU offers and a price no higher than `$1.00/GPU-hour`.
 
-- [ ] **Step 4: Launch the cheap CPU smoke and independent watchdog**
+- [ ] **Step 4: Launch the cheap bounded smoke and independent watchdog**
 
-  The smoke must finish, upload a checksum file, reach terminal state, receive
-  the independent stop request, and show no remaining running GPU resource.
+  The initial CPU preview found no eligible offers, so the smoke uses one
+  compatible 48 GB GPU for at most 10 minutes (at most about $0.17). It must finish, upload a
+  checksum file, reach terminal state, receive the independent stop request,
+  and show no remaining running GPU resource.
 
 - [ ] **Step 5: Verify remote smoke artifacts and update the run manifest**
 
@@ -222,7 +225,7 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 - Modify: `experiment.md`
 
 **Interfaces:**
-- Consumes: the reviewed configurations, watchdog, private cache, and `$30.00`
+- Consumes: the reviewed configurations, watchdog, private cache, and `$36.00`
   global authorization.
 - Produces: six new complete shard caches, seven private passage artifacts, a
   verified global manifest, clean-consumer search evidence, actual cost/timing,
@@ -232,7 +235,7 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 
   Expected external work: one Qwen model load; approximately 55k–80k passage
   embeddings; zero LLM/provider calls; cache publication after each completed
-  256-row batch; `$4.50` hard cap.
+  256-row batch; `$7.00` hard cap.
 
 - [ ] **Step 2: Independently verify stage-1 artifacts**
 
@@ -245,11 +248,11 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
 
   Record passage count, model inference time, gross uptime, batch count,
   throughput, cache status, storage bytes, cost, and remaining global budget.
-  Continue only if the projected five-shard total remains below `$30.00`.
+  Continue only if the projected five-shard total remains below `$36.00`.
 
 - [ ] **Step 4: Launch shards `0002`–`0006` once with the global watchdog**
 
-  Use five A40 nodes, a `$0.50/GPU-hour` per-node ceiling, a 10-hour deadline,
+  Use five compatible 48 GB nodes, a `$1.00/GPU-hour` per-node ceiling, a 10-hour deadline,
   and the remaining aggregate dollar cap after stage 1. Completed cache batches
   are valid resume boundaries; no automatic retry except `no-capacity`.
 

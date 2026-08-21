@@ -1,0 +1,43 @@
+# Full-corpus embedding run notes
+
+## Prelaunch decision
+
+Issue #6 materializes the six missing physical corpus shards and reuses the
+accepted shard-0000 cache from Issue #8. Passage construction remains a
+one-time per-shard operation. Query-time retrieval reads the stored passage
+records and streams their stored vector batches; it does not split or embed the
+corpus again.
+
+The bounded sequence is:
+
+1. Run a cheap bounded upload/teardown smoke. The CPU preview had no eligible
+   offers, so this uses one compatible 48 GB GPU for at most 10 minutes (about
+   $0.17 maximum).
+2. Chunk shards 0000 and 0001, verify shard 0000 reproduces its frozen passage
+   hash, embed only shard 0001, and upload both private passage artifacts.
+3. Independently download and verify stage-1 artifacts. Continue only if the
+   projected total remains under the global cap.
+4. Launch five independent one-node dstack runs for shards 0002–0006. This
+   permits placement across providers and regions; a single five-node preview
+   had no eligible multi-node offer.
+5. Restore all seven caches into a clean local layout, validate the global
+   inventory, and repeat one streaming exact search with an already-used
+   development query. Retain four relevant passages per returned document.
+
+The stage-1 hard cap is $7.00. The full Issue #6 cap is $36.00, and the
+five-run fan-out allows at most $1.00 per compatible 48 GB GPU-hour. The host watchdog sums
+all named-run costs with prior Issue #6 spend and requests explicit teardown on
+success, workload failure, malformed control-plane state, deadline, or cap.
+
+No planner, reranker, judge, ANN index, retrieval-quality metric, or final
+holdout query is part of this run.
+
+The declined one-node previews showed 11 eligible offers. The two lowest were
+distinct A40 regions at $0.44/hour, and an RTX A6000 offer was available at
+$0.53/hour. The initial five-node configuration had no eligible allocation, so
+the reviewed fan-out uses five independent one-node runs under the same global
+watchdog.
+
+## Results
+
+Pending preflight and execution.

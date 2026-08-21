@@ -1,0 +1,119 @@
+experiment:
+  id: mast-full-corpus-embedding-v1
+  issue: 6
+  run_date: 2026-08-21
+  status: preflight
+  hypothesis: Six new independently cached physical shards plus the accepted shard-0000 cache can form one verified exact-search index without rechunking or re-embedding passages at query time.
+
+data:
+  corpus_id: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  document_count: 100195
+  shards:
+    - {shard: "0000", sha256: 7c07f9e23b1ca548110fd831714cadc67d44db5223bace6e45fcaa795d3153d0, bytes: 218510750, documents: 14314}
+    - {shard: "0001", sha256: e92d8202e0f656a85b262153dbcd22ecf80ea2d0c96d9884f9c8e25480b869ab, bytes: 271758203, documents: 14314}
+    - {shard: "0002", sha256: 0e4113a4503342527258d8f2c49877747435f3e65bfe1f7306b4f488c8d225fe, bytes: 257605847, documents: 14314}
+    - {shard: "0003", sha256: 0ceea5e703332a2e3ce700f641273400d84583fad84b659d3248ed06d3a9fef3, bytes: 239125125, documents: 14314}
+    - {shard: "0004", sha256: 15b62914ddc3de6946893c770f07d5d84d29646e833ca1447955668f2b57940c, bytes: 259072824, documents: 14313}
+    - {shard: "0005", sha256: a9a75708ad37c522e93a774e5a968a3129e12b0559971c8f950a5628e0201df0, bytes: 257706279, documents: 14313}
+    - {shard: "0006", sha256: 290062b60c1a6ebba7d5469a37a431f0a2596e68788295284b1b2d35db07b62c, bytes: 257801458, documents: 14313}
+  expected_passages_per_new_shard: [55000, 80000]
+  final_holdout_opened: false
+
+system:
+  model: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  inference_dtype: float16
+  output_dtype: float32
+  model_batch_size: 4
+  artifact_batch_size: 256
+  embedding_dimension: 4096
+  pooling: model_card
+  normalization: true
+  passage_tokens: 2048
+  passage_overlap_tokens: 256
+  chunker: semantic-text-splitter==0.32.0
+  clean_consumer_query_count: 1
+  top_documents: 100
+  passages_per_document: 4
+  search: exact_streaming
+  runtime:
+    image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+    python: "3.12"
+    transformers: 5.15.1
+    gpu: NVIDIA 48GB compatible set
+    max_duration: 10h
+    no_capacity_retry: 30m
+  launch_commit: pending_preflight_commit
+
+cache:
+  bucket: Npatta01/mast-2026-artifacts
+  private_verified: true
+  namespace: mast-2026-v1
+  schema: mast-embedding-cache-v1
+  reused_shard: "0000"
+  reused_identity_sha256: e90a0157d126747164403812449ed476a8534baa7868d4bd36c057af811c235e
+  reused_passage_manifest_sha256: 91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c
+  expected_new_shards: ["0001", "0002", "0003", "0004", "0005", "0006"]
+  expected_cache_status: [miss, resume]
+  expected_model_loads_per_uncached_shard: 1
+  expected_llm_provider_calls: 0
+  remote_capacity_allowance_gb: 12
+  passage_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages
+  embedding_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/embeddings/mast-embedding-cache-v1
+
+execution:
+  declined_preview:
+    eligible_single_node_offers: 11
+    lowest_offer_usd_per_hour: 0.44
+    distinct_lowest_offer_regions: [CA-MTL-1, EU-SE-1]
+    multi_node_offer_available: false
+  stage_1:
+    run_name: mast-issue6-shard0001-r1
+    shards_chunked: ["0000", "0001"]
+    shards_embedded: ["0001"]
+    nodes: 1
+    expected_embedding_rows: [55000, 80000]
+    expected_artifact_batch_writes: [215, 313]
+  fanout:
+    run_names:
+      - mast-issue6-shard0002-r1
+      - mast-issue6-shard0003-r1
+      - mast-issue6-shard0004-r1
+      - mast-issue6-shard0005-r1
+      - mast-issue6-shard0006-r1
+    shards_embedded: ["0002", "0003", "0004", "0005", "0006"]
+    nodes_per_run: 1
+    maximum_concurrent_runs: 5
+  watchdog_smoke:
+    run_name: mast-issue6-watchdog-smoke-r1
+    status: pending
+
+cost:
+  currency: USD
+  stage_1_cap_usd: 7.0
+  global_cap_usd: 36.0
+  max_rate_usd_per_gpu_hour: 1.0
+  fanout_max_concurrent_gpus: 5
+  prior_issue_cost_excluded: true
+  actual_usd: null
+
+gates:
+  local_preflight: passed
+  declined_remote_preview: passed
+  watchdog_smoke: pending
+  shard_0001: pending
+  fanout: pending
+  full_index_integrity: pending
+  clean_consumer_exact_search: pending
+  teardown: pending
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  candidate_rows_committed: false
+  credentials_committed: false
+  raw_logs_committed: false
+  final_holdout_opened: false
