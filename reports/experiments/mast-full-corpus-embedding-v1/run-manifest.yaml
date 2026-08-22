@@ -2,7 +2,7 @@ experiment:
   id: mast-full-corpus-embedding-v1
   issue: 6
   run_date: 2026-08-21
-  status: fanout_resuming
+  status: passed
   hypothesis: Six new independently cached physical shards plus the accepted shard-0000 cache can form one verified exact-search index without rechunking or re-embedding passages at query time.
 
 data:
@@ -55,6 +55,8 @@ cache:
   reused_shard: "0000"
   reused_identity_sha256: e90a0157d126747164403812449ed476a8534baa7868d4bd36c057af811c235e
   reused_passage_manifest_sha256: 91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c
+  reused_shard_passage_count: 63228
+  reused_shard_embedding_batches: 247
   expected_new_shards: ["0001", "0002", "0003", "0004", "0005", "0006"]
   expected_cache_status: [miss, resume]
   expected_model_loads_per_uncached_shard: 1
@@ -157,6 +159,9 @@ execution:
       poll_seconds: 30
       maximum_blind_window_seconds: 90
       valid_poll_resets_failure_count: true
+      monitoring_gap_recorded: true
+      last_observed_issue_total_cost_usd: 17.6529
+      final_cost_reconciled_from_dstack: true
     shards_embedded: ["0002", "0003", "0004", "0005", "0006"]
     nodes_per_run: 1
     maximum_concurrent_runs: 5
@@ -173,6 +178,58 @@ execution:
         - {shard: "0004", passage_count: 71649, manifest_sha256: f13fdbabd2232a2bc537820b7703065afa121d41a0020b78dd23e1e34c7fae79, parquet_sha256: 96344c17ebf8c30d9637463a889373965b79a95af6ef5421312fad1e0ef3d46c, chunk_seconds: 1485.15, peak_rss_bytes: 2708258816, remote_restore_verified: true}
         - {shard: "0005", passage_count: 69630, manifest_sha256: ccfa2d01716d66fa5dcd669ed7495457706a4ce16a85e238fdcdc1dca16a10bd, parquet_sha256: 204a297416d8e3df3c37b922c00213fe89dbef0c42245f0f3a1e99736c30fd10, chunk_seconds: 1311.62, peak_rss_bytes: 2756395008, remote_restore_verified: true}
         - {shard: "0006", passage_count: 73053, manifest_sha256: 895ac36342e591db47563798605588b3b344d90ac3352ab79ad73a83127c5c4b, parquet_sha256: fcf64a49467e21f2622dfb00886501950cdbcf31209321d890f5cc5dad44dfe8, chunk_seconds: 1339.00, peak_rss_bytes: 2765590528, remote_restore_verified: true}
+    result:
+      status: passed
+      gross_wall_seconds: 26438.405456
+      cost_usd: 17.0916
+      runs:
+        - {run_name: mast-issue6-shard0002-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.0129}
+        - {run_name: mast-issue6-shard0003-r2, status: done, termination_reason: all_jobs_done, cost_usd: 2.7721}
+        - {run_name: mast-issue6-shard0004-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.2302}
+        - {run_name: mast-issue6-shard0005-r2, status: done, termination_reason: all_jobs_done, cost_usd: 4.2975}
+        - {run_name: mast-issue6-shard0006-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.7789}
+      embedding_batches: 1371
+      completion_markers_verified: 5
+      remote_result_checksums_verified: true
+  full_index:
+    status: passed
+    shard_count: 7
+    document_count: 100195
+    passage_count: 488083
+    embedding_batches: 1909
+    passage_bytes: 1861262966
+    embedding_npy_bytes: 7996996224
+    global_manifest_sha256: fbd974b5a6a8f327e565632d91917c977cda357731ced1f3caddc789998a3bb2
+    clean_l1_restore_hits: 7
+    corpus_model_calls: 0
+    passages_rechunked: false
+    inventory_seconds: 18.47
+    inventory_peak_rss_bytes: 8538693632
+  clean_consumer_exact_search:
+    status: passed
+    runtime: local_rocm
+    runtime_image: docker.io/rocm/pytorch@sha256:4449f856653602317e4101a76fce599c7fcd58ccec2e539951fce5f73083179e
+    query_selection: frozen_development_english_screen_first
+    query_sha256: c2d1f46da00e5a47b624455725c3a736c0f6ca8e87d2fa94325241e2373c1ca0
+    query_embedding_attempts: 2
+    query_embedding_failed_attempts: 1
+    ranking_sha256: 34027536625424fb621afb122ee8f0342dd506b1ac3b7b8644e782004a315c5f
+    repeat_ranking_sha256: 34027536625424fb621afb122ee8f0342dd506b1ac3b7b8644e782004a315c5f
+    deterministic: true
+    batch_reads_per_pass: 1909
+    streaming: true
+    concatenated_vector_matrix: false
+    maximum_vector_batch_rows: 256
+    maximum_vector_batch_bytes: 4194304
+    search_only_peak_rss_recorded: false
+    memory_bound_evidence: streaming_single_batch_without_corpus_concatenation
+    first_seconds: 9.846278697950765
+    repeat_seconds: 7.82672127999831
+    process_peak_rss_bytes_including_query_model: 31270367232
+    result_sha256: f8ba6b6fec3c740e7b395291e975e3da71045de1f20600ed036c5d5b82ac656b
+    evidence_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue6-full-index-r1
+    evidence_checksums_sha256: d205a02de534005638c6bc41d4cfe3793bc9e4f77abaa245b6d1191852eb50c1
+    remote_checksums_verified: true
   watchdog_smoke:
     run_name: mast-issue6-watchdog-smoke-r1
     status: passed
@@ -198,7 +255,13 @@ cost:
   max_rate_usd_per_gpu_hour: 1.0
   fanout_max_concurrent_gpus: 5
   prior_issue_cost_excluded: true
-  actual_usd: 9.0411
+  actual_usd: 26.1327
+  actual_gpu_hours: 50.1226
+  all_named_runs_reconciled_from_dstack: true
+  components_usd:
+    stage_including_smokes_and_shard_0001_attempts: 5.7396
+    terminated_fanout: 3.3015
+    completed_fanout: 17.0916
 
 gates:
   local_preflight: passed
@@ -206,10 +269,13 @@ gates:
   watchdog_smoke: passed
   shard_0001: passed
   shard_0001_exact_search_integrity: passed
-  fanout: pending
-  full_index_integrity: pending
-  clean_consumer_exact_search: pending
-  teardown: pending
+  fanout: passed_with_monitoring_gap
+  full_index_integrity: passed
+  clean_consumer_exact_search: passed
+  teardown: passed
+
+decision:
+  issue_7_unblocked: true
 
 privacy:
   plaintext_queries_committed: false

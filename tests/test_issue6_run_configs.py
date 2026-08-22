@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import yaml
@@ -175,13 +176,14 @@ def test_run_manifest_records_exact_sources_and_revised_budget() -> None:
         (REPORT_ROOT / "run-manifest.yaml").read_text(encoding="utf-8")
     )
 
-    assert manifest["experiment"]["status"] == "fanout_resuming"
+    assert manifest["experiment"]["status"] == "passed"
     assert manifest["data"]["document_count"] == 100_195
     assert len(manifest["data"]["shards"]) == 7
     assert manifest["cost"]["stage_1_cap_usd"] == 7.0
     assert manifest["cost"]["global_cap_usd"] == 36.0
     assert manifest["cost"]["fanout_max_concurrent_gpus"] == 5
-    assert manifest["cost"]["actual_usd"] == 9.0411
+    assert manifest["cost"]["actual_usd"] == 26.1327
+    assert manifest["cost"]["actual_gpu_hours"] == 50.1226
     assert manifest["gates"]["shard_0001"] == "passed"
     assert manifest["cache"]["reused_shard"] == "0000"
     assert manifest["cache"]["expected_new_shards"] == [
@@ -192,6 +194,42 @@ def test_run_manifest_records_exact_sources_and_revised_budget() -> None:
         "0005",
         "0006",
     ]
+    assert manifest["execution"]["full_index"]["document_count"] == 100_195
+    assert manifest["execution"]["full_index"]["passage_count"] == 488_083
+    exact = manifest["execution"]["clean_consumer_exact_search"]
+    assert exact["ranking_sha256"] == exact["repeat_ranking_sha256"]
+    assert exact["batch_reads_per_pass"] == 1_909
+    assert exact["concatenated_vector_matrix"] is False
+    assert exact["maximum_vector_batch_rows"] == 256
+    assert exact["maximum_vector_batch_bytes"] == 4_194_304
+    assert exact["search_only_peak_rss_recorded"] is False
+    assert exact["memory_bound_evidence"] == (
+        "streaming_single_batch_without_corpus_concatenation"
+    )
+    assert "process_peak_rss_bytes_including_query_model" in exact
+    fanout = manifest["execution"]["fanout"]
+    assert fanout["watchdog"]["monitoring_gap_recorded"] is True
+    assert manifest["gates"]["fanout"] == "passed_with_monitoring_gap"
+    assert manifest["decision"]["issue_7_unblocked"] is True
+    assert sum(
+        Decimal(str(run["cost_usd"])) for run in fanout["result"]["runs"]
+    ) == Decimal(str(fanout["result"]["cost_usd"]))
+    assert sum(
+        Decimal(str(component))
+        for component in manifest["cost"]["components_usd"].values()
+    ) == Decimal(str(manifest["cost"]["actual_usd"]))
+    assert manifest["cost"]["all_named_runs_reconciled_from_dstack"] is True
+    assert Decimal(
+        str(fanout["prior_attempt"]["cumulative_issue_cost_usd"])
+    ) + Decimal(str(fanout["result"]["cost_usd"])) == Decimal(
+        str(manifest["cost"]["actual_usd"])
+    )
+    assert (
+        manifest["execution"]["stage_1"]["embedding_batches"]
+        + fanout["result"]["embedding_batches"]
+        + manifest["cache"]["reused_shard_embedding_batches"]
+        == manifest["execution"]["full_index"]["embedding_batches"]
+    )
 
 
 def test_targeted_source_preflight_freezes_all_physical_shards() -> None:

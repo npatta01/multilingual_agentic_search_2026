@@ -235,26 +235,26 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   verified global manifest, clean-consumer search evidence, actual cost/timing,
   and the proceed/fix decision for Issue #7.
 
-- [ ] **Step 1: Launch shard `0001` once with its watchdog**
+- [x] **Step 1: Launch shard `0001` once with its watchdog**
 
   Expected external work: one Qwen model load; approximately 55k–80k passage
   embeddings; zero LLM/provider calls; cache publication after each completed
   256-row batch; `$7.00` hard cap.
 
-- [ ] **Step 2: Independently verify stage-1 artifacts**
+- [x] **Step 2: Independently verify stage-1 artifacts**
 
   Download passages and sanitized evidence from the private bucket, validate
   all checksums, restore embeddings into a clean L1, and run one-shard exact
   search twice. Stop if any mismatch, failed upload, anomalous throughput, or
   teardown uncertainty appears.
 
-- [ ] **Step 3: Review stage-1 actuals against the frozen envelope**
+- [x] **Step 3: Review stage-1 actuals against the frozen envelope**
 
   Record passage count, model inference time, gross uptime, batch count,
   throughput, cache status, storage bytes, cost, and remaining global budget.
   Continue only if the projected five-shard total remains below `$36.00`.
 
-- [ ] **Step 4: Launch shards `0002`–`0006` once with the global watchdog**
+- [x] **Step 4: Launch shards `0002`–`0006` once with the global watchdog**
 
   First require checksum- and provenance-validated passage artifacts for all
   five shards in the private bucket. Then use five compatible 48 GB nodes, a
@@ -262,25 +262,25 @@ private Hugging Face Buckets, pytest, Ruff, mypy.
   aggregate dollar cap after stage 1. Completed cache batches are valid resume
   boundaries; no automatic retry except `no-capacity`.
 
-- [ ] **Step 5: Verify every remote shard and build the global inventory**
+- [x] **Step 5: Verify every remote shard and build the global inventory**
 
   Require seven complete manifests, exact source identities, 100,195 unique
   documents, globally unique passage IDs, compatible vector provenance, and
   checksum validation for every passage/vector batch.
 
-- [ ] **Step 6: Run clean-consumer full-index exact search twice**
+- [x] **Step 6: Run clean-consumer full-index exact search twice**
 
   Start from an empty L1, restore all seven embeddings and passages from private
   L2, verify no corpus model call or rechunking, and require identical result
   digests, stable ordering, streaming batch reads, and bounded memory.
 
-- [ ] **Step 7: Record sanitized outcome and cost**
+- [x] **Step 7: Record sanitized outcome and cost**
 
   Include actual GPU-hours, gross wall time, storage, hits/misses, retries,
   teardown events, total spend, checksums, artifact URIs, and whether Issue #7
   is unblocked. Do not commit raw results, text, vectors, or logs.
 
-- [ ] **Step 8: Run final verification and request review**
+- [x] **Step 8: Run final verification and request review**
 
   Run `uv run --frozen pytest -q`, `uv run --frozen ruff check .`,
   `uv run --frozen mypy src`, `uv lock --check`, YAML parsing, staged privacy

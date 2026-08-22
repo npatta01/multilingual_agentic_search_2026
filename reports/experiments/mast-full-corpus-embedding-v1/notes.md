@@ -136,3 +136,55 @@ resets the counter after any valid poll, and stops on the third. At the frozen
 seconds. Targeted tests cover recovery, counter reset, and the three-strike
 failure boundary. The `r2` fan-out resumes the same cache identities and does
 not recompute those 233 batches.
+
+The five `r2` resumes all reached `done` with `all_jobs_done`. Their costs were
+$3.0129, $2.7721, $3.2302, $4.2975, and $3.7789 for shards 0002 through 0006.
+Every run uploaded checksummed sanitized evidence, and a clean download passed
+`sha256sum -c`. The $5.7396 stage total already includes all three watchdog
+smokes plus every shard-0001 attempt. Adding the $3.3015 terminated fan-out and
+the $17.0916 completed fan-out, Issue #6 used 50.1226 billed GPU-hours and cost
+$26.1327, below the $36 cap. The host watchdog stopped polling after 341
+records at a reconciled issue cost of $17.6529 because its controller session
+ended; it did not stop a worker. Final status and the three cost components
+were independently reconciled from the named dstack runs.
+Every named GPU resource is terminal. This monitoring gap is retained as an
+experiment limitation rather than silently represented as continuous coverage.
+
+## Full-index verification
+
+A clean ignored consumer layout downloaded all seven sealed passage artifacts
+and restored all seven embedding identities from the private HF cache. All
+seven embed commands returned `cache=hit` before model loading. Passage
+`SHA256SUMS` verification passed, and the source-provenance manifest reproduced
+hash `714f0b94c88235edd66323193df6b3e2ae70bd3431a1fc71bb0d88af2b7c0861`.
+The typed global inventory then validated 100,195 globally unique documents,
+488,083 globally unique passages, 1,909 complete vector batches, compatible
+model/cache provenance, passage-to-vector row equality, vector checksums, and
+unit normalization. It produced sanitized manifest hash
+`fbd974b5a6a8f327e565632d91917c977cda357731ced1f3caddc789998a3bb2`.
+
+The final exact-search smoke used the digest-pinned local ROCm PyTorch image on
+the Framework host. It selected one English query from the frozen development
+split; the 20-query holdout remained unopened, and no plaintext query was
+serialized or printed. The first local wrapper attempt embedded the query but
+failed before search because its container mount did not preserve host-absolute
+inventory paths. The corrected run embedded the query once more, checkpointed
+the private vector, and streamed all 1,909 batches twice. Both passes produced
+ranking hash
+`34027536625424fb621afb122ee8f0342dd506b1ac3b7b8644e782004a315c5f`,
+with four passages retained per document, no concatenated vector matrix, and
+no corpus inference or rechunking. Search times were 9.8463 and 7.8267 seconds;
+peak process RSS was 31,270,367,232 bytes, including the resident query model.
+Search-only RSS was not isolated; the bounded-memory evidence is that the loop
+held one vector batch at a time (at most 256 rows / 4,194,304 vector bytes) and
+never concatenated the corpus matrix. The failed mount-path attempt did not
+cache its successfully computed query vector, so the corrected attempt embedded
+it again; the corrected run then checkpointed the private vector for reuse.
+
+The sanitized global manifest, result, run summary, and checksum file are in
+the private HF experiment
+`multilingual_agentic_search_2026/experiments/mast-issue6-full-index-r1`.
+A clean remote download passed every recorded checksum. Issue #6 therefore
+passes its full-index and clean-consumer gates and unblocks the bounded Issue #7
+reranking experiment. This remains an integrity/determinism result, not a
+retrieval-quality evaluation.
