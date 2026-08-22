@@ -56,6 +56,8 @@ def test_stage_and_fanout_freeze_bounded_gpu_tasks() -> None:
     runner = Path("scripts/run_issue6_embedding_shard.sh").read_text(encoding="utf-8")
     assert "mast-retrieval embed" in runner
     assert "hf buckets sync" in runner
+    assert "sources/source-manifest.json" in runner
+    assert 'hf buckets cp "$source_uri"' in runner
     assert "verify_issue6_passages.py" in runner
     assert "MAST_EXPECTED_PASSAGE_HASH" in runner
     assert "mast-retrieval chunk" not in runner
@@ -102,17 +104,63 @@ def test_bounded_smoke_uploads_checksummed_evidence() -> None:
     assert "hf buckets sync" in commands
 
 
+def test_shard_0001_resume_is_short_and_hash_anchored() -> None:
+    config = _config("issue6-shard-0001-resume.dstack.yml")
+
+    assert config["name"] == "mast-issue6-shard0001-r4"
+    assert config["nodes"] == 1
+    assert config["max_duration"] == "1h"
+    assert config["max_price"] == 1.0
+    assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == (
+        "ab1a884af5e14a8281fe43049b8e296e8afa89fadb9f7a78f4c900c97607f0d3"
+    )
+    assert "run_issue6_embedding_shard.sh --preflight 0001" in (
+        config["commands"][0]
+    )
+    assert "run_issue6_embedding_shard.sh 0001" in config["commands"][0]
+
+
+def test_shard_0001_region_retry_avoids_failed_market() -> None:
+    config = _config("issue6-shard-0001-region-retry.dstack.yml")
+
+    assert config["name"] == "mast-issue6-shard0001-r5"
+    assert config["backends"] == ["runpod"]
+    assert config["regions"] == ["EU-SE-1"]
+    assert config["nodes"] == 1
+    assert config["max_duration"] == "1h"
+    assert config["max_price"] == 1.0
+    assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == (
+        "ab1a884af5e14a8281fe43049b8e296e8afa89fadb9f7a78f4c900c97607f0d3"
+    )
+
+
+def test_shard_0001_provenance_retry_keeps_alternate_market() -> None:
+    config = _config("issue6-shard-0001-provenance-retry.dstack.yml")
+
+    assert config["name"] == "mast-issue6-shard0001-r6"
+    assert config["backends"] == ["runpod"]
+    assert config["regions"] == ["EU-SE-1"]
+    assert config["nodes"] == 1
+    assert config["max_duration"] == "1h"
+    assert config["max_price"] == 1.0
+    assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == (
+        "ab1a884af5e14a8281fe43049b8e296e8afa89fadb9f7a78f4c900c97607f0d3"
+    )
+
+
 def test_run_manifest_records_exact_sources_and_revised_budget() -> None:
     manifest = yaml.safe_load(
         (REPORT_ROOT / "run-manifest.yaml").read_text(encoding="utf-8")
     )
 
-    assert manifest["experiment"]["status"] == "preflight"
+    assert manifest["experiment"]["status"] == "stage_1_passed"
     assert manifest["data"]["document_count"] == 100_195
     assert len(manifest["data"]["shards"]) == 7
     assert manifest["cost"]["stage_1_cap_usd"] == 7.0
     assert manifest["cost"]["global_cap_usd"] == 36.0
     assert manifest["cost"]["fanout_max_concurrent_gpus"] == 5
+    assert manifest["cost"]["actual_usd"] == 5.7396
+    assert manifest["gates"]["shard_0001"] == "passed"
     assert manifest["cache"]["reused_shard"] == "0000"
     assert manifest["cache"]["expected_new_shards"] == [
         "0001",

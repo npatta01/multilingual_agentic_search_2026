@@ -14,6 +14,8 @@ shard=$1
 result_dir="/dstack/issue6-result/shard-$shard"
 passage_dir="artifacts/private/passages/shard-$shard"
 passage_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages/shard-$shard"
+source_dir="artifacts/private/sources"
+source_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/sources/source-manifest.json"
 if [[ $preflight == true ]]; then
   test "${HF_CLI_MODE:-}" = direct
   [[ ${MAST_EXPECTED_PASSAGE_HASH:-} =~ ^[0-9a-f]{64}$ ]]
@@ -30,8 +32,9 @@ set +e
 (
   set -euo pipefail
   test "${HF_CLI_MODE:-}" = direct
-  mkdir -p "$passage_dir"
+  mkdir -p "$passage_dir" "$source_dir"
   hf buckets sync "$passage_uri" "$passage_dir"
+  hf buckets cp "$source_uri" "$source_dir/source-manifest.json"
   python scripts/verify_issue6_passages.py --shard "$shard" \
     --expected-manifest-hash "${MAST_EXPECTED_PASSAGE_HASH:?}" \
     | tee "$result_dir/passage-verification.json"

@@ -15,8 +15,9 @@ Their passage counts were 70,078; 66,096; 71,649; 69,630; and 73,053. No model,
 GPU, or LLM/provider call was made during this work.
 
 Fan-out GPU workers now restore the corresponding sealed passage artifact and
-require its frozen manifest hash before loading Qwen. They do not download the
-corpus source or run passage construction.
+require its frozen manifest hash before loading Qwen. They restore one small
+validated source-provenance manifest but do not download corpus documents or
+run passage construction.
 
 ## Prelaunch decision
 
@@ -64,7 +65,7 @@ The watchdog smoke completed successfully on run
 showed terminal state `done` with `all_jobs_done`. Both private HF files were
 downloaded into a clean local directory and `sha256sum -c` passed.
 
-Shard 0001 and the remaining fan-out are pending.
+Shard 0001 passed. The remaining five-shard fan-out is pending.
 
 The first shard-0001 attempt (`mast-issue6-shard0001-r1`) failed before any
 download or model load because the pinned image defaulted to `/bin/sh`, which
@@ -91,3 +92,31 @@ completed successfully for $0.0114. Its dstack record contains a non-null
 transported repository code hash, the worker found the required project files,
 and the private checksum set restored cleanly. Cumulative spend before the
 shard-0001 `r3` attempt is $0.0842.
+
+The `r3` attempt then reached the 10-hour task limit after durably publishing
+286 of 291 vector batches. It cost $5.3326; no completed batch was recomputed.
+A short resume was prepared by reconstructing shard 0001 locally, reproducing
+the exact 74,349-passage manifest hash, sealing it, and clean-restoring it from
+the private bucket. The local chunk took 20:55.92 and peaked at 2,818,883,584
+bytes RSS.
+
+The first short resume (`r4`) never obtained a usable RunPod host and ended with
+`waiting_instance_limit_exceeded` for $0.1494. An EU-SE-1 retry (`r5`) then
+verified the passage artifact but failed before model load because the embed
+CLI also requires the validated corpus source manifest for cache provenance.
+It cost $0.0117. A canonical seven-shard provenance manifest was generated from
+the already validated local corpus, uploaded privately, clean-restored, and
+checksum-matched at
+`714f0b94c88235edd66323193df6b3e2ae70bd3431a1fc71bb0d88af2b7c0861`.
+
+The corrected EU-SE-1 A40 run (`mast-issue6-shard0001-r6`) restored the 286
+batches before loading Qwen, inferred only the final five, wrote the completion
+marker last, and uploaded checksummed result evidence. It completed for
+$0.1617. Cumulative Issue #6 spend is $5.7396, below the $7 stage cap. A cold-L1
+repeat restored all 291 batches with `cache=hit` and no model load. A CPU
+integrity probe then streamed all 291 batches twice with four passages allowed
+per document; both passes produced ranking hash
+`6fe4a273e6efa9a9b19d7588e45057326f7b442c3b34393d3f5cb2df7b8445d4`
+without concatenating the vector matrix. This passes the stage-1 gate. The
+probe is an index-integrity check, not a retrieval-quality evaluation or the
+final development-query full-index check.

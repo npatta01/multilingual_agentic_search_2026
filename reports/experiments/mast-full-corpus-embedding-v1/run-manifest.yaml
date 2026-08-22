@@ -2,7 +2,7 @@ experiment:
   id: mast-full-corpus-embedding-v1
   issue: 6
   run_date: 2026-08-21
-  status: preflight
+  status: stage_1_passed
   hypothesis: Six new independently cached physical shards plus the accepted shard-0000 cache can form one verified exact-search index without rechunking or re-embedding passages at query time.
 
 data:
@@ -61,6 +61,8 @@ cache:
   expected_llm_provider_calls: 0
   remote_capacity_allowance_gb: 12
   passage_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages
+  source_manifest_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/sources/source-manifest.json
+  source_manifest_sha256: 714f0b94c88235edd66323193df6b3e2ae70bd3431a1fc71bb0d88af2b7c0861
   embedding_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/embeddings/mast-embedding-cache-v1
 
 execution:
@@ -70,7 +72,22 @@ execution:
     distinct_lowest_offer_regions: [CA-MTL-1, EU-SE-1]
     multi_node_offer_available: false
   stage_1:
-    run_name: mast-issue6-shard0001-r3
+    run_name: mast-issue6-shard0001-r6
+    status: passed
+    cache_identity_sha256: 23643416fb101accdd02c55c534a955217d37e784f6ca801be990012b864f914
+    passage_count: 74349
+    passage_manifest_sha256: ab1a884af5e14a8281fe43049b8e296e8afa89fadb9f7a78f4c900c97607f0d3
+    passage_parquet_sha256: 3ddeed9edd5971b38d21db4926560ed38dac443db9dd5a4db00673f3ad70b022
+    embedding_batches: 291
+    restored_batches: 286
+    inferred_batches: 5
+    completion_marker_verified: true
+    cold_l1_restore_status: hit
+    final_run_cost_usd: 0.1617
+    total_cost_usd: 5.7396
+    repo_code_hash: 178e68f552d7c4038dec84df86a2bf50504d12042af4a175b92353f531db041d
+    result_checksums_sha256: eea94279495f70156e06c753426111c4340289266314f35d9c6505e1b9b8cf20
+    watchdog_sha256: 42da29a2230e6db9c4a1a887612126dda16c84b0c42769017e2a0f8b0a8f7c4f
     failed_attempts:
       - run_name: mast-issue6-shard0001-r1
         cause: missing_explicit_bash_entrypoint
@@ -82,11 +99,41 @@ execution:
         model_loaded: false
         data_downloaded: false
         cost_usd: 0.0258
+      - run_name: mast-issue6-shard0001-r3
+        cause: max_duration_exceeded_after_286_of_291_batches
+        model_loaded: true
+        completed_batches_persisted: 286
+        cost_usd: 5.3326
+      - run_name: mast-issue6-shard0001-r4
+        cause: runpod_waiting_instance_limit_exceeded
+        model_loaded: false
+        data_downloaded: false
+        cost_usd: 0.1494
+      - run_name: mast-issue6-shard0001-r5
+        cause: source_provenance_manifest_not_restored
+        model_loaded: false
+        passage_artifact_verified: true
+        cost_usd: 0.0117
     shards_chunked: ["0000", "0001"]
     shards_embedded: ["0001"]
     nodes: 1
     expected_embedding_rows: [55000, 80000]
     expected_artifact_batch_writes: [215, 313]
+    passage_preconstruction:
+      chunk_seconds: 1255.92
+      peak_rss_bytes: 2818883584
+      remote_restore_verified: true
+    exact_search_integrity:
+      status: passed
+      probe_kind: normalized_existing_passage_vector
+      query_sha256: 40b1af30d20018dea72ad6975e92a496f7cf301811791ca367ed4a1aeb91282e
+      ranking_sha256: 6fe4a273e6efa9a9b19d7588e45057326f7b442c3b34393d3f5cb2df7b8445d4
+      repeated: true
+      batch_reads_per_pass: 291
+      concatenated_vector_matrix: false
+      first_seconds: 1.4323
+      repeat_seconds: 1.3868
+      peak_rss_bytes: 2116829184
   fanout:
     run_names:
       - mast-issue6-shard0002-r1
@@ -135,13 +182,14 @@ cost:
   max_rate_usd_per_gpu_hour: 1.0
   fanout_max_concurrent_gpus: 5
   prior_issue_cost_excluded: true
-  actual_usd: 0.0842
+  actual_usd: 5.7396
 
 gates:
   local_preflight: passed
   declined_remote_preview: passed
   watchdog_smoke: passed
-  shard_0001: pending
+  shard_0001: passed
+  shard_0001_exact_search_integrity: passed
   fanout: pending
   full_index_integrity: pending
   clean_consumer_exact_search: pending
