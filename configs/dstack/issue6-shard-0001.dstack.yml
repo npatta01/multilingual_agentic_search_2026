@@ -1,0 +1,46 @@
+type: task
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+repos:
+  - local_path: ../..
+    path: /dstack/run/mast
+    if_exists: error
+name: mast-issue6-shard0001-r3
+nodes: 1
+image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  HF_CLI_MODE: direct
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /dstack/cache/mast-issue6-stage
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+commands:
+  - |
+    set -euo pipefail
+    python -m pip install --no-cache-dir -e . 'transformers==5.15.1'
+    python -c 'import torch; assert torch.cuda.is_available()'
+    hf auth whoami >/dev/null
+    python scripts/prepare_issue6_shards.py --preflight
+    python scripts/verify_full_index.py --preflight
+    python scripts/prepare_issue6_shards.py --shard 0000
+    mast-retrieval chunk --config configs/pilot.toml --shard 0000 --tokens 2048
+    python -c 'import json; p=json.load(open("artifacts/private/passages/shard-0000/tokens-2048.manifest.json")); assert p["manifest_sha256"] == "91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c"'
+    hf buckets sync artifacts/private/passages/shard-0000 \
+      hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages/shard-0000
+    bash scripts/run_issue6_embedding_shard.sh 0001
+resources:
+  gpu:
+    vendor: nvidia
+    count: 1
+    memory: 48GB..
+  memory: 32GB..
+  disk: 100GB
+backends: [runpod, vastai]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 30m
+max_duration: 10h

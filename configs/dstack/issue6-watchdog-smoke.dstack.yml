@@ -1,0 +1,41 @@
+type: task
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+repos:
+  - local_path: ../..
+    path: /dstack/run/mast
+    if_exists: error
+name: mast-issue6-watchdog-smoke-r3
+nodes: 1
+image: python:3.12-slim
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+commands:
+  - |
+    set -euo pipefail
+    test -f pyproject.toml
+    test -f scripts/run_issue6_embedding_shard.sh
+    python -m pip install --no-cache-dir 'huggingface-hub==1.28.0'
+    result_dir=/tmp/mast-issue6-smoke
+    mkdir -p "$result_dir"
+    printf '%s\n' 'mast-issue6-watchdog-smoke-v1' > "$result_dir/result.txt"
+    (
+      cd "$result_dir"
+      sha256sum result.txt > SHA256SUMS
+      sha256sum -c SHA256SUMS
+    )
+    hf auth whoami >/dev/null
+    hf buckets sync "$result_dir" \
+      "hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/$DSTACK_RUN_NAME"
+resources:
+  cpu: 2..
+  memory: 32GB..
+  disk: 100GB
+  gpu:
+    vendor: nvidia
+    count: 1
+    memory: 48GB..
+backends: [runpod, vastai]
+max_price: 1.00
+max_duration: 10m

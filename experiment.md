@@ -25,6 +25,15 @@ or organizer-comparable result.
 
 ## Active / unmerged
 
+- The issue #6 full-corpus embedding run passed. All seven private passage and
+  embedding shards restored into an empty consumer layout without corpus
+  inference or rechunking. The typed inventory verified 100,195 unique
+  documents and 488,083 unique passages, and repeated streaming exact search
+  produced an identical ranking digest across 1,909 batch reads per pass. That
+  integrity search allowed four passages per document; it does not change the
+  retained two-passage boundary for the next reranker screen. Total dstack
+  spend was $26.1327 against the $36 cap. Sanitized evidence is recorded in
+  [`reports/experiments/mast-full-corpus-embedding-v1/notes.md`](reports/experiments/mast-full-corpus-embedding-v1/notes.md).
 - The issue #8 shard-0000 regression passed all three hard gates: canonical
   cache restoration without inference, retained retrieval within tolerance,
   and deterministic streaming search across seven addressed manifests. The

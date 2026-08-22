@@ -1,0 +1,287 @@
+experiment:
+  id: mast-full-corpus-embedding-v1
+  issue: 6
+  run_date: 2026-08-21
+  status: passed
+  hypothesis: Six new independently cached physical shards plus the accepted shard-0000 cache can form one verified exact-search index without rechunking or re-embedding passages at query time.
+
+data:
+  corpus_id: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  document_count: 100195
+  shards:
+    - {shard: "0000", sha256: 7c07f9e23b1ca548110fd831714cadc67d44db5223bace6e45fcaa795d3153d0, bytes: 218510750, documents: 14314}
+    - {shard: "0001", sha256: e92d8202e0f656a85b262153dbcd22ecf80ea2d0c96d9884f9c8e25480b869ab, bytes: 271758203, documents: 14314}
+    - {shard: "0002", sha256: 0e4113a4503342527258d8f2c49877747435f3e65bfe1f7306b4f488c8d225fe, bytes: 257605847, documents: 14314}
+    - {shard: "0003", sha256: 0ceea5e703332a2e3ce700f641273400d84583fad84b659d3248ed06d3a9fef3, bytes: 239125125, documents: 14314}
+    - {shard: "0004", sha256: 15b62914ddc3de6946893c770f07d5d84d29646e833ca1447955668f2b57940c, bytes: 259072824, documents: 14313}
+    - {shard: "0005", sha256: a9a75708ad37c522e93a774e5a968a3129e12b0559971c8f950a5628e0201df0, bytes: 257706279, documents: 14313}
+    - {shard: "0006", sha256: 290062b60c1a6ebba7d5469a37a431f0a2596e68788295284b1b2d35db07b62c, bytes: 257801458, documents: 14313}
+  expected_passages_per_new_shard: [55000, 80000]
+  final_holdout_opened: false
+
+system:
+  model: Qwen/Qwen3-Embedding-8B
+  model_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  inference_dtype: float16
+  output_dtype: float32
+  model_batch_size: 4
+  artifact_batch_size: 256
+  embedding_dimension: 4096
+  pooling: model_card
+  normalization: true
+  passage_tokens: 2048
+  passage_overlap_tokens: 256
+  chunker: semantic-text-splitter==0.32.0
+  clean_consumer_query_count: 1
+  top_documents: 100
+  passages_per_document: 4
+  search: exact_streaming
+  runtime:
+    image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+    python: "3.12"
+    transformers: 5.15.1
+    gpu: NVIDIA 48GB compatible set
+    max_duration: 10h
+    no_capacity_retry: 30m
+  launch_commit: 273aa01c2567f07374bb2ef079efbbd20c721722
+
+cache:
+  bucket: Npatta01/mast-2026-artifacts
+  private_verified: true
+  namespace: mast-2026-v1
+  schema: mast-embedding-cache-v1
+  reused_shard: "0000"
+  reused_identity_sha256: e90a0157d126747164403812449ed476a8534baa7868d4bd36c057af811c235e
+  reused_passage_manifest_sha256: 91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c
+  reused_shard_passage_count: 63228
+  reused_shard_embedding_batches: 247
+  expected_new_shards: ["0001", "0002", "0003", "0004", "0005", "0006"]
+  expected_cache_status: [miss, resume]
+  expected_model_loads_per_uncached_shard: 1
+  expected_llm_provider_calls: 0
+  remote_capacity_allowance_gb: 12
+  passage_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages
+  source_manifest_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/sources/source-manifest.json
+  source_manifest_sha256: 714f0b94c88235edd66323193df6b3e2ae70bd3431a1fc71bb0d88af2b7c0861
+  embedding_uri_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/embeddings/mast-embedding-cache-v1
+
+execution:
+  declined_preview:
+    eligible_single_node_offers: 11
+    lowest_offer_usd_per_hour: 0.44
+    distinct_lowest_offer_regions: [CA-MTL-1, EU-SE-1]
+    multi_node_offer_available: false
+  stage_1:
+    run_name: mast-issue6-shard0001-r6
+    status: passed
+    cache_identity_sha256: 23643416fb101accdd02c55c534a955217d37e784f6ca801be990012b864f914
+    passage_count: 74349
+    passage_manifest_sha256: ab1a884af5e14a8281fe43049b8e296e8afa89fadb9f7a78f4c900c97607f0d3
+    passage_parquet_sha256: 3ddeed9edd5971b38d21db4926560ed38dac443db9dd5a4db00673f3ad70b022
+    embedding_batches: 291
+    restored_batches: 286
+    inferred_batches: 5
+    completion_marker_verified: true
+    cold_l1_restore_status: hit
+    final_run_cost_usd: 0.1617
+    total_cost_usd: 5.7396
+    repo_code_hash: 178e68f552d7c4038dec84df86a2bf50504d12042af4a175b92353f531db041d
+    result_checksums_sha256: eea94279495f70156e06c753426111c4340289266314f35d9c6505e1b9b8cf20
+    watchdog_sha256: 42da29a2230e6db9c4a1a887612126dda16c84b0c42769017e2a0f8b0a8f7c4f
+    failed_attempts:
+      - run_name: mast-issue6-shard0001-r1
+        cause: missing_explicit_bash_entrypoint
+        model_loaded: false
+        data_downloaded: false
+        cost_usd: 0.0243
+      - run_name: mast-issue6-shard0001-r2
+        cause: missing_explicit_repository_transport
+        model_loaded: false
+        data_downloaded: false
+        cost_usd: 0.0258
+      - run_name: mast-issue6-shard0001-r3
+        cause: max_duration_exceeded_after_286_of_291_batches
+        model_loaded: true
+        completed_batches_persisted: 286
+        cost_usd: 5.3326
+      - run_name: mast-issue6-shard0001-r4
+        cause: runpod_waiting_instance_limit_exceeded
+        model_loaded: false
+        data_downloaded: false
+        cost_usd: 0.1494
+      - run_name: mast-issue6-shard0001-r5
+        cause: source_provenance_manifest_not_restored
+        model_loaded: false
+        passage_artifact_verified: true
+        cost_usd: 0.0117
+    shards_chunked: ["0000", "0001"]
+    shards_embedded: ["0001"]
+    nodes: 1
+    expected_embedding_rows: [55000, 80000]
+    expected_artifact_batch_writes: [215, 313]
+    passage_preconstruction:
+      chunk_seconds: 1255.92
+      peak_rss_bytes: 2818883584
+      remote_restore_verified: true
+    exact_search_integrity:
+      status: passed
+      probe_kind: normalized_existing_passage_vector
+      query_sha256: 40b1af30d20018dea72ad6975e92a496f7cf301811791ca367ed4a1aeb91282e
+      ranking_sha256: 6fe4a273e6efa9a9b19d7588e45057326f7b442c3b34393d3f5cb2df7b8445d4
+      repeated: true
+      batch_reads_per_pass: 291
+      concatenated_vector_matrix: false
+      first_seconds: 1.4323
+      repeat_seconds: 1.3868
+      peak_rss_bytes: 2116829184
+  fanout:
+    run_names:
+      - mast-issue6-shard0002-r2
+      - mast-issue6-shard0003-r2
+      - mast-issue6-shard0004-r2
+      - mast-issue6-shard0005-r2
+      - mast-issue6-shard0006-r2
+    prior_attempt:
+      watchdog_reason: transient_malformed_control_plane
+      watchdog_action: terminated_all_runs
+      cost_usd: 3.3015
+      cumulative_issue_cost_usd: 9.0411
+      checkpoints:
+        - {shard: "0002", identity_sha256: 78cc2a025d4c206e8ea31cbcbb6ad00860ddf1b71a243b564782d489a139a7b9, batches: 49, expected_batches: 274, rows_completed: 12544, cost_usd: 0.7640}
+        - {shard: "0003", identity_sha256: bf0ce48a87259e8cdb66a80a74e94f0331a178ca77485a59fe3e7d9631660ce2, batches: 47, expected_batches: 259, rows_completed: 12032, cost_usd: 0.6342}
+        - {shard: "0004", identity_sha256: 4b7c01d6b550a58ea045ac9a2369876dbd8eb4899d97343bbd646e204d9f1681, batches: 45, expected_batches: 280, rows_completed: 11520, cost_usd: 0.6344}
+        - {shard: "0005", identity_sha256: 7a2b2b9f32f4daa90b774ee24468150536a80a0d05ad6e778f117da8b7d9ff3b, batches: 46, expected_batches: 272, rows_completed: 11776, cost_usd: 0.6343}
+        - {shard: "0006", identity_sha256: 8fa66a1936ad8ea707378b24164a250406f26b84203c55c1bc25c834db74e549, batches: 46, expected_batches: 286, rows_completed: 11776, cost_usd: 0.6346}
+    watchdog:
+      control_plane_failure_limit: 3
+      poll_seconds: 30
+      maximum_blind_window_seconds: 90
+      valid_poll_resets_failure_count: true
+      monitoring_gap_recorded: true
+      last_observed_issue_total_cost_usd: 17.6529
+      final_cost_reconciled_from_dstack: true
+    shards_embedded: ["0002", "0003", "0004", "0005", "0006"]
+    nodes_per_run: 1
+    maximum_concurrent_runs: 5
+    passage_preconstruction:
+      location: local_cpu_host
+      maximum_concurrent_shards: 4
+      canonical_chunker_unchanged: true
+      sealed_before_gpu_launch: true
+      gpu_workers_restore_only: true
+      status: passed
+      shards:
+        - {shard: "0002", passage_count: 70078, manifest_sha256: 975d8449e2595c024611d2529ec6f797f99e3cfc2a3134b4d66f4d08089ed88d, parquet_sha256: 382ee3d8853519eacec0c0334ffd8e9a50572fa9f95fb57b7982c44a3e9ac88a, chunk_seconds: 1483.41, peak_rss_bytes: 3226198016, remote_restore_verified: true}
+        - {shard: "0003", passage_count: 66096, manifest_sha256: 7676b3ea2613509af45a0a2846c672a27e8419fdda9268a82417623d6ed251cf, parquet_sha256: e19de4593bd7b48ec672fb6941e9bd51e64e9a847ac0768c83b8b2fed89b0ee8, chunk_seconds: 1528.48, peak_rss_bytes: 2913333248, remote_restore_verified: true}
+        - {shard: "0004", passage_count: 71649, manifest_sha256: f13fdbabd2232a2bc537820b7703065afa121d41a0020b78dd23e1e34c7fae79, parquet_sha256: 96344c17ebf8c30d9637463a889373965b79a95af6ef5421312fad1e0ef3d46c, chunk_seconds: 1485.15, peak_rss_bytes: 2708258816, remote_restore_verified: true}
+        - {shard: "0005", passage_count: 69630, manifest_sha256: ccfa2d01716d66fa5dcd669ed7495457706a4ce16a85e238fdcdc1dca16a10bd, parquet_sha256: 204a297416d8e3df3c37b922c00213fe89dbef0c42245f0f3a1e99736c30fd10, chunk_seconds: 1311.62, peak_rss_bytes: 2756395008, remote_restore_verified: true}
+        - {shard: "0006", passage_count: 73053, manifest_sha256: 895ac36342e591db47563798605588b3b344d90ac3352ab79ad73a83127c5c4b, parquet_sha256: fcf64a49467e21f2622dfb00886501950cdbcf31209321d890f5cc5dad44dfe8, chunk_seconds: 1339.00, peak_rss_bytes: 2765590528, remote_restore_verified: true}
+    result:
+      status: passed
+      gross_wall_seconds: 26438.405456
+      cost_usd: 17.0916
+      runs:
+        - {run_name: mast-issue6-shard0002-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.0129}
+        - {run_name: mast-issue6-shard0003-r2, status: done, termination_reason: all_jobs_done, cost_usd: 2.7721}
+        - {run_name: mast-issue6-shard0004-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.2302}
+        - {run_name: mast-issue6-shard0005-r2, status: done, termination_reason: all_jobs_done, cost_usd: 4.2975}
+        - {run_name: mast-issue6-shard0006-r2, status: done, termination_reason: all_jobs_done, cost_usd: 3.7789}
+      embedding_batches: 1371
+      completion_markers_verified: 5
+      remote_result_checksums_verified: true
+  full_index:
+    status: passed
+    shard_count: 7
+    document_count: 100195
+    passage_count: 488083
+    embedding_batches: 1909
+    passage_bytes: 1861262966
+    embedding_npy_bytes: 7996996224
+    global_manifest_sha256: fbd974b5a6a8f327e565632d91917c977cda357731ced1f3caddc789998a3bb2
+    clean_l1_restore_hits: 7
+    corpus_model_calls: 0
+    passages_rechunked: false
+    inventory_seconds: 18.47
+    inventory_peak_rss_bytes: 8538693632
+  clean_consumer_exact_search:
+    status: passed
+    runtime: local_rocm
+    runtime_image: docker.io/rocm/pytorch@sha256:4449f856653602317e4101a76fce599c7fcd58ccec2e539951fce5f73083179e
+    query_selection: frozen_development_english_screen_first
+    query_sha256: c2d1f46da00e5a47b624455725c3a736c0f6ca8e87d2fa94325241e2373c1ca0
+    query_embedding_attempts: 2
+    query_embedding_failed_attempts: 1
+    ranking_sha256: 34027536625424fb621afb122ee8f0342dd506b1ac3b7b8644e782004a315c5f
+    repeat_ranking_sha256: 34027536625424fb621afb122ee8f0342dd506b1ac3b7b8644e782004a315c5f
+    deterministic: true
+    batch_reads_per_pass: 1909
+    streaming: true
+    concatenated_vector_matrix: false
+    maximum_vector_batch_rows: 256
+    maximum_vector_batch_bytes: 4194304
+    search_only_peak_rss_recorded: false
+    memory_bound_evidence: streaming_single_batch_without_corpus_concatenation
+    first_seconds: 9.846278697950765
+    repeat_seconds: 7.82672127999831
+    process_peak_rss_bytes_including_query_model: 31270367232
+    result_sha256: f8ba6b6fec3c740e7b395291e975e3da71045de1f20600ed036c5d5b82ac656b
+    evidence_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue6-full-index-r1
+    evidence_checksums_sha256: d205a02de534005638c6bc41d4cfe3793bc9e4f77abaa245b6d1191852eb50c1
+    remote_checksums_verified: true
+  watchdog_smoke:
+    run_name: mast-issue6-watchdog-smoke-r1
+    status: passed
+    terminal_state: done
+    termination_reason: all_jobs_done
+    cost_usd: 0.0109
+    watchdog_stop_requested: true
+    result_sha256: 253fbec1861086f94b046eb2da78e4c977acebaae7f13a785ccef076972ed3e7
+    checksums_sha256: 1bf717d3a0d78ac8c565ed735e9056a1ef95541c5e1d634432475b7619f417dd
+    watchdog_sha256: 74c6badde8d335b123c87229f10bfcb666a22b69d2ce1ebfd12e8555119d43a1
+    bash_entrypoint_regression_run: mast-issue6-watchdog-smoke-r2
+    bash_entrypoint_regression_status: passed
+    bash_entrypoint_regression_cost_usd: 0.0118
+    repository_transport_regression_run: mast-issue6-watchdog-smoke-r3
+    repository_transport_regression_status: passed
+    repository_transport_regression_cost_usd: 0.0114
+    repository_transport_code_sha256: c531583c2fce7823d50e2b8642c3052e1e11203c7f4ea6cd7db9f6011752b7e3
+
+cost:
+  currency: USD
+  stage_1_cap_usd: 7.0
+  global_cap_usd: 36.0
+  max_rate_usd_per_gpu_hour: 1.0
+  fanout_max_concurrent_gpus: 5
+  prior_issue_cost_excluded: true
+  actual_usd: 26.1327
+  actual_gpu_hours: 50.1226
+  all_named_runs_reconciled_from_dstack: true
+  components_usd:
+    stage_including_smokes_and_shard_0001_attempts: 5.7396
+    terminated_fanout: 3.3015
+    completed_fanout: 17.0916
+
+gates:
+  local_preflight: passed
+  declined_remote_preview: passed
+  watchdog_smoke: passed
+  shard_0001: passed
+  shard_0001_exact_search_integrity: passed
+  fanout: passed_with_monitoring_gap
+  full_index_integrity: passed
+  clean_consumer_exact_search: passed
+  teardown: passed
+
+decision:
+  issue_7_unblocked: true
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  candidate_rows_committed: false
+  credentials_committed: false
+  raw_logs_committed: false
+  final_holdout_opened: false
