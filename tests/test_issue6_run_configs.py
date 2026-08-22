@@ -80,6 +80,28 @@ def test_stage_and_fanout_freeze_bounded_gpu_tasks() -> None:
         )
 
 
+def test_fanout_resume_configs_preserve_cache_identity_and_limits() -> None:
+    for shard in ("0002", "0003", "0004", "0005", "0006"):
+        original = _config(f"issue6-shard-{shard}.dstack.yml")
+        resume = _config(f"issue6-shard-{shard}-resume.dstack.yml")
+
+        assert resume["name"] == f"mast-issue6-shard{shard}-r2"
+        assert resume["env"]["MAST_EXPECTED_PASSAGE_HASH"] == original["env"][
+            "MAST_EXPECTED_PASSAGE_HASH"
+        ]
+        assert resume["env"]["MAST_ARTIFACT_CACHE_DIR"] == (
+            f"/dstack/cache/mast-issue6-{shard}-r2"
+        )
+        assert resume["nodes"] == 1
+        assert resume["max_duration"] == "10h"
+        assert resume["max_price"] == 1.0
+        assert resume["backends"] == ["runpod", "vastai"]
+        assert resume["retry"] == {
+            "on_events": ["no-capacity"],
+            "duration": "30m",
+        }
+
+
 def test_bounded_smoke_uploads_checksummed_evidence() -> None:
     smoke = _config("issue6-watchdog-smoke.dstack.yml")
 
@@ -153,13 +175,13 @@ def test_run_manifest_records_exact_sources_and_revised_budget() -> None:
         (REPORT_ROOT / "run-manifest.yaml").read_text(encoding="utf-8")
     )
 
-    assert manifest["experiment"]["status"] == "stage_1_passed"
+    assert manifest["experiment"]["status"] == "fanout_resuming"
     assert manifest["data"]["document_count"] == 100_195
     assert len(manifest["data"]["shards"]) == 7
     assert manifest["cost"]["stage_1_cap_usd"] == 7.0
     assert manifest["cost"]["global_cap_usd"] == 36.0
     assert manifest["cost"]["fanout_max_concurrent_gpus"] == 5
-    assert manifest["cost"]["actual_usd"] == 5.7396
+    assert manifest["cost"]["actual_usd"] == 9.0411
     assert manifest["gates"]["shard_0001"] == "passed"
     assert manifest["cache"]["reused_shard"] == "0000"
     assert manifest["cache"]["expected_new_shards"] == [

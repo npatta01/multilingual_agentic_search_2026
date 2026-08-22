@@ -120,3 +120,19 @@ per document; both passes produced ranking hash
 without concatenating the vector matrix. This passes the stage-1 gate. The
 probe is an index-integrity check, not a retrieval-quality evaluation or the
 final development-query full-index check.
+
+The first five-shard fan-out started five independent GPUs and every worker
+restored and verified its sealed passages before loading Qwen. A single empty
+`dstack ps` response then caused the original watchdog to classify the control
+plane as malformed and explicitly terminate all five healthy workers. This was
+not a workload, cache, GPU, or cost-cap failure. The attempt cost $3.3015,
+bringing cumulative Issue #6 spend to $9.0411. The private HF cache retained
+233 completed vector batches: 49, 47, 45, 46, and 46 for shards 0002 through
+0006 respectively.
+
+The watchdog now tolerates two consecutive malformed or missing-run polls,
+resets the counter after any valid poll, and stops on the third. At the frozen
+30-second polling interval this bounds unobserved control-plane time to 90
+seconds. Targeted tests cover recovery, counter reset, and the three-strike
+failure boundary. The `r2` fan-out resumes the same cache identities and does
+not recompute those 233 batches.

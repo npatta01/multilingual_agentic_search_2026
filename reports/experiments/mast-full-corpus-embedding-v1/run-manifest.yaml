@@ -2,7 +2,7 @@ experiment:
   id: mast-full-corpus-embedding-v1
   issue: 6
   run_date: 2026-08-21
-  status: stage_1_passed
+  status: fanout_resuming
   hypothesis: Six new independently cached physical shards plus the accepted shard-0000 cache can form one verified exact-search index without rechunking or re-embedding passages at query time.
 
 data:
@@ -136,11 +136,27 @@ execution:
       peak_rss_bytes: 2116829184
   fanout:
     run_names:
-      - mast-issue6-shard0002-r1
-      - mast-issue6-shard0003-r1
-      - mast-issue6-shard0004-r1
-      - mast-issue6-shard0005-r1
-      - mast-issue6-shard0006-r1
+      - mast-issue6-shard0002-r2
+      - mast-issue6-shard0003-r2
+      - mast-issue6-shard0004-r2
+      - mast-issue6-shard0005-r2
+      - mast-issue6-shard0006-r2
+    prior_attempt:
+      watchdog_reason: transient_malformed_control_plane
+      watchdog_action: terminated_all_runs
+      cost_usd: 3.3015
+      cumulative_issue_cost_usd: 9.0411
+      checkpoints:
+        - {shard: "0002", identity_sha256: 78cc2a025d4c206e8ea31cbcbb6ad00860ddf1b71a243b564782d489a139a7b9, batches: 49, expected_batches: 274, rows_completed: 12544, cost_usd: 0.7640}
+        - {shard: "0003", identity_sha256: bf0ce48a87259e8cdb66a80a74e94f0331a178ca77485a59fe3e7d9631660ce2, batches: 47, expected_batches: 259, rows_completed: 12032, cost_usd: 0.6342}
+        - {shard: "0004", identity_sha256: 4b7c01d6b550a58ea045ac9a2369876dbd8eb4899d97343bbd646e204d9f1681, batches: 45, expected_batches: 280, rows_completed: 11520, cost_usd: 0.6344}
+        - {shard: "0005", identity_sha256: 7a2b2b9f32f4daa90b774ee24468150536a80a0d05ad6e778f117da8b7d9ff3b, batches: 46, expected_batches: 272, rows_completed: 11776, cost_usd: 0.6343}
+        - {shard: "0006", identity_sha256: 8fa66a1936ad8ea707378b24164a250406f26b84203c55c1bc25c834db74e549, batches: 46, expected_batches: 286, rows_completed: 11776, cost_usd: 0.6346}
+    watchdog:
+      control_plane_failure_limit: 3
+      poll_seconds: 30
+      maximum_blind_window_seconds: 90
+      valid_poll_resets_failure_count: true
     shards_embedded: ["0002", "0003", "0004", "0005", "0006"]
     nodes_per_run: 1
     maximum_concurrent_runs: 5
@@ -182,7 +198,7 @@ cost:
   max_rate_usd_per_gpu_hour: 1.0
   fanout_max_concurrent_gpus: 5
   prior_issue_cost_excluded: true
-  actual_usd: 5.7396
+  actual_usd: 9.0411
 
 gates:
   local_preflight: passed

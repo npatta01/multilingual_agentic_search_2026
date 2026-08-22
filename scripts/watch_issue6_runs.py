@@ -17,6 +17,7 @@ from typing import Any
 _DSTACK_COMMAND = "uvx --from dstack==0.20.29 dstack"
 _DONE = frozenset({"done"})
 _FAILED = frozenset({"failed", "terminated", "aborted"})
+_CONTROL_PLANE_FAILURE_LIMIT = 3
 
 
 def _write_events(path: Path, events: Sequence[Mapping[str, Any]]) -> None:
@@ -90,6 +91,7 @@ def watch_runs(
         raise ValueError("watchdog arguments are invalid")
     events: list[dict[str, Any]] = []
     stopped: set[str] = set()
+    consecutive_control_plane_failures = 0
 
     def stop_all() -> None:
         for name in names:
@@ -110,6 +112,7 @@ def watch_runs(
             reason = "malformed_control_plane"
             rows = {}
         else:
+            consecutive_control_plane_failures = 0
             current_cost = sum(cost for _status, cost in rows.values())
             total_cost = prior_cost_usd + current_cost
             statuses = {name: rows[name][0] for name in names}
@@ -136,6 +139,24 @@ def watch_runs(
             )
             _write_events(output_path, events)
             if reason == "running":
+                sleeper(poll_seconds)
+                continue
+        if rows == {}:
+            consecutive_control_plane_failures += 1
+            if consecutive_control_plane_failures < _CONTROL_PLANE_FAILURE_LIMIT:
+                events.append(
+                    {
+                        "observed_at_epoch": observed_at,
+                        "reason": "control_plane_retry",
+                        "statuses": {},
+                        "prior_cost_usd": prior_cost_usd,
+                        "global_cap_usd": global_cap_usd,
+                        "consecutive_control_plane_failures": (
+                            consecutive_control_plane_failures
+                        ),
+                    }
+                )
+                _write_events(output_path, events)
                 sleeper(poll_seconds)
                 continue
         if not events or events[-1].get("reason") != reason:

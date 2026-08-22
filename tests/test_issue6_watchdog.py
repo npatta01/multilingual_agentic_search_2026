@@ -37,8 +37,10 @@ class FakeCommands:
     def __init__(self, snapshots: list[str]) -> None:
         self.snapshots = iter(snapshots)
         self.stops: list[str] = []
+        self.ps_calls = 0
 
     def ps(self) -> str:
+        self.ps_calls += 1
         return next(self.snapshots)
 
     def stop(self, run_name: str) -> None:
@@ -125,7 +127,7 @@ def test_invalid_control_plane_is_a_stopping_failure(
     tmp_path: Path, snapshot: str, reason: str
 ) -> None:
     module = _script()
-    commands = FakeCommands([snapshot])
+    commands = FakeCommands([snapshot, snapshot, snapshot])
 
     result = module.watch_runs(
         ("one",),
@@ -141,8 +143,78 @@ def test_invalid_control_plane_is_a_stopping_failure(
     )
 
     assert result == 1
+    assert commands.ps_calls == 3
     assert commands.stops == ["one"]
     assert reason in (tmp_path / "watch.jsonl").read_text()
+
+
+def test_single_transient_control_plane_failure_recovers_without_stopping(
+    tmp_path: Path,
+) -> None:
+    module = _script()
+    commands = FakeCommands(
+        [
+            _payload(("one", "running", 1.0)),
+            "not json",
+            _payload(("one", "done", 1.5)),
+        ]
+    )
+
+    result = module.watch_runs(
+        ("one",),
+        global_cap_usd=10.0,
+        prior_cost_usd=0.0,
+        deadline_epoch=10.0,
+        output_path=tmp_path / "watch.jsonl",
+        ps=commands.ps,
+        stop=commands.stop,
+        now=lambda: 1.0,
+        sleeper=lambda _seconds: None,
+        poll_seconds=0.01,
+    )
+
+    assert result == 0
+    assert commands.ps_calls == 3
+    assert commands.stops == ["one"]
+    events = [
+        json.loads(line)
+        for line in (tmp_path / "watch.jsonl").read_text().splitlines()
+    ]
+    assert [event["reason"] for event in events] == [
+        "running",
+        "control_plane_retry",
+        "all_done",
+    ]
+
+
+def test_valid_poll_resets_control_plane_failure_count(tmp_path: Path) -> None:
+    module = _script()
+    commands = FakeCommands(
+        [
+            "not json",
+            _payload(("one", "running", 1.0)),
+            "not json",
+            "not json",
+            _payload(("one", "done", 1.5)),
+        ]
+    )
+
+    result = module.watch_runs(
+        ("one",),
+        global_cap_usd=10.0,
+        prior_cost_usd=0.0,
+        deadline_epoch=10.0,
+        output_path=tmp_path / "watch.jsonl",
+        ps=commands.ps,
+        stop=commands.stop,
+        now=lambda: 1.0,
+        sleeper=lambda _seconds: None,
+        poll_seconds=0.01,
+    )
+
+    assert result == 0
+    assert commands.ps_calls == 5
+    assert commands.stops == ["one"]
 
 
 def test_evidence_never_contains_environment_or_control_plane_payload(
