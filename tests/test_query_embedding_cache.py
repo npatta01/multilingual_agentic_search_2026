@@ -45,6 +45,8 @@ def _identity(
         query_instruction="instruction",
         query_template="Instruct: {instruction}\\nQuery:{text}",
         normalize=True,
+        inference_dtype="float16",
+        model_batch_size=4,
         dimension=2,
         output_dtype="float32",
         text_sha256=text_hashes,
@@ -81,3 +83,35 @@ def test_query_embedding_cache_rejects_provenance_and_domain_mismatches() -> Non
             identity,
             np.asarray([[2.0, 0.0], [0.0, 1.0]], dtype=np.float32),
         )
+
+
+def test_query_embedding_identity_includes_inference_dtype_and_batch_size() -> None:
+    common = dict(
+        model_id="Qwen/Qwen3-Embedding-8B",
+        model_revision="1" * 40,
+        tokenizer_revision="1" * 40,
+        query_instruction="instruction",
+        query_template="Instruct: {instruction}\\nQuery:{text}",
+        normalize=True,
+        dimension=2,
+        output_dtype="float32",
+        text_sha256=("a" * 64,),
+    )
+
+    fp16_batch4 = QueryEmbeddingIdentity(
+        **common, inference_dtype="float16", model_batch_size=4
+    )
+    fp32_batch4 = QueryEmbeddingIdentity(
+        **common, inference_dtype="float32", model_batch_size=4
+    )
+    fp16_batch8 = QueryEmbeddingIdentity(
+        **common, inference_dtype="float16", model_batch_size=8
+    )
+
+    assert len(
+        {
+            fp16_batch4.fingerprint(),
+            fp32_batch4.fingerprint(),
+            fp16_batch8.fingerprint(),
+        }
+    ) == 3

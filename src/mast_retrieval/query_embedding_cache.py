@@ -13,7 +13,7 @@ import numpy as np
 
 from mast_retrieval.artifact_store import ArtifactStoreLike, ArtifactValidationError
 
-_SCHEMA = "mast-query-embedding-cache-v1"
+_SCHEMA = "mast-query-embedding-cache-v2"
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _PATH_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -29,6 +29,8 @@ class QueryEmbeddingIdentity:
     query_instruction: str
     query_template: str
     normalize: bool
+    inference_dtype: str
+    model_batch_size: int
     dimension: int
     output_dtype: str
     text_sha256: tuple[str, ...]
@@ -42,6 +44,10 @@ class QueryEmbeddingIdentity:
             raise ValueError("query embedding revisions must be immutable commits")
         if type(self.dimension) is not int or self.dimension <= 0:
             raise ValueError("query embedding dimension must be positive")
+        if self.inference_dtype not in {"float16", "bfloat16", "float32"}:
+            raise ValueError("query embedding inference dtype is invalid")
+        if type(self.model_batch_size) is not int or self.model_batch_size <= 0:
+            raise ValueError("query embedding model batch size must be positive")
         if self.output_dtype != "float32":
             raise ValueError("query embedding output dtype must be float32")
         if not self.text_sha256 or any(

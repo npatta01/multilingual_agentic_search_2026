@@ -66,6 +66,8 @@ RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
 PLANNER_MODEL = "google/gemini-3.7-flash"
 PLANNER_ENDPOINT_REVISION = "google/gemini-3.7-flash-20260813"
 JUDGE_MODEL = PLANNER_MODEL
+FALLBACK_JUDGE_MODEL = "openai/gpt-5.4-mini"
+FALLBACK_JUDGE_ENDPOINT_REVISION = "openai/gpt-5.4-mini-20260317"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_ENDPOINTS_URL = (
     "https://openrouter.ai/api/v1/models/google/gemini-3.7-flash/endpoints"
@@ -78,6 +80,8 @@ TOP_DOCUMENTS = 100
 PASSAGES_PER_DOCUMENT = 2
 RERANKER_INPUT_LIMIT = 200
 FINAL_DEPTH = 20
+QUERY_EMBEDDING_INFERENCE_DTYPE = "float16"
+QUERY_EMBEDDING_BATCH_SIZE = 4
 RERANKER_MAX_TOKENS = 4096
 RERANKER_BATCH_SIZE = 4
 PLANNER_COST_CAP_USD = 0.10
@@ -146,6 +150,13 @@ class JudgeRecord(msgspec.Struct, frozen=True):
     latency_seconds: float
     usage: dict[str, Any]
     judgment: Judgment
+
+
+class JudgeSafetyBlock(RuntimeError):
+    def __init__(self, *, provider_calls: int, reported_cost: float) -> None:
+        super().__init__("judge provider blocked prohibited content")
+        self.provider_calls = provider_calls
+        self.reported_cost = reported_cost
 
 
 PLANNER_RESPONSE_SCHEMA = {
@@ -394,6 +405,18 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
             "agreement_sample_size": AGREEMENT_SAMPLE_SIZE,
             "binary_agreement_minimum": AGREEMENT_BINARY_MINIMUM,
             "quadratic_weighted_kappa_minimum": AGREEMENT_KAPPA_MINIMUM,
+            "safety_block_policy": "rejudge_all_pooled_passages_for_question",
+            "safety_fallback": {
+                "model": FALLBACK_JUDGE_MODEL,
+                "endpoint_revision": FALLBACK_JUDGE_ENDPOINT_REVISION,
+                "upstream_provider": "Azure",
+                "provider_route": "azure",
+                "provider_fallbacks": False,
+                "require_parameters": False,
+                "cache_schema": "mast-pointwise-passage-judge-fallback-v1",
+                "normal_max_tokens": 400,
+                "repair_max_tokens": 1000,
+            },
         },
         "metrics": {
             "primary": "paired_delta_judged_precision_at_10_relevance_gte_2_post_rerank",
@@ -514,7 +537,14 @@ def _planner_body(question: str, *, repair: bool) -> dict[str, Any]:
 
 
 def _judge_body(
-    question: str, passage: str, *, seed: int, repair: bool
+    question: str,
+    passage: str,
+    *,
+    seed: int,
+    repair: bool,
+    model: str = JUDGE_MODEL,
+    provider_options: Mapping[str, Any] | None = None,
+    max_tokens: int | None = None,
 ) -> dict[str, Any]:
     prompt = JUDGE_SYSTEM_PROMPT
     if repair:
@@ -523,7 +553,7 @@ def _judge_body(
             "judgment matching the schema exactly.\n"
         )
     return {
-        "model": JUDGE_MODEL,
+        "model": model,
         "messages": [
             {"role": "system", "content": prompt},
             {
@@ -534,9 +564,9 @@ def _judge_body(
         "response_format": JUDGE_RESPONSE_SCHEMA,
         "reasoning": {"effort": "low"},
         "temperature": 0,
-        "max_tokens": 200 if not repair else 400,
+        "max_tokens": max_tokens or (200 if not repair else 400),
         "seed": seed,
-        "provider": _provider_options(),
+        "provider": dict(provider_options or _provider_options()),
     }
 
 
@@ -586,13 +616,11 @@ def _usage(raw: Mapping[str, Any]) -> dict[str, Any]:
     return dict(usage)
 
 
-def _cost(record: PlannerRecord | JudgeRecord) -> float:
-    return float(record.usage["cost"])
-
-
 def _planner_call(
     question: str, cache: LLMResponseCache
-) -> tuple[PlannerRecord | None, bool, bool]:
+) -> tuple[PlannerRecord | None, bool, bool, int, float]:
+    provider_calls = 0
+    reported_cost = 0.0
     for repair in (False, True):
         body = _planner_body(question, repair=repair)
         identity = LLMCacheIdentity(
@@ -604,8 +632,11 @@ def _planner_call(
         )
         cached = cache.read(identity, PlannerRecord)
         if cached is not None:
-            return cached, True, repair
+            return cached, provider_calls == 0, repair, provider_calls, reported_cost
         raw, latency = _openrouter(body)
+        usage = _usage(raw)
+        provider_calls += 1
+        reported_cost += float(usage["cost"])
         try:
             plan = msgspec.json.decode(_response_content(raw), type=SearchPlan)
             if not plan.plan_en.strip() or len(plan.searches) > 6:
@@ -621,17 +652,17 @@ def _planner_call(
                 provider=str(raw.get("provider", "")),
                 endpoint_revision=PLANNER_ENDPOINT_REVISION,
                 latency_seconds=latency,
-                usage=_usage(raw),
+                usage=usage,
                 plan=plan,
             )
             if record.provider != "Google" or record.model_returned != PLANNER_MODEL:
                 raise ValueError("planner returned unexpected model or provider")
             if not cache.write(identity, record, PlannerRecord):
                 raise RuntimeError("planner response retained only in L1; stop")
-            return record, False, repair
+            return record, False, repair, provider_calls, reported_cost
         except (msgspec.DecodeError, msgspec.ValidationError, ValueError):
             if repair:
-                return None, False, True
+                return None, False, True, provider_calls, reported_cost
     raise AssertionError("unreachable")
 
 
@@ -645,7 +676,11 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
     cache_hits = 0
     new_cost = 0.0
     for qid in qids:
-        record, cache_hit, repaired = _planner_call(questions[qid], cache)
+        record, cache_hit, repaired, provider_calls, reported_cost = _planner_call(
+            questions[qid], cache
+        )
+        new_calls += provider_calls
+        new_cost += reported_cost
         if record is None:
             rows.append(
                 {
@@ -659,13 +694,9 @@ def plan(args: argparse.Namespace) -> dict[str, Any]:
                     "rejected_searches": [],
                 }
             )
-            new_calls += 2
             continue
         if cache_hit:
             cache_hits += 1
-        else:
-            new_calls += 2 if repaired else 1
-            new_cost += _cost(record)
         if new_cost > PLANNER_COST_CAP_USD:
             raise RuntimeError("planner cost cap exceeded")
         filtered = filter_planned_searches(
@@ -760,6 +791,8 @@ def retrieve(args: argparse.Namespace) -> dict[str, Any]:
         query_instruction=spec.query_instruction,
         query_template=spec.query_template or "Instruct: {instruction}\nQuery: {text}",
         normalize=spec.normalize,
+        inference_dtype=QUERY_EMBEDDING_INFERENCE_DTYPE,
+        model_batch_size=QUERY_EMBEDDING_BATCH_SIZE,
         dimension=EXPECTED_DIMENSION,
         output_dtype="float32",
         text_sha256=tuple(_sha256_text(value) for value in lane_texts),
@@ -772,7 +805,17 @@ def retrieve(args: argparse.Namespace) -> dict[str, Any]:
     embedding_cache_hit = vectors is not None
     model_loaded = False
     if vectors is None:
-        model = load_embedding_model("qwen3_8b", device=args.device)
+        try:
+            import torch
+        except ImportError as exc:
+            raise RuntimeError("torch is required to embed retrieval queries") from exc
+        model = load_embedding_model(
+            "qwen3_8b",
+            device=args.device,
+            dtype=torch.float16,
+            inference_dtype=QUERY_EMBEDDING_INFERENCE_DTYPE,
+            batch_size=QUERY_EMBEDDING_BATCH_SIZE,
+        )
         model_loaded = True
         vectors = np.asarray(model.embed_queries(lane_texts), dtype=np.float32)
         if not query_cache.write(identity, vectors):
@@ -1031,38 +1074,76 @@ def _judge_call(
     *,
     seed: int,
     cache: LLMResponseCache,
-) -> tuple[JudgeRecord, bool, bool]:
+    model: str = JUDGE_MODEL,
+    expected_provider: str = "Google",
+    endpoint_revision: str = PLANNER_ENDPOINT_REVISION,
+    provider_options: Mapping[str, Any] | None = None,
+    cache_schema: str = "mast-pointwise-passage-judge-v2",
+    max_tokens: int | None = None,
+    repair_max_tokens: int | None = None,
+) -> tuple[JudgeRecord, bool, bool, int, float]:
+    provider_calls = 0
+    reported_cost = 0.0
+    attempts: list[tuple[bool, dict[str, Any], LLMCacheIdentity]] = []
     for repair in (False, True):
-        body = _judge_body(question, passage, seed=seed, repair=repair)
+        body = _judge_body(
+            question,
+            passage,
+            seed=seed,
+            repair=repair,
+            model=model,
+            provider_options=provider_options,
+            max_tokens=repair_max_tokens if repair else max_tokens,
+        )
         identity = LLMCacheIdentity(
-            schema="mast-pointwise-passage-judge-v2",
+            schema=cache_schema,
             provider="openrouter",
             base_url=OPENROUTER_URL,
-            model=JUDGE_MODEL,
+            model=model,
             request=body,
         )
+        attempts.append((repair, body, identity))
         cached = cache.read(identity, JudgeRecord)
         if cached is not None:
-            return cached, True, repair
+            return cached, True, repair, provider_calls, reported_cost
+
+    for repair, body, identity in attempts:
         raw, latency = _openrouter(body)
+        provider_calls += 1
+        error = raw.get("error")
+        if isinstance(error, dict):
+            if (
+                error.get("code") == 400
+                and error.get("message")
+                == "Gemini blocked the request: PROHIBITED_CONTENT"
+            ):
+                raise JudgeSafetyBlock(
+                    provider_calls=provider_calls,
+                    reported_cost=reported_cost,
+                )
+            raise RuntimeError(
+                f"OpenRouter returned error envelope code {error.get('code', 'unknown')}"
+            )
+        usage = _usage(raw)
+        reported_cost += float(usage["cost"])
         try:
             judgment = msgspec.json.decode(_response_content(raw), type=Judgment)
             if not 0 <= judgment.relevance <= 3 or not judgment.reason.strip():
                 raise ValueError("judge response domain validation failed")
             record = JudgeRecord(
-                model_requested=JUDGE_MODEL,
+                model_requested=model,
                 model_returned=str(raw.get("model", "")),
                 provider=str(raw.get("provider", "")),
-                endpoint_revision=PLANNER_ENDPOINT_REVISION,
+                endpoint_revision=endpoint_revision,
                 latency_seconds=latency,
-                usage=_usage(raw),
+                usage=usage,
                 judgment=judgment,
             )
-            if record.provider != "Google" or record.model_returned != JUDGE_MODEL:
+            if record.provider != expected_provider or record.model_returned != model:
                 raise ValueError("judge returned unexpected model or provider")
             if not cache.write(identity, record, JudgeRecord):
                 raise RuntimeError("judge response retained only in L1; stop")
-            return record, False, repair
+            return record, False, repair, provider_calls, reported_cost
         except (msgspec.DecodeError, msgspec.ValidationError, ValueError):
             if repair:
                 raise RuntimeError("judge returned two invalid responses") from None
@@ -1106,36 +1187,137 @@ def judge(args: argparse.Namespace) -> dict[str, Any]:
         if calibration.get("agreement_gate") != "passed":
             raise RuntimeError("calibration judge agreement gate has not passed")
     questions = _load_questions(args.queries)
-    cache = LLMResponseCache(_store(), namespace=os.environ["MAST_CACHE_NAMESPACE"])
     pairs = _judging_pairs(retrieval, reranker)
+    output_path = args.run_dir / args.partition / "labels.json"
+    if output_path.exists():
+        completed = _read_json(output_path)
+        expected = {(qid, passage_id): passage for qid, passage_id, passage in pairs}
+        rows = completed.get("items")
+        valid = (
+            completed.get("status") == "judged"
+            and completed.get("retrieval_sha256") == _sha256_file(retrieval_path)
+            and completed.get("reranker_sha256") == _sha256_file(reranker_path)
+            and isinstance(rows, list)
+            and len(rows) == len(expected)
+            and completed.get("unique_pair_count") == len(expected)
+        )
+        if valid:
+            seen: set[tuple[str, str]] = set()
+            for row in rows:
+                qid = str(row.get("qid", ""))
+                passage_id = str(row.get("passage_id", ""))
+                key = (qid, passage_id)
+                passage = expected.get(key)
+                if (
+                    passage is None
+                    or key in seen
+                    or row.get("qid_sha256") != _sha256_text(qid)
+                    or row.get("query_sha256") != _sha256_text(questions.get(qid, ""))
+                    or row.get("passage_text_sha256") != _sha256_text(passage)
+                    or not isinstance(row.get("relevance"), int)
+                    or not 0 <= row["relevance"] <= 3
+                    or not str(row.get("reason", "")).strip()
+                ):
+                    valid = False
+                    break
+                seen.add(key)
+        if valid:
+            summary = {key: value for key, value in completed.items() if key != "items"}
+            summary.update(
+                {
+                    "artifact_cache_hit": True,
+                    "new_provider_calls": 0,
+                    "cache_hits": len(expected),
+                    "new_reported_cost_usd": 0.0,
+                }
+            )
+            return summary
+
+    cache = LLMResponseCache(_store(), namespace=os.environ["MAST_CACHE_NAMESPACE"])
+    pairs_by_qid: dict[str, list[tuple[str, str]]] = {}
+    for qid, passage_id, passage in pairs:
+        pairs_by_qid.setdefault(qid, []).append((passage_id, passage))
     labels: list[dict[str, Any]] = []
     new_calls = 0
     cache_hits = 0
     new_cost = 0.0
-    for qid, passage_id, passage in pairs:
-        record, hit, repaired = _judge_call(
-            questions[qid], passage, seed=42, cache=cache
-        )
-        if hit:
-            cache_hits += 1
-        else:
-            new_calls += 2 if repaired else 1
-            new_cost += _cost(record)
-        if new_cost > JUDGE_COST_CAP_USD:
-            raise RuntimeError("judge cost cap exceeded")
-        labels.append(
-            {
-                "qid": qid,
-                "qid_sha256": _sha256_text(qid),
-                "query_sha256": _sha256_text(questions[qid]),
-                "passage_id": passage_id,
-                "passage_text_sha256": _sha256_text(passage),
-                "relevance": record.judgment.relevance,
-                "reason": record.judgment.reason,
-                "cache_hit": hit,
-                "repair_used": repaired,
+    fallback_qid_hashes: list[str] = []
+
+    def label_row(
+        qid: str,
+        passage_id: str,
+        passage: str,
+        record: JudgeRecord,
+        hit: bool,
+        repaired: bool,
+    ) -> dict[str, Any]:
+        return {
+            "qid": qid,
+            "qid_sha256": _sha256_text(qid),
+            "query_sha256": _sha256_text(questions[qid]),
+            "passage_id": passage_id,
+            "passage_text_sha256": _sha256_text(passage),
+            "relevance": record.judgment.relevance,
+            "reason": record.judgment.reason,
+            "judge_model": record.model_requested,
+            "judge_provider": record.provider,
+            "cache_hit": hit,
+            "repair_used": repaired,
+        }
+
+    for qid, question_pairs in pairs_by_qid.items():
+        question_labels: list[dict[str, Any]] = []
+        question_cache_hits = 0
+        try:
+            for passage_id, passage in question_pairs:
+                record, hit, repaired, provider_calls, reported_cost = _judge_call(
+                    questions[qid], passage, seed=42, cache=cache
+                )
+                new_calls += provider_calls
+                new_cost += reported_cost
+                question_cache_hits += int(hit)
+                if new_cost > JUDGE_COST_CAP_USD:
+                    raise RuntimeError("judge cost cap exceeded")
+                question_labels.append(
+                    label_row(qid, passage_id, passage, record, hit, repaired)
+                )
+        except JudgeSafetyBlock as exc:
+            new_calls += exc.provider_calls
+            new_cost += exc.reported_cost
+            fallback_qid_hashes.append(_sha256_text(qid))
+            question_labels = []
+            question_cache_hits = 0
+            fallback_provider = {
+                "order": ["azure"],
+                "allow_fallbacks": False,
+                "require_parameters": False,
             }
-        )
+            for passage_id, passage in question_pairs:
+                record, hit, repaired, provider_calls, reported_cost = _judge_call(
+                    questions[qid],
+                    passage,
+                    seed=42,
+                    cache=cache,
+                    model=FALLBACK_JUDGE_MODEL,
+                    expected_provider="Azure",
+                    endpoint_revision=FALLBACK_JUDGE_ENDPOINT_REVISION,
+                    provider_options=fallback_provider,
+                    cache_schema="mast-pointwise-passage-judge-fallback-v1",
+                    max_tokens=400,
+                    repair_max_tokens=1000,
+                )
+                new_calls += provider_calls
+                new_cost += reported_cost
+                question_cache_hits += int(hit)
+                if new_cost > JUDGE_COST_CAP_USD:
+                    raise RuntimeError(
+                        "judge cost cap exceeded during safety fallback"
+                    ) from None
+                question_labels.append(
+                    label_row(qid, passage_id, passage, record, hit, repaired)
+                )
+        labels.extend(question_labels)
+        cache_hits += question_cache_hits
     agreement_payload: dict[str, Any] | None = None
     agreement_gate = "not_applicable"
     if args.partition == "calibration":
@@ -1147,14 +1329,13 @@ def judge(args: argparse.Namespace) -> dict[str, Any]:
         primary: list[int] = []
         for index in selected_indexes:
             qid, _passage_id, passage = pairs[index]
-            record, hit, repaired = _judge_call(
+            record, hit, repaired, provider_calls, reported_cost = _judge_call(
                 questions[qid], passage, seed=43, cache=cache
             )
+            new_calls += provider_calls
+            new_cost += reported_cost
             if hit:
                 cache_hits += 1
-            else:
-                new_calls += 2 if repaired else 1
-                new_cost += _cost(record)
             if new_cost > JUDGE_COST_CAP_USD:
                 raise RuntimeError("judge cost cap exceeded during agreement sample")
             primary.append(int(labels[index]["relevance"]))
@@ -1183,6 +1364,12 @@ def judge(args: argparse.Namespace) -> dict[str, Any]:
         "new_provider_calls": new_calls,
         "cache_hits": cache_hits,
         "new_reported_cost_usd": new_cost,
+        "artifact_cache_hit": False,
+        "fallback_question_count": len(fallback_qid_hashes),
+        "fallback_qid_hashes": fallback_qid_hashes,
+        "fallback_model": (
+            FALLBACK_JUDGE_MODEL if fallback_qid_hashes else None
+        ),
         "agreement": agreement_payload,
         "agreement_gate": agreement_gate,
         "items": labels,

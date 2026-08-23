@@ -2,7 +2,7 @@ experiment:
   id: mast-issue7-planning-eval-v1
   issue: 7
   run_date: 2026-08-23
-  status: preregistered
+  status: completed_expand
   track: multilingual
   languages: [en]
   hypothesis: One frozen planning call improves useful passage ranking over the untouched organizer query at an equal Qwen reranker-input budget.
@@ -54,6 +54,8 @@ system:
     rank_constant: 60
     maximum_passages_per_arm: 200
     equalize_candidate_pool_sizes: true
+    query_embedding_inference_dtype: float16
+    query_embedding_batch_size: 4
   reranker:
     model: Qwen/Qwen3-Reranker-0.6B
     revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
@@ -82,6 +84,30 @@ system:
     agreement_sample_size: 50
     binary_agreement_minimum: 0.80
     quadratic_weighted_kappa_minimum: 0.60
+    safety_fallback:
+      trigger: question_has_google_prohibited_content_block
+      scope: all_pooled_passages_for_affected_question
+      model: openai/gpt-5.4-mini
+      endpoint_revision: openai/gpt-5.4-mini-20260317
+      upstream_provider: Azure
+      provider_route: azure
+      cache_schema: mast-pointwise-passage-judge-fallback-v1
+      normal_max_tokens: 400
+      repair_max_tokens: 1000
+      affected_question_count: 1
+
+execution:
+  heldout_retrieval_seconds: 12.201109112007543
+  heldout_retrieval_lane_count: 39
+  heldout_candidate_pool_min: 154
+  heldout_candidate_pool_max: 193
+  heldout_reranker_unique_passages: 4160
+  heldout_reranker_seconds: 402.7840728680603
+  gpu_backend: direct_runpod_after_dstack_apply_found_no_matching_offer
+  gpu: A40
+  gpu_region: EU-SE-1
+  gpu_pod_uptime_seconds: 582
+  gpu_cost_estimate_usd: 0.07113
 
 metrics:
   primary: paired per-query treatment-minus-baseline judged Precision@10 at relevance >= 2 after reranking
@@ -91,24 +117,60 @@ metrics:
   regression: primary_delta < 0
   smallest_worthwhile_effect: 0.05
   maximum_regression_rate: 0.30
-  result: null
+  result:
+    query_count: 20
+    judged_unique_pair_count: 850
+    baseline_pre_precision_at_10: 0.185
+    treatment_pre_precision_at_10: 0.165
+    baseline_post_precision_at_10: 0.230
+    treatment_post_precision_at_10: 0.235
+    mean_delta: 0.005
+    bootstrap_ci_95: [0.0, 0.015]
+    wins: 1
+    ties: 19
+    regressions: 0
+    regression_rate: 0.0
+    useful_treatment_only_count: 3
+    useful_baseline_displaced_count: 3
+    planned_only_top20_count: 44
 
 cost:
   planner_cap_usd: 0.10
   judge_cap_usd: 4.00
   total_external_cap_usd: 5.50
-  actual_usd: null
+  planner_calibration_first_run_usd: 0.0032385
+  planner_heldout_usd: 0.013212
+  judge_calibration_usd: 0.214225875
+  judge_heldout_final_label_records_usd: 0.80756205
+  judge_heldout_current_run_nonfinal_or_invalid_usd: 0.019981275
+  judge_heldout_known_diagnostics_usd: 0.00849915
+  judge_heldout_known_lower_bound_usd: 0.836042475
+  judge_heldout_unpriced_failed_attempt_count: 18
+  route_probe_usd: 0.000032625
+  external_known_lower_bound_usd: 1.066751475
+  external_total_estimate_usd: 1.09
+  gpu_estimate_usd: 0.07113
+  all_in_estimate_usd: 1.16
+  caps_respected: true
 
 decision:
   retain: mean_delta >= 0.05 and bootstrap_ci_low >= -0.02 and regression_rate <= 0.30
   reject: mean_delta <= 0 or regression_rate > 0.50
   expand: otherwise, adding the remaining 24 eligible questions under the same configuration
-  outcome: not_run
+  outcome: expand
+  expansion_query_count: 24
 
 artifacts:
   private_local: artifacts/private/issue7/planning-eval-v1
   private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue7-planning-eval-v1
   frozen_private_manifest_sha256: 9abd8c0a9df28cf0b361b37a5533a100e14a06e2bfec9a1391ca7b12e0ff41f6
+  heldout_retrieval_sha256: 21a186416447fd15eb1e40f5e500d7420bf23cfce25a32bb1bb55ed2deaa17c7
+  heldout_reranker_sha256: be96c8e71ad7f3f14b652d9c9e66b0618fba5ba5345c5201af265d3b9f309086
+  heldout_labels_sha256: 218051f4499a73120ab732b90fdad901c169b726bbccffb286bc77342a1dff35
+  heldout_summary_sha256: cda61bcd03e6b36a2d079f8921690068cdb41a0d3f826431e1890f9fa848fc34
+  protocol_deviation_sha256: ab8f29d74cbf66b2656c7a06afecc89352890dac5896ae5f03b4194958272d0d
+  private_checksums_sha256: 6fd6ed034c80d51c15b8dc431a1e1a72b42a52b70e91828f1a20432c20e277bf
+  private_remote_verified_identical: true
   submission_candidate: null
 
 privacy:
