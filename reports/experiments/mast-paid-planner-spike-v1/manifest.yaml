@@ -1,0 +1,65 @@
+experiment:
+  id: mast-paid-planner-spike-v1
+  run_date: 2026-08-19
+  status: completed
+  track: multilingual
+  languages: [en]
+  hypothesis: A single paid LLM call can produce a small, structured set of natural-language semantic searches without answering the question or guessing hidden identities.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_configs: [en]
+  query_count: 6
+  sampling: two questions from each structural-audit route
+
+system:
+  provider: openrouter
+  model_requested: google/gemini-3.7-flash
+  model_returned: google/gemini-3.7-flash
+  upstream_provider: Google
+  exploratory_model: openai/gpt-5.6-luna
+  exploratory_valid_outputs: 5
+  strategy: one_call_semantic_query_planning
+  structured_output: strict_json_schema
+  privacy_routing:
+    data_collection: deny
+    zdr: true
+    require_parameters: true
+  cache:
+    l1: local_content_addressed
+    l2: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/llm-cache
+
+artifacts:
+  prompt_v1_output: outputs/paid-planner-spike-v1/results.json
+  prompt_v2_output: outputs/paid-planner-spike-v2/results.json
+  aggregate_metrics: reports/experiments/mast-paid-planner-spike-v1/metrics.json
+  remote_experiment: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-paid-planner-spike-v1
+  submission_candidate: null
+
+metrics:
+  prompt_v1_mean_searches: 2.67
+  prompt_v1_one_search_count: 0
+  prompt_v2_mean_searches: 1.33
+  prompt_v2_one_search_count: 4
+  prompt_v2_semantic_sentence_style_count: 6
+  prompt_v2_unstated_specific_identity_count: 0
+  prompt_v2_unstated_technical_expansion_count: 1
+  prompt_v2_cache_replay_hits: 6
+  prompt_v2_cache_replay_provider_calls: 0
+
+cost:
+  valid_provider_calls: 17
+  rate_limited_attempts_without_usage: 2
+  reported_model_usd: 0.0121208
+  compute_usd: 0
+
+decision:
+  outcome: retain_with_guardrail
+  evidence: Retain the second prompt for retrieval evaluation; monitor or reject unsupported semantic expansions before treating the plan as fully grounded.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

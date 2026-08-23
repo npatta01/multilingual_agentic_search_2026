@@ -1,0 +1,13 @@
+{
+  "query_count": 50,
+  "original_only_candidate_count": 7,
+  "original_only_candidate_share": 0.14,
+  "one_shot_plan_count": 19,
+  "one_shot_plan_share": 0.38,
+  "iterative_likely_count": 24,
+  "iterative_likely_share": 0.48,
+  "planning_beneficial_count": 43,
+  "planning_beneficial_share": 0.86,
+  "hyde_secondary_lane_candidate_count": 9,
+  "hyde_secondary_lane_candidate_share": 0.18
+}

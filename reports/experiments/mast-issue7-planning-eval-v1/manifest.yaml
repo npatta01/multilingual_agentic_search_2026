@@ -1,0 +1,183 @@
+experiment:
+  id: mast-issue7-planning-eval-v1
+  issue: 7
+  run_date: 2026-08-23
+  status: completed_expand
+  track: multilingual
+  languages: [en]
+  hypothesis: One frozen planning call improves useful passage ranking over the untouched organizer query at an equal Qwen reranker-input budget.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_file_sha256: 9633aae7190b39df5496bf250774f19a7aabd4c339438f540850886816b20fad
+  eligible_query_count: 50
+  prompt_development_query_count: 6
+  prompt_development_qids_sha256: 51d3c37e11efd1f7c44394f4c53dd4f1ab391bbcdaada4f0bb961d9def261a24
+  calibration_query_count: 5
+  calibration_qids_sha256: d9e6e328f63b95ba1fb7618878c99653b6e91c6c847ea604eb245f5c41850cba
+  heldout_query_count: 20
+  heldout_qids_sha256: 1883d98208bf1a27ecd6458edff1e789a9a7b1592fc53ddeabba7c4bc9c15906
+  heldout_sample_seed: 20260823
+  heldout_strata: {original_only_candidate: 2, one_shot_plan: 8, iterative_likely: 10}
+  audit_labels_sha256: 6ab95fc5427136d418751da13b0016f77d73c0faf8fc27ee7e0d5c5063021252
+  planner_development_sha256: 56788e6241614b4c26a14d381bd881ca65c99930154dde0c798a8511c2fd82b8
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+
+system:
+  planner:
+    provider: openrouter
+    model: google/gemini-3.7-flash
+    endpoint_revision: google/gemini-3.7-flash-20260813
+    upstream_provider: Google
+    provider_route: google-vertex
+    provider_fallbacks: false
+    require_parameters: false
+    data_collection_restricted: false
+    zero_data_retention_required: false
+    calls_per_question: 1
+    maximum_repair_attempts: 1
+    maximum_searches: 6
+    semantic_duplicate_suppression: false
+    cache_schema: mast-semantic-planner-v3
+    prompt_sha256: d19fa4c52356079c07bae62ce1fb43e71c18fe011088b5eed354d1df0e765573
+    response_schema_sha256: ac8b163cf74339731e0c7a7150ff3a1bfc66661ef88475ef1dfd86547e086da8
+  retrieval:
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    search: exact_streaming
+    top_documents_per_lane: 100
+    passages_per_document: 2
+    rank_constant: 60
+    maximum_passages_per_arm: 200
+    equalize_candidate_pool_sizes: true
+    query_embedding_inference_dtype: float16
+    query_embedding_batch_size: 4
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    tokenizer_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    instruction_sha256: 004c64eb0d64f4fc1ee4c01849d7c0715dd8f062b16fa80425aa52abd2c3ae72
+    max_input_tokens: 4096
+    over_limit_policy: reject_before_any_inference_for_query
+    dtype: float16
+    attention: sdpa
+    batch_size: 4
+    final_passages: 20
+  judge:
+    provider: openrouter
+    model: google/gemini-3.7-flash
+    endpoint_revision: google/gemini-3.7-flash-20260813
+    upstream_provider: Google
+    provider_route: google-vertex
+    provider_fallbacks: false
+    require_parameters: false
+    data_collection_restricted: false
+    zero_data_retention_required: false
+    reference_answer: null
+    prompt_sha256: 1828b9981ad3fea6e8ca9bc4a52f448001d834b4d6b09fb10b938d7cccd23554
+    response_schema_sha256: 1210204f53201214498a5505a9913f1165a916291bc47a2a297c812faf297441
+    cache_schema: mast-pointwise-passage-judge-v2
+    agreement_sample_size: 50
+    binary_agreement_minimum: 0.80
+    quadratic_weighted_kappa_minimum: 0.60
+    safety_fallback:
+      trigger: question_has_google_prohibited_content_block
+      scope: all_pooled_passages_for_affected_question
+      model: openai/gpt-5.4-mini
+      endpoint_revision: openai/gpt-5.4-mini-20260317
+      upstream_provider: Azure
+      provider_route: azure
+      cache_schema: mast-pointwise-passage-judge-fallback-v1
+      normal_max_tokens: 400
+      repair_max_tokens: 1000
+      affected_question_count: 1
+
+execution:
+  heldout_retrieval_seconds: 12.201109112007543
+  heldout_retrieval_lane_count: 39
+  heldout_candidate_pool_min: 154
+  heldout_candidate_pool_max: 193
+  heldout_reranker_unique_passages: 4160
+  heldout_reranker_seconds: 402.7840728680603
+  gpu_backend: direct_runpod_after_dstack_apply_found_no_matching_offer
+  gpu: A40
+  gpu_region: EU-SE-1
+  gpu_pod_uptime_seconds: 582
+  gpu_cost_estimate_usd: 0.07113
+
+metrics:
+  primary: paired per-query treatment-minus-baseline judged Precision@10 at relevance >= 2 after reranking
+  bootstrap: {samples: 10000, seed: 20260823, interval: 0.95}
+  win: primary_delta > 0
+  tie: primary_delta == 0
+  regression: primary_delta < 0
+  smallest_worthwhile_effect: 0.05
+  maximum_regression_rate: 0.30
+  result:
+    query_count: 20
+    judged_unique_pair_count: 850
+    baseline_pre_precision_at_10: 0.185
+    treatment_pre_precision_at_10: 0.165
+    baseline_post_precision_at_10: 0.230
+    treatment_post_precision_at_10: 0.235
+    mean_delta: 0.005
+    bootstrap_ci_95: [0.0, 0.015]
+    wins: 1
+    ties: 19
+    regressions: 0
+    regression_rate: 0.0
+    useful_treatment_only_count: 3
+    useful_baseline_displaced_count: 3
+    planned_only_top20_count: 44
+
+cost:
+  planner_cap_usd: 0.10
+  judge_cap_usd: 4.00
+  total_external_cap_usd: 5.50
+  planner_calibration_first_run_usd: 0.0032385
+  planner_heldout_usd: 0.013212
+  judge_calibration_usd: 0.214225875
+  judge_heldout_final_label_records_usd: 0.80756205
+  judge_heldout_current_run_nonfinal_or_invalid_usd: 0.019981275
+  judge_heldout_known_diagnostics_usd: 0.00849915
+  judge_heldout_known_lower_bound_usd: 0.836042475
+  judge_heldout_unpriced_failed_attempt_count: 18
+  route_probe_usd: 0.000032625
+  external_known_lower_bound_usd: 1.066751475
+  external_total_estimate_usd: 1.09
+  gpu_estimate_usd: 0.07113
+  all_in_estimate_usd: 1.16
+  caps_respected: true
+
+decision:
+  retain: mean_delta >= 0.05 and bootstrap_ci_low >= -0.02 and regression_rate <= 0.30
+  reject: mean_delta <= 0 or regression_rate > 0.50
+  expand: otherwise, adding the remaining 24 eligible questions under the same configuration
+  outcome: expand
+  expansion_query_count: 24
+
+artifacts:
+  repository_implementation_commit: 242c1a3febaf4bdb790941c683bb3ecd971123bb
+  private_local: artifacts/private/issue7/planning-eval-v1
+  private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue7-planning-eval-v1
+  frozen_private_manifest_sha256: 9abd8c0a9df28cf0b361b37a5533a100e14a06e2bfec9a1391ca7b12e0ff41f6
+  heldout_retrieval_sha256: 21a186416447fd15eb1e40f5e500d7420bf23cfce25a32bb1bb55ed2deaa17c7
+  heldout_reranker_sha256: be96c8e71ad7f3f14b652d9c9e66b0618fba5ba5345c5201af265d3b9f309086
+  heldout_labels_sha256: 218051f4499a73120ab732b90fdad901c169b726bbccffb286bc77342a1dff35
+  heldout_summary_sha256: cda61bcd03e6b36a2d079f8921690068cdb41a0d3f826431e1890f9fa848fc34
+  protocol_deviation_sha256: ab8f29d74cbf66b2656c7a06afecc89352890dac5896ae5f03b4194958272d0d
+  private_checksums_sha256: 6fd6ed034c80d51c15b8dc431a1e1a72b42a52b70e91828f1a20432c20e277bf
+  private_remote_verified_identical: true
+  submission_candidate: null
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  planned_searches_committed: false
+  provider_responses_committed: false
+  passage_judgments_committed: false
+  generated_answers_committed: false

@@ -1,0 +1,50 @@
+experiment:
+  id: mast-en-query-retrieval-audit-v1
+  run_date: 2026-08-19
+  status: completed
+  track: multilingual
+  languages: [en]
+  hypothesis: Most English MAST questions structurally benefit from bounded query planning, while HyDE is suitable only as a secondary-lane ablation.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_configs: [en]
+  query_count: 50
+  corpus_dataset: null
+  corpus_revision: null
+  corpus_count: null
+
+system:
+  retriever: not_run
+  model: codex_manual_review
+  strategy: structural_query_audit
+  config_path: null
+
+artifacts:
+  output_dir: outputs/english-query-audit-v1
+  aggregate_metrics: reports/experiments/mast-en-query-retrieval-audit-v1/metrics.json
+  remote_experiment: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-en-query-retrieval-audit-v1
+  submission_candidate: null
+
+metrics:
+  original_only_candidate_count: 7
+  one_shot_plan_count: 19
+  iterative_likely_count: 24
+  planning_beneficial_share: 0.86
+  hyde_secondary_lane_candidate_share: 0.18
+
+cost:
+  additional_model_calls: 0
+  model_usd: 0
+  compute_usd: 0
+
+decision:
+  outcome: retain_for_ablation
+  evidence: Use one bounded planner pass as the default experimental treatment; test HyDE only as a fused secondary dense lane on the eligible subset.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
