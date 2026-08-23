@@ -31,6 +31,269 @@ class SafetyBlock(RuntimeError):
         self.reported_cost = reported_cost
 
 
+def test_freeze_records_every_remaining_eligible_question_as_expansion(
+    tmp_path: Path,
+) -> None:
+    qids = [f"q{index:02d}" for index in range(50)]
+    labels = {
+        qid: (
+            "original_only_candidate"
+            if index < 10
+            else "one_shot_plan"
+            if index < 30
+            else "iterative_likely"
+        )
+        for index, qid in enumerate(qids)
+    }
+    prompt_development_qids = ("q00", "q10", "q11", "q30", "q31", "q32")
+    audit_labels = tmp_path / "audit.jsonl"
+    audit_labels.write_text(
+        "".join(
+            json.dumps({"qid": qid, "route": labels[qid]}) + "\n"
+            for qid in qids
+        )
+    )
+    planner_development = tmp_path / "planner-development.json"
+    planner_development.write_text(
+        json.dumps(
+            {"results": [{"qid": qid} for qid in prompt_development_qids]}
+        )
+    )
+    queries = tmp_path / "queries.jsonl"
+    queries.write_text(
+        "".join(
+            json.dumps({"qid": qid, "query": f"question {index}"}) + "\n"
+            for index, qid in enumerate(qids)
+        )
+    )
+    run_dir = tmp_path / "run"
+
+    runner.freeze(
+        argparse.Namespace(
+            run_dir=run_dir,
+            queries=queries,
+            audit_labels=audit_labels,
+            planner_development=planner_development,
+        )
+    )
+
+    frozen = json.loads((run_dir / "frozen.json").read_text())
+    excluded = set(prompt_development_qids) | set(frozen["heldout_qids"])
+    expected = [qid for qid in qids if qid not in excluded]
+    assert frozen["expansion_qids"] == expected
+    assert len(frozen["expansion_qids"]) == 24
+    assert frozen["expansion_qids_sha256"] == hashlib.sha256(
+        json.dumps(expected, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def test_expansion_judging_requires_passed_calibration_gate(tmp_path: Path) -> None:
+    run_dir = tmp_path / "run"
+    expansion_dir = run_dir / "expansion"
+    calibration_dir = run_dir / "calibration"
+    expansion_dir.mkdir(parents=True)
+    calibration_dir.mkdir(parents=True)
+    (expansion_dir / "retrieval.json").write_text(json.dumps({"items": []}))
+    (expansion_dir / "reranker.json").write_text(
+        json.dumps({"status": "reranked", "items": []})
+    )
+    (calibration_dir / "labels.json").write_text(
+        json.dumps({"agreement_gate": "failed"})
+    )
+    queries = tmp_path / "queries.jsonl"
+    queries.write_text("")
+
+    with pytest.raises(RuntimeError, match="calibration judge agreement gate"):
+        runner.judge(
+            argparse.Namespace(
+                run_dir=run_dir,
+                queries=queries,
+                partition="expansion",
+            )
+        )
+
+
+def test_preflight_bounds_the_larger_expansion_partition(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    queries = tmp_path / "queries.jsonl"
+    queries.write_text("private queries")
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "frozen.json").write_text(
+        json.dumps(
+            {
+                "schema": runner.SCHEMA,
+                "query_file_sha256": hashlib.sha256(
+                    queries.read_bytes()
+                ).hexdigest(),
+                "heldout_qids": [f"h{index}" for index in range(20)],
+                "expansion_qids": [f"e{index}" for index in range(24)],
+            }
+        )
+    )
+
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {
+                    "data": {
+                        "endpoints": [
+                            {
+                                "provider_name": "Google",
+                                "name": runner.PLANNER_ENDPOINT_REVISION,
+                            }
+                        ]
+                    }
+                }
+            ).encode()
+
+    class Store:
+        namespace = "test"
+
+        def write(self, key: str, payload: bytes) -> bool:
+            self.payload = payload
+            return True
+
+        def evict_local(self, key: str) -> None:
+            return None
+
+        def read_validated(self, key: str, decoder: Any) -> bytes:
+            return decoder(self.payload)
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", lambda *a, **k: Response())
+    monkeypatch.setattr(runner, "_store", Store)
+
+    result = runner.preflight(argparse.Namespace(run_dir=run_dir, queries=queries))
+
+    assert result["maximum_planner_calls"] == 48
+    assert result["maximum_judge_pairs"] == 1920
+    assert result["maximum_reranker_pairs"] == 9600
+
+
+def test_embed_queries_uses_cache_before_loading_model(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    run_dir = tmp_path / "run"
+    expansion_dir = run_dir / "expansion"
+    expansion_dir.mkdir(parents=True)
+    (expansion_dir / "plans.json").write_text(
+        json.dumps(
+            {
+                "status": "planned",
+                "partition": "expansion",
+                "items": [
+                    {
+                        "qid": "q1",
+                        "accepted_searches": ["a separate evidence need"],
+                    }
+                ],
+            }
+        )
+    )
+    queries = tmp_path / "queries.jsonl"
+    queries.write_text(json.dumps({"qid": "q1", "query": "question"}) + "\n")
+
+    class HitCache:
+        def __init__(self, store: object, *, namespace: str) -> None:
+            return None
+
+        def read(self, identity: object) -> Any:
+            return runner.np.zeros((2, runner.EXPECTED_DIMENSION), dtype="float32")
+
+    monkeypatch.setattr(runner, "QueryEmbeddingCache", HitCache)
+    monkeypatch.setattr(runner, "_store", lambda: object())
+    monkeypatch.setattr(
+        runner,
+        "load_embedding_model",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("model was loaded")),
+    )
+    monkeypatch.setenv("MAST_CACHE_NAMESPACE", "test")
+
+    result = runner.embed_queries(
+        argparse.Namespace(
+            run_dir=run_dir,
+            queries=queries,
+            partition="expansion",
+            device="cuda",
+        )
+    )
+
+    assert result["lane_count"] == 2
+    assert result["query_embedding_cache_hit"]
+    assert not result["query_embedding_model_loaded"]
+
+
+def test_combine_recomputes_primary_result_across_both_evaluation_cohorts(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run"
+    (run_dir / "heldout").mkdir(parents=True)
+    (run_dir / "expansion").mkdir(parents=True)
+
+    def row(qid_hash: str, delta: float) -> dict[str, Any]:
+        arm_metrics = {
+            "precision_at_10": 0.2,
+            "precision_at_20": 0.1,
+            "mean_grade_at_10": 0.4,
+            "mean_grade_at_20": 0.2,
+            "ndcg_at_10": 0.3,
+            "ndcg_at_20": 0.25,
+        }
+        return {
+            "qid_sha256": qid_hash,
+            "primary_delta": delta,
+            "metrics": {
+                arm: dict(arm_metrics)
+                for arm in (
+                    "baseline_pre",
+                    "treatment_pre",
+                    "baseline_post",
+                    "treatment_post",
+                )
+            },
+            "useful_treatment_only_count": 1,
+            "useful_baseline_displaced_count": 0,
+            "planned_only_top20_count": 2,
+            "planned_lane_any_top20_count": 3,
+        }
+
+    (run_dir / "heldout" / "summary.json").write_text(
+        json.dumps(
+            {
+                "status": "analyzed",
+                "partition": "heldout",
+                "items": [row("a" * 64, 0.1)],
+            }
+        )
+    )
+    (run_dir / "expansion" / "summary.json").write_text(
+        json.dumps(
+            {
+                "status": "analyzed",
+                "partition": "expansion",
+                "items": [row("b" * 64, -0.1)],
+            }
+        )
+    )
+
+    result = runner.combine(argparse.Namespace(run_dir=run_dir))
+
+    assert result["partition"] == "combined"
+    assert result["source_partitions"] == ["heldout", "expansion"]
+    assert result["query_count"] == 2
+    assert result["primary"]["mean_delta"] == 0.0
+    assert result["primary"]["wins"] == 1
+    assert result["primary"]["regressions"] == 1
+    assert result["decision"] == "reject"
+
+
 def _raw(content: str, cost: float) -> dict[str, Any]:
     return {
         "model": runner.JUDGE_MODEL,

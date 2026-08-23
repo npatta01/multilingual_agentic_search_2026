@@ -312,8 +312,17 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
         allocations=allocations,
         seed=SAMPLE_SEED,
     )
+    expansion_qids = tuple(
+        qid
+        for qid in labels
+        if qid not in set(prompt_development_qids) | set(heldout_qids)
+    )
+    if len(expansion_qids) != EXPANSION_QUERY_COUNT:
+        raise ValueError("remaining expansion sample must contain exactly 24 qids")
     questions = _load_questions(args.queries)
-    required = set(prompt_development_qids) | set(heldout_qids)
+    required = (
+        set(prompt_development_qids) | set(heldout_qids) | set(expansion_qids)
+    )
     if not required <= questions.keys():
         raise ValueError("frozen sample qid is absent from the private query file")
     ordered_heldout = tuple(heldout_qids)
@@ -333,6 +342,8 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
         "calibration_qids_sha256": _sha256_text(_canonical_json(calibration_qids)),
         "heldout_qids": list(ordered_heldout),
         "heldout_qids_sha256": _sha256_text(_canonical_json(ordered_heldout)),
+        "expansion_qids": list(expansion_qids),
+        "expansion_qids_sha256": _sha256_text(_canonical_json(expansion_qids)),
         "sample_seed": SAMPLE_SEED,
         "heldout_strata": allocations,
         "planner": {
@@ -448,6 +459,7 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
         "eligible_query_count": 50,
         "calibration_query_count": len(calibration_qids),
         "heldout_query_count": len(heldout_qids),
+        "expansion_query_count": len(expansion_qids),
         "heldout_strata": allocations,
         "heldout_qids_sha256": frozen["heldout_qids_sha256"],
         "frozen_sha256": _sha256_file(args.run_dir / "frozen.json"),
@@ -493,13 +505,16 @@ def preflight(args: argparse.Namespace) -> dict[str, Any]:
 
     if store.read_validated(canary_key, decode_canary) != canary:
         raise RuntimeError("private L2 cache preflight read failed")
+    largest_partition = max(
+        len(frozen["heldout_qids"]), len(frozen["expansion_qids"])
+    )
     return {
         "status": "passed",
         "private_l2_round_trip": True,
         "planner_endpoint_revision": PLANNER_ENDPOINT_REVISION,
-        "maximum_planner_calls": 40,
-        "maximum_judge_pairs": 20 * 4 * FINAL_DEPTH,
-        "maximum_reranker_pairs": 20 * 2 * RERANKER_INPUT_LIMIT,
+        "maximum_planner_calls": largest_partition * 2,
+        "maximum_judge_pairs": largest_partition * 4 * FINAL_DEPTH,
+        "maximum_reranker_pairs": largest_partition * 2 * RERANKER_INPUT_LIMIT,
         "planner_cost_cap_usd": PLANNER_COST_CAP_USD,
         "judge_cost_cap_usd": JUDGE_COST_CAP_USD,
         "total_external_cost_cap_usd": TOTAL_EXTERNAL_COST_CAP_USD,
@@ -769,7 +784,9 @@ def _document_payload(document: RankedDocument) -> dict[str, Any]:
     }
 
 
-def retrieve(args: argparse.Namespace) -> dict[str, Any]:
+def _planned_lane_texts(
+    args: argparse.Namespace,
+) -> tuple[dict[str, Any], list[str], list[tuple[int, int]]]:
     plans_path = args.run_dir / args.partition / "plans.json"
     plans = _read_json(plans_path)
     if plans.get("status") != "planned" or plans.get("partition") != args.partition:
@@ -782,6 +799,12 @@ def retrieve(args: argparse.Namespace) -> dict[str, Any]:
         lane_texts.append(questions[item["qid"]])
         lane_texts.extend(str(value) for value in item["accepted_searches"])
         spans.append((start, len(lane_texts)))
+    return plans, lane_texts, spans
+
+
+def _embed_query_lanes(
+    lane_texts: Sequence[str], *, device: str
+) -> tuple[np.ndarray, QueryEmbeddingIdentity, bool, bool]:
     registry = load_model_registry()
     spec = registry["qwen3_8b"]
     identity = QueryEmbeddingIdentity(
@@ -811,7 +834,7 @@ def retrieve(args: argparse.Namespace) -> dict[str, Any]:
             raise RuntimeError("torch is required to embed retrieval queries") from exc
         model = load_embedding_model(
             "qwen3_8b",
-            device=args.device,
+            device=device,
             dtype=torch.float16,
             inference_dtype=QUERY_EMBEDDING_INFERENCE_DTYPE,
             batch_size=QUERY_EMBEDDING_BATCH_SIZE,
@@ -820,6 +843,32 @@ def retrieve(args: argparse.Namespace) -> dict[str, Any]:
         vectors = np.asarray(model.embed_queries(lane_texts), dtype=np.float32)
         if not query_cache.write(identity, vectors):
             raise RuntimeError("query embeddings retained only in L1; stop")
+    return vectors, identity, embedding_cache_hit, model_loaded
+
+
+def embed_queries(args: argparse.Namespace) -> dict[str, Any]:
+    _plans, lane_texts, _spans = _planned_lane_texts(args)
+    _vectors, identity, cache_hit, model_loaded = _embed_query_lanes(
+        lane_texts, device=args.device
+    )
+    return {
+        "schema": SCHEMA,
+        "status": "query_embeddings_ready",
+        "partition": args.partition,
+        "lane_count": len(lane_texts),
+        "query_embedding_identity": identity.fingerprint(),
+        "query_embedding_cache_hit": cache_hit,
+        "query_embedding_model_loaded": model_loaded,
+        "query_embedding_l2_published": True,
+    }
+
+
+def retrieve(args: argparse.Namespace) -> dict[str, Any]:
+    plans, lane_texts, spans = _planned_lane_texts(args)
+    vectors, identity, embedding_cache_hit, model_loaded = _embed_query_lanes(
+        lane_texts, device=args.device
+    )
+    plans_path = args.run_dir / args.partition / "plans.json"
     inputs = load_shard_inputs(args.inputs)
     shards = tuple(
         (row.embedding_manifest_path, load_validated_passages(row.passage_path))
@@ -1182,7 +1231,7 @@ def judge(args: argparse.Namespace) -> dict[str, Any]:
     reranker = _read_json(reranker_path)
     if reranker.get("status") != "reranked":
         raise ValueError("reranker artifact is incomplete")
-    if args.partition == "heldout":
+    if args.partition != "calibration":
         calibration = _read_json(args.run_dir / "calibration" / "labels.json")
         if calibration.get("agreement_gate") != "passed":
             raise RuntimeError("calibration judge agreement gate has not passed")
@@ -1398,6 +1447,83 @@ def _arm_metrics(
     }
 
 
+def _summarize_rows(partition: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    if not rows:
+        raise ValueError("analysis requires at least one query row")
+    deltas = tuple(float(row["primary_delta"]) for row in rows)
+    interval = paired_bootstrap_interval(
+        deltas,
+        samples=BOOTSTRAP_SAMPLES,
+        seed=BOOTSTRAP_SEED,
+        confidence=0.95,
+    )
+    regression_rate = sum(value < 0 for value in deltas) / len(deltas)
+    if (
+        interval.mean >= SMALLEST_WORTHWHILE_EFFECT
+        and interval.low >= -0.02
+        and regression_rate <= MAXIMUM_REGRESSION_RATE
+    ):
+        decision = "retain"
+    elif interval.mean <= 0 or regression_rate > 0.50:
+        decision = "reject"
+    else:
+        decision = "expand"
+    arm_names = (
+        "baseline_pre",
+        "treatment_pre",
+        "baseline_post",
+        "treatment_post",
+    )
+    metric_names = (
+        "precision_at_10",
+        "precision_at_20",
+        "mean_grade_at_10",
+        "mean_grade_at_20",
+        "ndcg_at_10",
+        "ndcg_at_20",
+    )
+    aggregates = {
+        arm: {
+            metric: _mean([float(row["metrics"][arm][metric]) for row in rows])
+            for metric in metric_names
+        }
+        for arm in arm_names
+    }
+    return {
+        "schema": SCHEMA,
+        "status": "analyzed",
+        "partition": partition,
+        "query_count": len(rows),
+        "primary": {
+            "metric": "paired_delta_precision_at_10_relevance_gte_2_post_rerank",
+            "mean_delta": interval.mean,
+            "ci_95_low": interval.low,
+            "ci_95_high": interval.high,
+            "bootstrap_samples": interval.samples,
+            "wins": sum(value > 0 for value in deltas),
+            "ties": sum(value == 0 for value in deltas),
+            "regressions": sum(value < 0 for value in deltas),
+            "regression_rate": regression_rate,
+        },
+        "aggregates": aggregates,
+        "useful_treatment_only_count": sum(
+            row["useful_treatment_only_count"] for row in rows
+        ),
+        "useful_baseline_displaced_count": sum(
+            row["useful_baseline_displaced_count"] for row in rows
+        ),
+        "planned_only_top20_count": sum(
+            row["planned_only_top20_count"] for row in rows
+        ),
+        "planned_lane_any_top20_count": sum(
+            row["planned_lane_any_top20_count"] for row in rows
+        ),
+        "decision": decision,
+        "expansion_query_count": EXPANSION_QUERY_COUNT if decision == "expand" else 0,
+        "items": rows,
+    }
+
+
 def analyze(args: argparse.Namespace) -> dict[str, Any]:
     retrieval = _read_json(args.run_dir / args.partition / "retrieval.json")
     reranker = _read_json(args.run_dir / args.partition / "reranker.json")
@@ -1459,79 +1585,39 @@ def analyze(args: argparse.Namespace) -> dict[str, Any]:
                 "planned_lane_any_top20_count": len(treatment_ids & planned_any),
             }
         )
-    deltas = tuple(float(row["primary_delta"]) for row in rows)
-    interval = paired_bootstrap_interval(
-        deltas,
-        samples=BOOTSTRAP_SAMPLES,
-        seed=BOOTSTRAP_SEED,
-        confidence=0.95,
-    )
-    regression_rate = sum(value < 0 for value in deltas) / len(deltas)
-    if (
-        interval.mean >= SMALLEST_WORTHWHILE_EFFECT
-        and interval.low >= -0.02
-        and regression_rate <= MAXIMUM_REGRESSION_RATE
-    ):
-        decision = "retain"
-    elif interval.mean <= 0 or regression_rate > 0.50:
-        decision = "reject"
-    else:
-        decision = "expand"
-    arm_names = (
-        "baseline_pre",
-        "treatment_pre",
-        "baseline_post",
-        "treatment_post",
-    )
-    metric_names = (
-        "precision_at_10",
-        "precision_at_20",
-        "mean_grade_at_10",
-        "mean_grade_at_20",
-        "ndcg_at_10",
-        "ndcg_at_20",
-    )
-    aggregates = {
-        arm: {
-            metric: _mean([float(row["metrics"][arm][metric]) for row in rows])
-            for metric in metric_names
-        }
-        for arm in arm_names
-    }
-    result = {
-        "schema": SCHEMA,
-        "status": "analyzed",
-        "partition": args.partition,
-        "query_count": len(rows),
-        "primary": {
-            "metric": "paired_delta_precision_at_10_relevance_gte_2_post_rerank",
-            "mean_delta": interval.mean,
-            "ci_95_low": interval.low,
-            "ci_95_high": interval.high,
-            "bootstrap_samples": interval.samples,
-            "wins": sum(value > 0 for value in deltas),
-            "ties": sum(value == 0 for value in deltas),
-            "regressions": sum(value < 0 for value in deltas),
-            "regression_rate": regression_rate,
-        },
-        "aggregates": aggregates,
-        "useful_treatment_only_count": sum(
-            row["useful_treatment_only_count"] for row in rows
-        ),
-        "useful_baseline_displaced_count": sum(
-            row["useful_baseline_displaced_count"] for row in rows
-        ),
-        "planned_only_top20_count": sum(
-            row["planned_only_top20_count"] for row in rows
-        ),
-        "planned_lane_any_top20_count": sum(
-            row["planned_lane_any_top20_count"] for row in rows
-        ),
-        "decision": decision,
-        "expansion_query_count": EXPANSION_QUERY_COUNT if decision == "expand" else 0,
-        "items": rows,
-    }
+    result = _summarize_rows(args.partition, rows)
     _atomic_json(args.run_dir / args.partition / "summary.json", result)
+    return {key: value for key, value in result.items() if key != "items"}
+
+
+def combine(args: argparse.Namespace) -> dict[str, Any]:
+    partitions = ("heldout", "expansion")
+    rows: list[dict[str, Any]] = []
+    source_hashes: dict[str, str] = {}
+    seen: set[str] = set()
+    for partition in partitions:
+        path = args.run_dir / partition / "summary.json"
+        payload = _read_json(path)
+        if (
+            payload.get("status") != "analyzed"
+            or payload.get("partition") != partition
+            or not isinstance(payload.get("items"), list)
+        ):
+            raise ValueError(f"{partition} summary artifact is invalid")
+        for row in payload["items"]:
+            qid_hash = str(row.get("qid_sha256", ""))
+            if len(qid_hash) != 64 or qid_hash in seen:
+                raise ValueError("combined summaries contain invalid or duplicate qids")
+            seen.add(qid_hash)
+            rows.append(row)
+        source_hashes[partition] = _sha256_file(path)
+    result = _summarize_rows("combined", rows)
+    result["source_partitions"] = list(partitions)
+    result["source_summary_sha256"] = source_hashes
+    if result["decision"] == "expand":
+        result["decision"] = "inconclusive_after_expansion"
+        result["expansion_query_count"] = 0
+    _atomic_json(args.run_dir / "combined" / "summary.json", result)
     return {key: value for key, value in result.items() if key != "items"}
 
 
@@ -1543,10 +1629,12 @@ def main() -> None:
             "freeze",
             "preflight",
             "plan",
+            "embed-queries",
             "retrieve",
             "rerank",
             "judge",
             "analyze",
+            "combine",
         ),
     )
     parser.add_argument("--run-dir", type=Path, required=True)
@@ -1554,7 +1642,9 @@ def main() -> None:
     parser.add_argument("--audit-labels", type=Path)
     parser.add_argument("--planner-development", type=Path)
     parser.add_argument("--inputs", type=Path)
-    parser.add_argument("--partition", choices=("calibration", "heldout"))
+    parser.add_argument(
+        "--partition", choices=("calibration", "heldout", "expansion")
+    )
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     parser.add_argument("--search-device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
@@ -1568,11 +1658,15 @@ def main() -> None:
         if args.queries is None:
             parser.error("preflight requires queries")
         result = preflight(args)
+    elif args.command == "combine":
+        result = combine(args)
     else:
         if args.partition is None or args.queries is None:
             parser.error(f"{args.command} requires partition and queries")
         if args.command == "plan":
             result = plan(args)
+        elif args.command == "embed-queries":
+            result = embed_queries(args)
         elif args.command == "retrieve":
             if args.inputs is None:
                 parser.error("retrieve requires inputs")
