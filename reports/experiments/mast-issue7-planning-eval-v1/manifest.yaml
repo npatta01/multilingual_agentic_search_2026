@@ -33,6 +33,11 @@ system:
     model: google/gemini-3.7-flash
     endpoint_revision: google/gemini-3.7-flash-20260813
     upstream_provider: Google
+    provider_route: google-vertex
+    provider_fallbacks: false
+    require_parameters: false
+    data_collection_restricted: false
+    zero_data_retention_required: false
     calls_per_question: 1
     maximum_repair_attempts: 1
     maximum_searches: 6
@@ -65,6 +70,11 @@ system:
     model: google/gemini-3.7-flash
     endpoint_revision: google/gemini-3.7-flash-20260813
     upstream_provider: Google
+    provider_route: google-vertex
+    provider_fallbacks: false
+    require_parameters: false
+    data_collection_restricted: false
+    zero_data_retention_required: false
     reference_answer: null
     prompt_sha256: 1828b9981ad3fea6e8ca9bc4a52f448001d834b4d6b09fb10b938d7cccd23554
     response_schema_sha256: 1210204f53201214498a5505a9913f1165a916291bc47a2a297c812faf297441
@@ -98,7 +108,7 @@ decision:
 artifacts:
   private_local: artifacts/private/issue7/planning-eval-v1
   private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue7-planning-eval-v1
-  frozen_private_manifest_sha256: 892e4482b93e97851441f5186ec3477617fc9db84d4bd3fae9164300d12e19ab
+  frozen_private_manifest_sha256: 9abd8c0a9df28cf0b361b37a5533a100e14a06e2bfec9a1391ca7b12e0ff41f6
   submission_candidate: null
 
 privacy:

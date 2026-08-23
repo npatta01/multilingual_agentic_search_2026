@@ -330,6 +330,11 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
             "model": PLANNER_MODEL,
             "endpoint_revision": PLANNER_ENDPOINT_REVISION,
             "upstream_provider": "Google",
+            "provider_route": "google-vertex",
+            "provider_fallbacks": False,
+            "require_parameters": False,
+            "data_collection_restricted": False,
+            "zero_data_retention_required": False,
             "cache_schema": "mast-semantic-planner-v3",
             "reasoning_effort": "low",
             "max_tokens": 1000,
@@ -373,6 +378,11 @@ def freeze(args: argparse.Namespace) -> dict[str, Any]:
             "model": JUDGE_MODEL,
             "endpoint_revision": PLANNER_ENDPOINT_REVISION,
             "upstream_provider": "Google",
+            "provider_route": "google-vertex",
+            "provider_fallbacks": False,
+            "require_parameters": False,
+            "data_collection_restricted": False,
+            "zero_data_retention_required": False,
             "cache_schema": "mast-pointwise-passage-judge-v2",
             "reference_answer": None,
             "reasoning_effort": "low",
@@ -475,11 +485,9 @@ def preflight(args: argparse.Namespace) -> dict[str, Any]:
 
 def _provider_options() -> dict[str, Any]:
     return {
-        "order": ["Google"],
+        "order": ["google-vertex"],
         "allow_fallbacks": False,
-        "require_parameters": True,
-        "data_collection": "deny",
-        "zdr": True,
+        "require_parameters": False,
     }
 
 

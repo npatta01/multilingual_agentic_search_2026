@@ -38,6 +38,14 @@ the frozen 0–3 relevance rubric. A seeded fifty-pair calibration sample must
 reach at least 0.80 useful/not-useful agreement and 0.60 quadratic weighted
 kappa before held-out judging begins.
 
+The live OpenRouter preflight found that the retained Google route no longer
+qualifies for `require_parameters`, data-collection-deny, or ZDR filtering.
+Competition questions and corpus passages are not sensitive, so the run pins
+the `google-vertex` route with provider fallbacks disabled and performs strict
+schema/domain validation locally. This privacy-routing change was frozen before
+any valid calibration or held-out planner response and before any held-out
+retrieval outcome.
+
 ## Decision rule
 
 The primary metric is paired treatment-minus-baseline judged Precision@10 at
