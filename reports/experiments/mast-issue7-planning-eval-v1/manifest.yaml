@@ -161,6 +161,7 @@ decision:
   expansion_query_count: 24
 
 artifacts:
+  repository_implementation_commit: 242c1a3febaf4bdb790941c683bb3ecd971123bb
   private_local: artifacts/private/issue7/planning-eval-v1
   private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue7-planning-eval-v1
   frozen_private_manifest_sha256: 9abd8c0a9df28cf0b361b37a5533a100e14a06e2bfec9a1391ca7b12e0ff41f6
