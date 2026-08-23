@@ -1,0 +1,110 @@
+experiment:
+  id: mast-issue7-planning-eval-v1
+  issue: 7
+  run_date: 2026-08-23
+  status: preregistered
+  track: multilingual
+  languages: [en]
+  hypothesis: One frozen planning call improves useful passage ranking over the untouched organizer query at an equal Qwen reranker-input budget.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_file_sha256: 9633aae7190b39df5496bf250774f19a7aabd4c339438f540850886816b20fad
+  eligible_query_count: 50
+  prompt_development_query_count: 6
+  prompt_development_qids_sha256: 51d3c37e11efd1f7c44394f4c53dd4f1ab391bbcdaada4f0bb961d9def261a24
+  calibration_query_count: 5
+  calibration_qids_sha256: d9e6e328f63b95ba1fb7618878c99653b6e91c6c847ea604eb245f5c41850cba
+  heldout_query_count: 20
+  heldout_qids_sha256: 1883d98208bf1a27ecd6458edff1e789a9a7b1592fc53ddeabba7c4bc9c15906
+  heldout_sample_seed: 20260823
+  heldout_strata: {original_only_candidate: 2, one_shot_plan: 8, iterative_likely: 10}
+  audit_labels_sha256: 6ab95fc5427136d418751da13b0016f77d73c0faf8fc27ee7e0d5c5063021252
+  planner_development_sha256: 56788e6241614b4c26a14d381bd881ca65c99930154dde0c798a8511c2fd82b8
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+
+system:
+  planner:
+    provider: openrouter
+    model: google/gemini-3.7-flash
+    endpoint_revision: google/gemini-3.7-flash-20260813
+    upstream_provider: Google
+    calls_per_question: 1
+    maximum_repair_attempts: 1
+    maximum_searches: 6
+    semantic_duplicate_suppression: false
+    cache_schema: mast-semantic-planner-v3
+    prompt_sha256: d19fa4c52356079c07bae62ce1fb43e71c18fe011088b5eed354d1df0e765573
+    response_schema_sha256: ac8b163cf74339731e0c7a7150ff3a1bfc66661ef88475ef1dfd86547e086da8
+  retrieval:
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    search: exact_streaming
+    top_documents_per_lane: 100
+    passages_per_document: 2
+    rank_constant: 60
+    maximum_passages_per_arm: 200
+    equalize_candidate_pool_sizes: true
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    tokenizer_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    instruction_sha256: 004c64eb0d64f4fc1ee4c01849d7c0715dd8f062b16fa80425aa52abd2c3ae72
+    max_input_tokens: 4096
+    over_limit_policy: reject_before_any_inference_for_query
+    dtype: float16
+    attention: sdpa
+    batch_size: 4
+    final_passages: 20
+  judge:
+    provider: openrouter
+    model: google/gemini-3.7-flash
+    endpoint_revision: google/gemini-3.7-flash-20260813
+    upstream_provider: Google
+    reference_answer: null
+    prompt_sha256: 1828b9981ad3fea6e8ca9bc4a52f448001d834b4d6b09fb10b938d7cccd23554
+    response_schema_sha256: 1210204f53201214498a5505a9913f1165a916291bc47a2a297c812faf297441
+    cache_schema: mast-pointwise-passage-judge-v2
+    agreement_sample_size: 50
+    binary_agreement_minimum: 0.80
+    quadratic_weighted_kappa_minimum: 0.60
+
+metrics:
+  primary: paired per-query treatment-minus-baseline judged Precision@10 at relevance >= 2 after reranking
+  bootstrap: {samples: 10000, seed: 20260823, interval: 0.95}
+  win: primary_delta > 0
+  tie: primary_delta == 0
+  regression: primary_delta < 0
+  smallest_worthwhile_effect: 0.05
+  maximum_regression_rate: 0.30
+  result: null
+
+cost:
+  planner_cap_usd: 0.10
+  judge_cap_usd: 4.00
+  total_external_cap_usd: 5.50
+  actual_usd: null
+
+decision:
+  retain: mean_delta >= 0.05 and bootstrap_ci_low >= -0.02 and regression_rate <= 0.30
+  reject: mean_delta <= 0 or regression_rate > 0.50
+  expand: otherwise, adding the remaining 24 eligible questions under the same configuration
+  outcome: not_run
+
+artifacts:
+  private_local: artifacts/private/issue7/planning-eval-v1
+  private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue7-planning-eval-v1
+  frozen_private_manifest_sha256: 892e4482b93e97851441f5186ec3477617fc9db84d4bd3fae9164300d12e19ab
+  submission_candidate: null
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  planned_searches_committed: false
+  provider_responses_committed: false
+  passage_judgments_committed: false
+  generated_answers_committed: false

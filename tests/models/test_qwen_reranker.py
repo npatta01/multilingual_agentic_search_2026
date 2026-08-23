@@ -85,6 +85,24 @@ class FakeModel:
         return type("Output", (), {"logits": logits})()
 
 
+class SliceOnlyLogits:
+    shape = (1, 12, 3)
+
+    def __array__(self, *_: object, **__: object) -> np.ndarray:
+        raise AssertionError("the full vocabulary tensor must not move to CPU")
+
+    def __getitem__(self, key: object) -> np.ndarray:
+        assert key == (slice(None), -1, [1, 2])
+        return np.asarray([[0.0, 2.0]], dtype=np.float32)
+
+
+class SliceOnlyModel(FakeModel):
+    def __call__(self, **inputs: object) -> object:
+        self.calls += 1
+        assert "input_ids" in inputs
+        return type("Output", (), {"logits": SliceOnlyLogits()})()
+
+
 def test_registry_contains_both_immutable_qwen3_reranker_pins() -> None:
     registry = load_reranker_registry()
 
@@ -160,6 +178,22 @@ def test_formatted_input_over_limit_fails_before_model_inference() -> None:
         reranker.score_pairs("query with several words", ["long passage text"])
 
     assert model.calls == 0
+
+
+def test_only_final_yes_no_logits_are_transferred_from_the_model() -> None:
+    model = SliceOnlyModel()
+    reranker = QwenReranker(
+        model_id="fake/reranker",
+        revision="a" * 40,
+        tokenizer=FakeTokenizer(),
+        model=model,
+        max_input_tokens=64,
+    )
+
+    scores = reranker.score_pairs("query", ["passage"])
+
+    assert scores == pytest.approx([0.880797])
+    assert model.calls == 1
 
 
 def test_mutable_revision_is_rejected_before_model_loading() -> None:

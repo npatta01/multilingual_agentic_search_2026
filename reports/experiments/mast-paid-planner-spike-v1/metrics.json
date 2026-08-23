@@ -1,0 +1,38 @@
+{
+  "sample_query_count": 6,
+  "prompt_v1": {
+    "provider_calls": 6,
+    "strict_json_valid_count": 6,
+    "search_count": 16,
+    "mean_searches_per_question": 2.67,
+    "one_search_question_count": 0,
+    "mean_search_words": 14.1,
+    "semantic_sentence_style_count": 0,
+    "reported_cost_usd": 0.004656
+  },
+  "prompt_v2": {
+    "provider_calls": 6,
+    "strict_json_valid_count": 6,
+    "search_count": 8,
+    "mean_searches_per_question": 1.33,
+    "one_search_question_count": 4,
+    "mean_search_words": 41.8,
+    "semantic_sentence_style_count": 6,
+    "unstated_specific_identity_count": 0,
+    "unstated_technical_expansion_count": 1,
+    "reported_cost_usd": 0.004449,
+    "cache_replay_hits": 6,
+    "cache_replay_provider_calls": 0
+  },
+  "incomplete_luna_exploration": {
+    "provider_calls": 5,
+    "strict_json_valid_count": 5,
+    "prompt_tokens": 1759,
+    "completion_tokens": 2220,
+    "reported_cost_usd": 0.0030158,
+    "included_in_prompt_comparison": false
+  },
+  "reported_total_valid_provider_calls": 17,
+  "reported_total_model_cost_usd": 0.0121208,
+  "rate_limited_attempts_without_usage": 2
+}

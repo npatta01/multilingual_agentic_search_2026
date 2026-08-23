@@ -386,17 +386,23 @@ class QwenReranker:
             if isinstance(result, Mapping)
             else getattr(result, "logits", result)
         )
-        array = _to_numpy(logits)
-        if array.ndim != 3:
+        if logits is None:
+            raise ValueError("reranker model output has no logits")
+        shape = getattr(logits, "shape", None)
+        if shape is None or len(shape) != 3:
             raise ValueError(
                 "reranker model output must contain [batch, tokens, vocab]"
             )
-        final = array[:, -1, :]
         false_id = _token_id(self.tokenizer, "no")
         true_id = _token_id(self.tokenizer, "yes")
-        if max(false_id, true_id) >= final.shape[1]:
+        if max(false_id, true_id) >= shape[2]:
             raise ValueError("reranker yes/no token IDs exceed model vocabulary")
-        selected = final[:, [false_id, true_id]].astype(np.float64, copy=False)
+        # Slice on the model device before conversion. Moving the complete
+        # [batch, tokens, vocabulary] tensor to CPU can require gigabytes even
+        # though reranking needs only these two final-token logits.
+        selected = _to_numpy(logits[:, -1, [false_id, true_id]]).astype(
+            np.float64, copy=False
+        )
         selected -= np.max(selected, axis=1, keepdims=True)
         probabilities = np.exp(selected)
         probabilities /= np.sum(probabilities, axis=1, keepdims=True)
