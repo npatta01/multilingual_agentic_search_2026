@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fsspec>=2026.7,<2027",
+    "httpx>=0.28,<1",
     "huggingface-hub>=1.5,<2",
     "msgspec>=0.19,<1",
     "numpy>=2.0,<3",
