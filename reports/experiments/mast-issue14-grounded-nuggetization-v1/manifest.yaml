@@ -1,0 +1,282 @@
+experiment:
+  id: mast-issue14-grounded-nuggetization-v1
+  issue: 14
+  run_date: 2026-08-24
+  status: english_expansion_and_multilingual_smoke_completed
+  track: multilingual
+  languages: [en, zh, hi, sw]
+  hypothesis: Grounded rolling nuggetization can diversify a bounded answer evidence bundle while preserving exact passage provenance.
+
+data:
+  upstream_experiment: mast-issue13-raw-rag-v1
+  candidate_boundary: saved Issue 13 top-100 reranked passages
+  private_inference_run: completed
+
+closure_archive:
+  base_repository_head: 6ded0fbe4c7aa3710cd9297624b89bfded236b4c
+  implementation_merged: false
+  closure_pr_scope: sanitized_evidence_only
+  reason_implementation_excluded: Nuggetization did not demonstrate an answer-quality gain over raw top-100 and is not promoted.
+  private_source_archive: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/issue14-experimental-source.tar
+  private_source_archive_sha256: 82d4b3a47e05a6121a39b2f2d3ae0df8d95edecc7fb42d5338970401f653eb4e
+  private_source_manifest: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/source-archive-manifest.json
+  archived_file_count: 104
+
+system:
+  nuggetizer:
+    version: 0.0.6
+    git_revision: d00dc3eb791f4f8f49547ce3ca4f60a63b08cfd7
+    license: Apache-2.0
+    role: runtime_prompt_and_contract_dependency_for_next_pilot
+    runtime_dependency: pinned_git_submodule_with_editable_uv_source
+    published_package_status: unavailable_from_pypi_and_normal_git_wheel_omits_prompts
+    adapter_scope: cache_cost_validation_passage_ids_and_organizer_output_only
+    assignment_mode: binary_support_grade_2
+  creator_window_size: 10
+  scorer_window_size: 10
+  assigner_window_size: 10
+  maximum_nuggets: 30
+  creator_maximum_response_tokens: 1500
+  creator_length_recovery_maximum_response_tokens: 3000
+  maximum_provider_attempts_per_package_call: 2
+  label_maximum_response_tokens: 500
+  creator_model_requested: openai/gpt-5.6-sol-20260709
+  creator_model_returned: openai/gpt-5.6-sol
+  scorer_and_assigner_model: google/gemini-3.7-flash
+  provider_fallbacks: false
+  cache_schema: mast-nuggetizer-package-call-v1
+  prompt_source: upstream_creator_scorer_and_assigner_templates_at_pinned_revision
+  assignment_mode: support_or_not_support
+  cost_guard: shared_remaining_cap_before_each_uncached_call
+  creator_input_price_usd_per_million: 4.0
+  creator_output_price_usd_per_million: 20.0
+  label_input_price_usd_per_million: 0.675
+  label_output_price_usd_per_million: 3.375
+  request_fixed_input_token_overhead: 1024
+  run_directory: resolved_under_ignored_artifacts_private_root
+  answer_generator: Issue 13 path extended with typed claim guidance
+  answer_context_mode: all_retained_claims_plus_unique_supporting_passages
+  answer_citation_domain: original_passage_handles_only
+  no_supported_claim_behavior: deterministic_insufficient_evidence_over_ranked_context
+  evidence_selection: highest_support_then_marginal_nugget_coverage
+  historical_custom_variant:
+    cache_schema: mast-grounded-nugget-v2
+    prompt_revision: mast-grounded-rolling-nuggetizer-v4
+    lineage: explicit_nugget_id_and_predecessor_ids
+    support_verifier_schema: mast-nugget-support-verifier-v1
+    support_requirement: one_to_three_locally_verified_verbatim_spans
+    active_in_current_runner: false
+
+execution:
+  completing_invocation_nugget_provider_calls: 8
+  completing_invocation_nugget_cache_hits: 2
+  completing_invocation_answer_provider_calls: 1
+  completing_invocation_answer_cache_hits: 0
+  answer_repairs: 0
+  successful_v4_path_reported_cost_usd: 0.4176507
+  completing_invocation_reported_cost_usd: 0.3500612
+  total_diagnostic_spend_complete: false
+  credential_free_replay_nugget_cache_hits: 10
+  credential_free_replay_answer_cache_hits: 1
+  credential_free_replay_provider_calls: 0
+  credential_free_replay_huggingface_calls: 0
+  credential_free_replay_new_cost_usd: 0.0
+  cold_l1_huggingface_restore_nugget_hits: 10
+  cold_l1_huggingface_restore_answer_hits: 1
+  cold_l1_huggingface_restore_provider_calls: 0
+  cold_l1_huggingface_restore_new_cost_usd: 0.0
+  support_verifier_provider_calls: 100
+  support_verifier_cache_hits_on_paid_run: 0
+  support_verifier_reported_cost_usd: 0.149558625
+  support_verifier_prompt_tokens: 217373
+  support_verifier_completion_tokens: 36290
+  verified_answer_provider_calls: 1
+  verified_answer_reported_cost_usd: 0.012636
+  support_followup_total_reported_cost_usd: 0.162194625
+  credential_free_replay_support_hits: 100
+  cold_l1_huggingface_restore_support_hits: 100
+  support_followup_replay_provider_calls: 0
+  package_creator_provider_calls: 10
+  package_scorer_provider_calls: 1
+  package_assignment_provider_calls: 100
+  package_answer_provider_calls: 1
+  package_creator_reported_cost_usd: 0.36214
+  package_scorer_reported_cost_usd: 0.0006165
+  package_assignment_reported_cost_usd: 0.089058
+  package_answer_reported_cost_usd: 0.019146
+  package_total_reported_cost_usd: 0.4709605
+  package_credential_free_replay_hits: 112
+  package_credential_free_replay_provider_calls: 0
+  package_cold_l1_huggingface_restore_hits: 112
+  package_cold_l1_huggingface_restore_provider_calls: 0
+  claim_guided_answer_provider_calls: 1
+  claim_guided_answer_reported_cost_usd: 0.0178635
+  claim_guided_answer_prompt_tokens: 6362
+  claim_guided_answer_completion_tokens: 196
+  claim_guided_nuggetizer_cache_hits: 111
+  claim_guided_nuggetizer_provider_calls: 0
+  claim_guided_warm_replay_hits: 112
+  claim_guided_warm_replay_provider_calls: 0
+  claim_guided_cold_l1_huggingface_restore_hits: 112
+  claim_guided_cold_l1_huggingface_restore_provider_calls: 0
+  multilingual_query_count: 3
+  multilingual_logical_creator_calls: 30
+  multilingual_logical_scorer_calls: 9
+  multilingual_logical_assignment_calls: 900
+  multilingual_maximum_creator_provider_calls: 60
+  multilingual_maximum_scorer_provider_calls: 18
+  multilingual_maximum_assignment_provider_calls: 1800
+  multilingual_maximum_answer_provider_calls: 6
+  multilingual_maximum_provider_calls: 1884
+  multilingual_completing_package_provider_calls: 111
+  multilingual_completing_package_cache_hits: 222
+  multilingual_completing_answer_provider_calls: 1
+  multilingual_completing_answer_cache_hits: 1
+  multilingual_completing_local_abstentions: 1
+  multilingual_completing_reported_cost_usd: 0.605330625
+  multilingual_validated_package_historical_cost_usd: 1.593259
+  multilingual_total_diagnostic_spend_complete: false
+  multilingual_credential_free_replay_package_hits: 333
+  multilingual_credential_free_replay_answer_cache_hits: 2
+  multilingual_credential_free_replay_local_abstentions: 1
+  multilingual_credential_free_replay_provider_calls: 0
+  multilingual_credential_free_replay_huggingface_calls: 0
+  multilingual_credential_free_replay_new_cost_usd: 0.0
+  targeted_issue14_tests: 63
+  full_tests_passed: 354
+  full_tests_skipped: 1
+  ruff: passed
+  mypy_src: passed
+  mypy_src_tests_preexisting_baseline: 115 errors in 21 tracked test files
+  mypy_src_tests_unfiltered_with_new_runner_imports: 117 errors
+  mypy_new_issue14_modules: passed when checked with their script path
+
+artifacts:
+  historical_experimental_implementation: src/mast_retrieval/nuggetization.py
+  historical_experimental_implementation_sha256: cd79d3b997c930d2b35e83662c5150ebc88630e67a75cdec6228f4304e0ad844
+  historical_experimental_runner: scripts/run_issue14_grounded_nuggetization.py
+  historical_experimental_runner_sha256: 1d17bcbe7e9aba33a2289b741b5e4a3472716382256560fc7912be7aa260a060
+  upstream_package_adapter_sha256: 34769c62c1987aeaae93a8bdbd5f2e4455c5d137be93f80354f598e36955c356
+  historical_targeted_tests:
+    - tests/test_nuggetization.py
+    - tests/test_nuggetizer_package_adapter.py
+    - tests/test_issue14_runner.py
+    - tests/test_rag.py
+    - tests/test_issue13_runner.py
+  private_run_directory: artifacts/private/issue14/paid-calibration-v2
+  support_verifier_private_run_directory: artifacts/private/issue14/support-verifier-en52-v1
+  support_verifier_cold_restore_directory: artifacts/private/issue14/l2-support-restore-cache-v1
+  real_top100_preflight_passed: true
+  output_sha256: ee5aa9cb4c38081c29c20d3c4e8148901274f34853e1d2072c93832b69218fc3
+  submission_candidate: null
+  support_verified_output_sha256: 6f0020c22786af00ab677de9c4e781e8a69f3c1c2e64469e3cfe0f0ba3c29d5f
+  upstream_package_adapter: src/mast_retrieval/nuggetizer_package_adapter.py
+  upstream_package_submodule: third_party/nuggetizer
+  upstream_package_private_run_directory: artifacts/private/issue14/nuggetizer-package-en52-v1
+  upstream_package_cold_restore_directory: artifacts/private/issue14/nuggetizer-package-l2-restore-cache-v1
+  upstream_package_output_sha256: b19d7537e6d75966f6b9d24e2bac1d182d7a8b435d2f14f9a66e259de6cbe5c8
+  claim_guided_private_run_directory: artifacts/private/issue14/nuggetizer-claims-rag-en52-v1
+  claim_guided_cold_restore_directory: artifacts/private/issue14/nuggetizer-claims-rag-l2-restore-cache-v1
+  claim_guided_output_sha256: 0277a76547f4526949f9dbe2e53399e46f9e4aad69809f8735686290e21d19ba
+  claim_guided_grounded_results_sha256: c6f09d2711bf615155406c22fa1b67234e8eafaac4040309d9f66e683c4a7f97
+  multilingual_dataset_id: mast-benchmark/multilingual-queries-2026
+  multilingual_dataset_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  multilingual_query_file_sha256: 551d7395a17402d87aa795b2502467b43d067171c783de56b14410bc37fc9262
+  multilingual_retrieval_sha256: 004e9fe0870954524a9a339de19413653e1fe6a55b6cb87c61b3f79cf03a58ff
+  multilingual_reranker_sha256: 2130fa142a5b7963e3fa58148a563efe54c6e43c0cb6f98a6c49ee4c33acd75d
+  multilingual_private_run_directory: artifacts/private/issue14/multilingual-smoke-v1/claims
+  multilingual_corrected_replay_directory: artifacts/private/issue14/multilingual-smoke-v1/claims-replay-v3
+  multilingual_corrected_preflight_identity: 6813a8466c05ae8d84c90708b1b0c951c338cd8e5976b09995f10ff75f76318b
+  multilingual_corrected_replay_summary_sha256: aee4011213b6f1d93ef976bd66550b57ccd88f4209b1a6d80aea7530b1f00741
+  multilingual_output_sha256: 52b4e1fba1a99d82b97273a84bcbfe183aa61a8c521cc5512fd8ca528f03821f
+  multilingual_grounded_results_sha256: 6c140457c9443ef4dd772db26ce971d4a7b7cc35dd02458cb26a459372429978
+  multilingual_raw_top100_output_sha256: d5a6d892216135730fbdb6418e67d0d100ecbbc2e804a141d0979b25ecd45836
+
+calibration:
+  candidate_passages: 100
+  final_grounded_nuggets: 8
+  manually_supported_nuggets: 5
+  manually_unsupported_nuggets: 3
+  selected_passages: 7
+  raw_top20_cited_documents: 3
+  raw_top100_cited_documents: 4
+  nuggetized_cited_documents: 4
+  raw_top20_returned_expected_entity: true
+  raw_top100_returned_expected_entity: true
+  nuggetized_answer_abstained: true
+  raw_top20_prompt_tokens: 21122
+  raw_top20_reported_cost_usd: 0.0093898
+  raw_top100_prompt_tokens: 133508
+  raw_top100_reported_cost_usd: 0.3373885
+  nuggetized_answer_prompt_tokens: 4527
+  nuggetized_answer_reported_cost_usd: 0.015596
+  nuggetized_successful_path_prompt_tokens: 150650
+  nuggetized_successful_path_reported_cost_usd: 0.4176507
+  nuggetized_cost_ratio_vs_raw_top100: 1.2378925
+  verified_nuggets: 5
+  quarantined_nuggets: 3
+  verifier_manual_audit_exact_match: true
+  verifier_support_labels: 10
+  verifier_not_support_labels: 790
+  verified_unique_supporting_passages: 6
+  verified_selected_passages: 6
+  verified_answer_abstained: false
+  verified_answer_matches_raw_top20_exact_answer: true
+  verified_cold_path_reported_cost_usd: 0.564249325
+  verified_cold_path_cost_ratio_vs_raw_top100: 1.672402
+  package_final_supported_nuggets: 6
+  package_support_labels: 17
+  package_unique_supporting_passages: 7
+  package_selected_passages: 7
+  package_selected_unique_documents: 7
+  package_answer_matches_verified_exact_answer: true
+  package_cited_documents: 4
+  package_citations_match_verified_variant: false
+  claim_guided_claims_sent: 6
+  claim_guided_support_assignments_sent: 17
+  claim_guided_unique_supporting_passages_sent: 7
+  claim_guided_answer_matches_verified_exact_answer: true
+  claim_guided_cited_documents: 3
+  claim_guided_citations_match_verified_variant: false
+  english_expansion_queries: 3
+  english_expansion_answerable_correct: 2
+  english_expansion_evidence_miss_abstentions: 1
+  multilingual_queries: 3
+  multilingual_answerable_correct: 1
+  multilingual_evidence_miss_abstentions: 2
+  multilingual_answers_match_raw_top100_outcome: 3
+  zh_final_supported_nuggets: 9
+  zh_support_assignments: 13
+  zh_selected_passages: 2
+  zh_selected_unique_documents: 1
+  hi_final_supported_nuggets: 0
+  hi_relevant_source_in_candidate_pool: false
+  hi_deterministic_abstention: true
+  sw_final_supported_nuggets: 4
+  sw_support_assignments: 18
+  sw_selected_passages: 10
+  sw_selected_unique_documents: 8
+
+decision:
+  outcome: retain_as_experimental_arm_keep_raw_top100_default
+  evidence: The English expansion and paired multilingual smoke produced the expected answer or abstention on all six cases and compressed supported evidence, but did not show an answer-quality gain over raw top-100 and could not repair a retrieval miss.
+  next: Evaluate a larger fixed sample before promotion and keep retrieval recall evaluation separate from claim extraction.
+
+limitations:
+  provider_inference_evaluated: true
+  evidence_coverage_evaluated: true
+  answer_accuracy_evaluated: true
+  multilingual_generation_evaluated: true
+  remote_cache_replay_evaluated: true
+  independent_support_assignment_evaluated: true
+  support_verifier_sample_queries: 1
+  claim_guided_answer_sample_queries: 6
+  multilingual_sample_queries: 3
+  multilingual_sample_is_unbiased_accuracy_estimate: false
+  all_question_facets_extracted: false
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

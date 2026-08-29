@@ -1,0 +1,109 @@
+experiment:
+  id: mast-issue14-coverage-controller-closure-v1
+  issue: 14
+  run_date: 2026-08-29
+  status: closed_retain_design_candidate
+  track: english_diagnostic
+  languages: [en]
+  hypothesis: A small evidence-coverage controller can distinguish answer-ready evidence from a distractor-rich evidence miss before any follow-up retrieval is executed.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 3
+  case_selection:
+    answerable: 2
+    distractor_rich_evidence_miss: 1
+  qids: [en-58, en-1212, en-354]
+  evidence_source: existing Issue 14 English top-100 reranked bundles
+  supplied_passages_per_query: 20
+  source_sha256:
+    en-58: f5a0ca2e89199b2c392c5dbe6999d49f71f2bf493ea5f582c8c7dafe2d69878c
+    en-1212: ff2f5d6499f237eabf3b98e837be41f458a902de3d5dbf58e079bc0355aea226
+    en-354: 0ff9085ddd44938d52edb11fc1ad3ec943275fc40d65fef205705e51612acb0a
+
+system:
+  model: openai/gpt-5.6-luna
+  endpoint_revision: openai/gpt-5.6-luna-20260709
+  upstream_provider: Azure
+  provider_router: OpenRouter
+  data_collection: deny
+  reasoning_effort: low
+  maximum_logical_calls: 3
+  maximum_provider_attempts: 6
+  cost_cap_usd: 0.25
+  cache: private Hugging Face Bucket L2 with ignored local L1
+  cache_schema: mast-english-coverage-closure-spike-v1
+  system_prompt_sha256: c24e19a17a4e4c5238da82671beac8cf77ab2cc9046c71607e7807778b8a62c3
+  response_schema_sha256: e23d1fcff366d0c401d7ff37b8727e1953d877de264eb3e8a69efda1cb79a1ea
+  prompt_tuning_after_outputs: false
+  retrieval_executed: false
+  answer_generation_executed: false
+  nuggetization_executed: false
+
+results:
+  provider_calls_with_validated_outputs: 3
+  schema_repairs: 0
+  reported_cost_usd: 0.02391565
+  decisions:
+    answer_ready: 2
+    follow_up: 1
+    insufficient: 0
+  frozen_decision_check_passed: true
+  manual_validation:
+    supported_requirements: 7
+    missing_requirements: 2
+    supporting_handle_assignments_checked: 9
+    supporting_handle_assignments_valid: 9
+    false_answer_ready_on_known_miss: 0
+    answerable_cases_not_ready: 0
+    follow_up_queries: 3
+    follow_up_queries_targeting_the_missing_fact: 3
+    answer_values_leaked_in_requirement_descriptions: 0
+    assessment: pass_with_query_style_limitation
+  replay:
+    cache_hits: 3
+    provider_calls: 0
+    reported_cost_usd: 0.0
+    output_identical: true
+  rejected_request:
+    count: 1
+    stage: before_validated_provider_output
+    http_status: 400
+    cause: unsupported uniqueItems JSON-schema keyword
+    remediation: removed redundant keyword while retaining typed uniqueness validation
+    usage_or_cost_record_returned: false
+
+artifacts:
+  private_local_root: artifacts/private/issue14/closure-coverage-controller-v1
+  private_remote_cache: hf://buckets/Npatta01/mast-2026-artifacts
+  private_source_archive: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/issue14-experimental-source.tar
+  private_source_archive_sha256: 82d4b3a47e05a6121a39b2f2d3ae0df8d95edecc7fb42d5338970401f653eb4e
+  runner_sha256: 17ec76042598388b660b6515aa82cf39d3e45dfb6b20d2072f775210513e8afc
+  run_card_sha256: 77c75c55313ca33c1c85c7b4d57e1bc83c6f68f2f15b5279a67daaa07ad14bba
+  rejected_run_card_sha256: 0134074511269842ecee9efd0ffd5a4ce9b82a74318ac8d549f960ed1323f694
+  generation_summary_sha256: dfb61f56d6ab271929d542c548e8b0e07b6d68bf8700c1011b9c1fbea1d70ec4
+  replay_summary_sha256: 542bc873ce96c0e4739eb8042d97e8e84cdd1cbc13304730592d6a86d85d1838
+  private_output_sha256: 249d66367f45461225006d9b8ac17264423ec124ec6aae62301b1ab79c374c85
+  private_l2_round_trip_verified: true
+
+decision:
+  raw_query_rag_baseline: retain
+  one_shot_planner: do_not_promote
+  nuggetization: do_not_promote
+  evidence_coverage_controller: retain_as_future_design_candidate_only
+  generated_follow_up_query_style: redesign_and_evaluate_later
+  current_workstream: close
+  future_work: A separately authorized holistic experiment may test coverage-gated source-language follow-up retrieval and downstream answer quality.
+
+limitations:
+  - Three selected English cases are a feasibility diagnostic, not an accuracy estimate.
+  - No generated follow-up query was executed, so retrieval recovery is unmeasured.
+  - The follow-up drafts targeted the correct gap but were keyword-heavy rather than consistently sentence-form.
+  - English behavior does not establish multilingual or source-language behavior.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

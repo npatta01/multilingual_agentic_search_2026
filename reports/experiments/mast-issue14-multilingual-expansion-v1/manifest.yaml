@@ -1,0 +1,102 @@
+schema: mast-experiment-record-v1
+experiment:
+  id: mast-issue14-multilingual-expansion-v1
+  date: 2026-08-26
+  status: complete
+  purpose: Test raw source-language retrieval with a deeper document pool and a looser per-document passage cap before top-100 RAG.
+  languages: [ar, bn, de, ta, ur]
+  query_ids: [ar-1212, bn-354, de-58, ta-1212, ur-354]
+  selection: Five paired translations of three previously evaluated questions; representative diagnostic, not an unbiased benchmark sample.
+
+revisions:
+  repository_head: 6ded0fbe4c7aa3710cd9297624b89bfded236b4c
+  private_source_archive: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/issue14-experimental-source.tar
+  private_source_archive_sha256: 82d4b3a47e05a6121a39b2f2d3ae0df8d95edecc7fb42d5338970401f653eb4e
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  embedding_model: Qwen/Qwen3-Embedding-8B
+  embedding_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B
+  reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  generation_model: openai/gpt-5.6-sol-20260709
+  source_archive_sha256: 2e3226118d8dbe91e392856af9453bac8db48ab3a00ab6dc06f78e6f51a6b7c7
+
+configuration:
+  query_strategy: untouched organizer source-language query
+  corpus_shards: 7
+  corpus_passages: 488083
+  retrieval: exact normalized dense search
+  top_documents: 500
+  passages_per_document: 8
+  candidate_passages_total: 10770
+  candidate_passages_min: 1831
+  candidate_passages_max: 3064
+  final_passages_per_query: 100
+  nuggetization: false
+
+artifacts:
+  query_file_sha256: 7abeefdfe293b3603abf20e322917a9f4ec1b3caebe05713be03f0dbbd345e98
+  frozen_sha256: 9a34bcaaafc6d727a61add292eca0731b2dca715ba710e3616f7459c83f1343e
+  plans_sha256: 8667a4cc4ca9ed6684335a3fb0e97e4a256b2397183def94c68dc75a65e9c639
+  query_embedding_identity: 1152c3d449ebcc1270c4bd3144763e7606a3b44d0a390e7ad60e472734f54448
+  query_embedding_cache_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/mast-2026-v1/query-embeddings/mast-query-embedding-cache-v2/1152c3d449ebcc1270c4bd3144763e7606a3b44d0a390e7ad60e472734f54448.mpk
+  query_embedding_summary_sha256: c639cf15f2d5a7fc5ddfbdb305a67c7a93930b824513dc62fac40d81f9331352
+  retrieval_sha256: d9c18d3b619967f6a20568700763fa746f481c04be4d38327757cc7c7bcd1981
+  reranker_sha256: baa190192d0d1f3cc3ef5bb19fddae97ecfd472d996195b75af2c4d8dac986f7
+  rag_preflight_sha256: 589d1fc3bec7661d026bd78b8ff1af1b5a8522565c3c0941f4cfb55e5b92b82c
+  rag_generation_summary_sha256: 1df7ce71f03ebf2504a8657638d4e147adca3c89b613fa1eb34c76d50a00cafc
+  rag_replay_summary_sha256: 1737a62a61ec323cda1f8591f09689035b88815bfca2dbf1f9196db384cc0752
+  private_output_sha256: 903a7a74a782deacd615fe6faa17d226a24d954f40048824e082cbf5570547c0
+  private_hf_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-multilingual-expansion-v1
+  plaintext_queries_committed: false
+  generated_answers_committed: false
+
+execution:
+  query_embedding:
+    dstack_run: mast-i14-multi-expand-qembed
+    gpu: NVIDIA A40
+    cost_usd: 0.0319
+    model_loaded: true
+    l2_published: true
+  stalled_reranker_offer:
+    dstack_run: mast-i14-multi-expand-rerank
+    gpu: NVIDIA A40
+    cost_usd: 0.0170
+    outcome: stopped during provider provisioning; no inference
+  reranker:
+    dstack_run: mast-i14-multi-expand-rerank-a100
+    gpu: NVIDIA A100-SXM4-80GB
+    inference_seconds: 687.6895091477782
+    cost_usd: 0.3833
+    exit_status: 0
+  gpu_cost_usd: 0.4322
+  rag:
+    final_query_count: 5
+    total_provider_calls: 8
+    repair_count: 3
+    successful_response_cost_lower_bound_usd: 1.9064025
+    total_provider_cost_lower_bound_usd: 2.739407
+    exact_total_cost_known: false
+    note: The first invocation crossed its two-dollar post-query guard and exited before persisting its cumulative cost; cached answers resumed without recomputation.
+
+results:
+  correct_answers: 2
+  supported_abstentions: 2
+  incorrect_answers: 1
+  known_source_document_in_top_500: 3
+  known_source_passage_in_reranked_top_100: 2
+  credential_free_l1_replay:
+    cache_hits: 5
+    provider_calls: 0
+    output_sha256_identical: true
+  credential_free_fresh_l1_restore:
+    cache_hits: 5
+    provider_calls: 0
+    output_sha256_identical: true
+
+decision:
+  retain: true
+  summary: Retain top-500 documents and up to eight passages per document as the raw-query pilot baseline, but do not treat raw source-language embedding retrieval as solved.
+  next: Compare a bounded source-language planner/multi-query arm and revisit final evidence selection for relevant passages just below rank 100.

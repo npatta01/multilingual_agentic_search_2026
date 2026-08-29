@@ -11,60 +11,72 @@ Active or unmerged work is labeled separately.
 - Passage construction: 2,048 model tokens with 256-token overlap using
   `semantic-text-splitter==0.32.0` and the pinned Hugging Face tokenizer.
 - Runtime query path: native multilingual query; English is diagnostic only.
-- Candidate boundary: top 100 unique documents, retaining at most two passages
-  per document for the next cross-encoder screen.
+- Diagnostic end-to-end candidate boundary: exact top 500 documents, up to
+  eight passages per document, `Qwen/Qwen3-Reranker-0.6B` at revision
+  `e61197ed45024b0ed8a2d74b80b4d909f1255473`, then the best 100 original
+  passages for cited answer generation.
+- Retrieval policy: retain the untouched organizer query. Always-on one-shot
+  planning is not promoted; source-language follow-up retrieval remains future
+  work.
+- Evidence policy: raw top-100 RAG is the default. Nuggetization is not
+  promoted. Evidence-coverage checking is retained only as a future design
+  candidate.
 
-This is a reversible, one-shard development baseline. It is not a full-corpus
-or organizer-comparable result.
+The embeddings cover the complete released corpus, but the end-to-end answer
+findings are selected diagnostics rather than an organizer-comparable accuracy
+estimate. The final holdout remains unopened.
 
 ## Merged experiment chronology
 
 | Date | Experiment | Status | Decision evidence |
 |---|---|---|---|
 | 2026-08-18 | Multilingual Qwen retrieval baseline v1 | Retained baseline | [`reports/experiments/mast-multilingual-qwen-retrieval-baseline-v1/notes.md`](reports/experiments/mast-multilingual-qwen-retrieval-baseline-v1/notes.md) |
+| 2026-08-19 | Embedding cache smoke v1 | Passed | [`reports/experiments/mast-embedding-cache-smoke-v1/notes.md`](reports/experiments/mast-embedding-cache-smoke-v1/notes.md) |
+| 2026-08-20 | Shard-0000 retrieval regression v1 | Passed | [`reports/experiments/mast-shard-0000-regression-v1/notes.md`](reports/experiments/mast-shard-0000-regression-v1/notes.md) |
+| 2026-08-21 | Full-corpus embedding v1 | Passed | [`reports/experiments/mast-full-corpus-embedding-v1/notes.md`](reports/experiments/mast-full-corpus-embedding-v1/notes.md) |
+| 2026-08-23 | Original vs planned-query evaluation | Do not promote planner | [`reports/experiments/mast-issue7-planning-eval-expansion-v1/notes.md`](reports/experiments/mast-issue7-planning-eval-expansion-v1/notes.md) |
+| 2026-08-23 | Raw-query RAG structural smoke v1 | Retain baseline design | [`reports/experiments/mast-issue13-raw-rag-v1/notes.md`](reports/experiments/mast-issue13-raw-rag-v1/notes.md) |
+| 2026-08-24 | Grounded nuggetization v1 | Do not promote | [`reports/experiments/mast-issue14-grounded-nuggetization-v1/notes.md`](reports/experiments/mast-issue14-grounded-nuggetization-v1/notes.md) |
+| 2026-08-26 | Multilingual raw-query expansion v1 | Retain deeper diagnostic pool | [`reports/experiments/mast-issue14-multilingual-expansion-v1/notes.md`](reports/experiments/mast-issue14-multilingual-expansion-v1/notes.md) |
+| 2026-08-26 | Retrieval attribution v1 | Candidate truncation identified | [`reports/experiments/mast-issue14-retrieval-attribution-v1/notes.md`](reports/experiments/mast-issue14-retrieval-attribution-v1/notes.md) |
+| 2026-08-29 | Evidence-coverage closure spike v1 | Retain as future design candidate | [`reports/experiments/mast-issue14-coverage-controller-closure-v1/notes.md`](reports/experiments/mast-issue14-coverage-controller-closure-v1/notes.md) |
 
 ## Active / unmerged
 
-- The issue #6 full-corpus embedding run passed. All seven private passage and
-  embedding shards restored into an empty consumer layout without corpus
-  inference or rechunking. The typed inventory verified 100,195 unique
-  documents and 488,083 unique passages, and repeated streaming exact search
-  produced an identical ranking digest across 1,909 batch reads per pass. That
-  integrity search allowed four passages per document; it does not change the
-  retained two-passage boundary for the next reranker screen. Total dstack
-  spend was $26.1327 against the $36 cap. Sanitized evidence is recorded in
-  [`reports/experiments/mast-full-corpus-embedding-v1/notes.md`](reports/experiments/mast-full-corpus-embedding-v1/notes.md).
-- The issue #8 shard-0000 regression passed all three hard gates: canonical
-  cache restoration without inference, retained retrieval within tolerance,
-  and deterministic streaming search across seven addressed manifests. The
-  controlled 50-passage diagnostic probe remains outstanding. Evidence is
-  recorded in
-  [`reports/experiments/mast-shard-0000-regression-v1/notes.md`](reports/experiments/mast-shard-0000-regression-v1/notes.md).
-- The issue #5 private embedding cache passed its bounded real-Qwen L1/L2
-  acceptance smoke. Evidence and the legacy shard-0000 recompute decision are
-  recorded in
-  [`reports/experiments/mast-embedding-cache-smoke-v1/notes.md`](reports/experiments/mast-embedding-cache-smoke-v1/notes.md).
-- Cross-encoder reranking has not started. Its model revision, pair construction,
-  token limit, truncation policy, and cost/teardown manifest remain to be frozen.
+- Issue #13's reusable raw-query RAG implementation remains open and is not
+  included in this documentation-only Issue #14 closure.
+- No holistic iterative-retrieval implementation is active. The retained
+  coverage-controller idea would need a separately authorized experiment with
+  source-language query realization, retrieval execution, stopping rules, and
+  end-to-end answer evaluation.
 - The final holdout remains unopened.
 
 ## Tried, learned, rejected, retained
 
 - **Tried:** Qwen 8B at 1,024, 2,048, and 4,096 tokens; KaLM 12B and Harrier
-  27B challengers; native-to-English alignment diagnostics.
+  27B challengers; native-to-English alignment diagnostics; always-on English
+  planning; raw top-100 RAG; package-backed and custom nuggetization; deeper
+  multilingual retrieval; and a three-case evidence-coverage controller.
 - **Learned:** Qwen 2,048 versus 1,024 is statistically unresolved on this
   screen, while 4,096 is directionally worse on all six native headline metrics
   and costs more. Model-to-model differences are also unresolved at 30 source
-  qids.
+  qids. The one-shot planner changed English reranked P@10 by only `+0.0091`
+  with a confidence interval crossing zero. Multilingual failures were often
+  caused by candidate-depth and per-document passage caps rather than a proven
+  global embedding failure. Nuggetization compressed evidence but did not
+  improve the observed answers over raw top-100.
 - **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
-  translation as the primary query path.
+  translation as the primary query path. Do not promote the one-shot planner or
+  nuggetization from the current evidence.
 - **Retained:** Qwen 8B with 2,048/256 passages as the single reversible
-  retrieval baseline; KaLM remains a saved challenger rather than a second
-  production index.
+  retrieval baseline; Qwen 0.6B reranking; raw top-100 cited RAG as the answer
+  default; and evidence-coverage checking only as a future design candidate.
+  KaLM remains a saved challenger rather than a second production index.
 
 ## Next action
 
-Freeze and run one bounded multilingual pointwise cross-encoder screen over the
-saved Qwen top-100 candidates. Record candidate hashes, tokenizer input lengths,
-truncation and document-token coverage, language slices, latency, cost, and an
-independent completion-triggered teardown guard before paid execution.
+Close Issue #14 after this documentation-only record merges. Handle Issue #13's
+raw-query RAG implementation separately. Do not start agentic retrieval from
+this closure: a future experiment must first freeze source-language follow-up
+queries, coverage and stopping rules, retrieval-recovery metrics, answer-quality
+metrics, call bounds, and cost caps.
