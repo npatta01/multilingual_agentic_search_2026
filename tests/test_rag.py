@@ -10,11 +10,15 @@ import pytest
 from mast_retrieval.rag import (
     GENERATION_MODEL,
     Answer,
+    CostBudget,
+    CostCapExceeded,
     GenerationRecord,
+    InvalidProviderResponseError,
     build_evidence_bundle,
     build_generation_request,
     build_submission_record,
     generate_cached_answer,
+    safe_max_request_cost_usd,
     validate_answer,
     validate_submission_record,
 )
@@ -241,6 +245,85 @@ def test_foreign_handle_uses_at_most_one_repair() -> None:
     assert result.provider_calls == 2
     assert result.repair_used
     assert result.record.answer.exact_answer == "Ada"
+
+
+def test_shared_budget_refuses_repair_before_it_can_exceed_cap() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    bundle = _bundle()
+    reservation = safe_max_request_cost_usd(build_generation_request(bundle))
+    budget = CostBudget(reservation * 1.5)
+    calls = 0
+
+    def invalid_provider(body: object) -> tuple[dict[str, Any], float]:
+        nonlocal calls
+        calls += 1
+        raw = _raw("wrong", ["DOC_999"])
+        raw["usage"]["cost"] = reservation * 0.75
+        return raw, 0.1
+
+    with pytest.raises(CostCapExceeded, match="refusing call"):
+        generate_cached_answer(
+            bundle,
+            cache=LLMResponseCache(MemoryStore(), namespace="test"),
+            provider_call=invalid_provider,
+            budget=budget,
+        )
+
+    assert calls == 1
+    assert budget.spent_usd == pytest.approx(reservation * 0.75)
+
+
+def test_invalid_usage_is_not_retried_and_consumes_conservative_reservation() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    bundle = _bundle()
+    reservation = safe_max_request_cost_usd(build_generation_request(bundle))
+    budget = CostBudget(1.0)
+    raw = _raw("Ada", ["DOC_001"])
+    raw["usage"]["cost"] = float("inf")
+    calls = 0
+
+    def invalid_provider(body: object) -> tuple[dict[str, Any], float]:
+        nonlocal calls
+        calls += 1
+        return raw, 0.1
+
+    with pytest.raises(InvalidProviderResponseError, match="invalid usage"):
+        generate_cached_answer(
+            bundle,
+            cache=LLMResponseCache(MemoryStore(), namespace="test"),
+            provider_call=invalid_provider,
+            budget=budget,
+        )
+
+    assert calls == 1
+    assert budget.spent_usd == pytest.approx(reservation)
+
+
+def test_remote_cache_failure_retains_valid_local_answer() -> None:
+    from mast_retrieval.artifact_store import ArtifactStoreRemoteError
+
+    class OfflineCache:
+        def read(self, identity: object, response_type: object) -> object | None:
+            raise ArtifactStoreRemoteError("private diagnostic")
+
+        def write(
+            self, identity: object, response: object, response_type: object
+        ) -> bool:
+            return False
+
+    with pytest.warns(RuntimeWarning, match="cache"):
+        result = generate_cached_answer(
+            _bundle(),
+            cache=OfflineCache(),  # type: ignore[arg-type]
+            provider_call=lambda body: (_raw("Ada", ["DOC_001"]), 0.1),
+            budget=CostBudget(1.0),
+        )
+
+    assert result.record.answer.exact_answer == "Ada"
+    assert result.provider_calls == 1
+    assert result.l2_published is False
 
 
 def test_submission_record_maps_handles_to_real_docids_and_validates() -> None:

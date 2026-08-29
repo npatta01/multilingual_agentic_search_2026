@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import msgspec
 
+from mast_retrieval.artifact_store import ArtifactStoreError
 from mast_retrieval.llm_cache import LLMCacheIdentity, LLMResponseCache
 from mast_retrieval.types import ScoredPassage
 
@@ -18,6 +20,10 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GENERATION_MODEL = "openai/gpt-5.6-sol-20260709"
 GENERATION_MODEL_ALIAS = "openai/gpt-5.6-sol"
 GENERATION_CACHE_SCHEMA = "mast-single-pass-answer-v1"
+MODEL_PRICING_REVISION = "openai-gpt-5.6-sol-2026-08-24"
+MODEL_INPUT_PRICE_USD_PER_MILLION = 4.0
+MODEL_OUTPUT_PRICE_USD_PER_MILLION = 20.0
+REQUEST_FIXED_INPUT_TOKEN_OVERHEAD = 1_024
 
 SYSTEM_PROMPT = """You answer one multilingual fact-finding question using only the
 supplied English evidence passages.
@@ -109,6 +115,98 @@ class GenerationResult:
     repair_used: bool
     provider_calls: int
     new_reported_cost_usd: float
+    l2_published: bool | None
+
+
+class CostCapExceeded(RuntimeError):
+    """An uncached provider call cannot fit within the shared cost cap."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        spent_usd: float,
+        reported_cost_usd: float = 0.0,
+        reserved_cost_usd: float = 0.0,
+        provider_calls: int = 0,
+    ) -> None:
+        super().__init__(message)
+        self.spent_usd = spent_usd
+        self.reported_cost_usd = reported_cost_usd
+        self.reserved_cost_usd = reserved_cost_usd
+        self.provider_calls = provider_calls
+
+
+class InvalidProviderResponseError(RuntimeError):
+    """Provider output was unusable, with valid usage still accounted for."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        provider_calls: int,
+        reported_cost_usd: float,
+        validation_reason: str,
+    ) -> None:
+        super().__init__(message)
+        self.provider_calls = provider_calls
+        self.reported_cost_usd = reported_cost_usd
+        self.validation_reason = validation_reason
+
+
+@dataclass(slots=True)
+class CostBudget:
+    """Shared conservative guard for uncached provider calls."""
+
+    cap_usd: float
+    spent_usd: float = 0.0
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.cap_usd, bool)
+            or not isinstance(self.cap_usd, (int, float))
+            or not math.isfinite(self.cap_usd)
+            or self.cap_usd <= 0
+        ):
+            raise ValueError("cost cap must be finite and positive")
+
+    def ensure_call_allowed(self, maximum_cost_usd: float) -> None:
+        if (
+            isinstance(maximum_cost_usd, bool)
+            or not isinstance(maximum_cost_usd, (int, float))
+            or not math.isfinite(maximum_cost_usd)
+            or maximum_cost_usd < 0
+        ):
+            raise ValueError("maximum provider cost is invalid")
+        if self.spent_usd + float(maximum_cost_usd) > self.cap_usd:
+            raise CostCapExceeded(
+                "reserved provider cost exceeds remaining cap; refusing call",
+                spent_usd=self.spent_usd,
+                reserved_cost_usd=float(maximum_cost_usd),
+            )
+
+    def charge(self, cost_usd: float, *, reserved_cost_usd: float) -> None:
+        if (
+            isinstance(cost_usd, bool)
+            or not isinstance(cost_usd, (int, float))
+            or not math.isfinite(cost_usd)
+            or cost_usd < 0
+        ):
+            raise ValueError("provider reported cost is invalid")
+        actual = float(cost_usd)
+        self.spent_usd += actual
+        if actual > reserved_cost_usd or self.spent_usd > self.cap_usd:
+            raise CostCapExceeded(
+                "provider response exceeded the reserved cost cap",
+                spent_usd=self.spent_usd,
+                reported_cost_usd=actual,
+                reserved_cost_usd=reserved_cost_usd,
+            )
+
+    def charge_unknown(self, reserved_cost_usd: float) -> None:
+        """Account conservatively when the provider omits valid usage."""
+
+        self.spent_usd += reserved_cost_usd
 
 
 ProviderCall = Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]]
@@ -116,6 +214,34 @@ ProviderCall = Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]]
 
 def _sha256_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def safe_max_request_cost_usd(body: Mapping[str, Any]) -> float:
+    """Return a conservative maximum for one pinned-model request."""
+
+    max_tokens = body.get("max_tokens")
+    if type(max_tokens) is not int or max_tokens <= 0:
+        raise ValueError("request max_tokens must be a positive integer")
+    try:
+        input_bytes = len(
+            json.dumps(
+                {
+                    "messages": body["messages"],
+                    "response_format": body.get("response_format"),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8")
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("request input cannot be bounded safely") from exc
+    input_tokens = input_bytes + REQUEST_FIXED_INPUT_TOKEN_OVERHEAD
+    return (
+        input_tokens * MODEL_INPUT_PRICE_USD_PER_MILLION
+        + max_tokens * MODEL_OUTPUT_PRICE_USD_PER_MILLION
+    ) / 1_000_000
 
 
 def _require_nonempty(value: str, field: str) -> str:
@@ -263,7 +389,12 @@ def _usage(raw: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(usage, dict):
         raise ValueError("answer provider response has no usage record")
     cost = usage.get("cost")
-    if not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost < 0:
+    if (
+        not isinstance(cost, (int, float))
+        or isinstance(cost, bool)
+        or not math.isfinite(cost)
+        or cost < 0
+    ):
         raise ValueError("answer provider response has no valid reported cost")
     return dict(usage)
 
@@ -284,6 +415,7 @@ def generate_cached_answer(
     cache: LLMResponseCache,
     provider_call: ProviderCall,
     model: str = GENERATION_MODEL,
+    budget: CostBudget | None = None,
 ) -> GenerationResult:
     """Read before calling, with one bounded repair for invalid model output."""
 
@@ -292,7 +424,15 @@ def generate_cached_answer(
     for repair in (False, True):
         body = build_generation_request(bundle, model=model, repair=repair)
         identity = _identity(body, model)
-        cached = cache.read(identity, GenerationRecord)
+        try:
+            cached = cache.read(identity, GenerationRecord)
+        except ArtifactStoreError:
+            warnings.warn(
+                "answer cache read failed; proceeding with a bounded miss",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            cached = None
         if cached is not None:
             validate_answer(bundle, cached.answer)
             return GenerationResult(
@@ -301,12 +441,39 @@ def generate_cached_answer(
                 repair_used=repair,
                 provider_calls=provider_calls,
                 new_reported_cost_usd=reported_cost,
+                l2_published=None,
             )
+        reservation = safe_max_request_cost_usd(body)
+        if budget is not None:
+            try:
+                budget.ensure_call_allowed(reservation)
+            except CostCapExceeded as exc:
+                exc.provider_calls = provider_calls
+                exc.reported_cost_usd = reported_cost
+                raise
         raw, latency = provider_call(body)
         provider_calls += 1
         try:
             usage = _usage(raw)
-            reported_cost += float(usage["cost"])
+        except ValueError:
+            if budget is not None:
+                budget.charge_unknown(reservation)
+            raise InvalidProviderResponseError(
+                "answer provider returned invalid usage",
+                provider_calls=provider_calls,
+                reported_cost_usd=reported_cost,
+                validation_reason="invalid_usage",
+            ) from None
+        call_cost = float(usage["cost"])
+        reported_cost += call_cost
+        if budget is not None:
+            try:
+                budget.charge(call_cost, reserved_cost_usd=reservation)
+            except CostCapExceeded as exc:
+                exc.provider_calls = provider_calls
+                exc.reported_cost_usd = reported_cost
+                raise
+        try:
             answer = msgspec.json.decode(_response_content(raw), type=Answer)
             validate_answer(bundle, answer)
             returned_model = raw.get("model")
@@ -324,19 +491,31 @@ def generate_cached_answer(
                 usage=usage,
                 answer=answer,
             )
-            if not cache.write(identity, record, GenerationRecord):
-                raise RuntimeError("answer response retained only in L1; stop")
+            try:
+                l2_published = cache.write(identity, record, GenerationRecord)
+            except ArtifactStoreError:
+                l2_published = False
+            if not l2_published:
+                warnings.warn(
+                    "answer cache publication failed; validated local result retained",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
             return GenerationResult(
                 record,
                 cache_hit=False,
                 repair_used=repair,
                 provider_calls=provider_calls,
                 new_reported_cost_usd=reported_cost,
+                l2_published=l2_published,
             )
         except (msgspec.DecodeError, msgspec.ValidationError, ValueError):
             if repair:
-                raise RuntimeError(
-                    "answer provider returned two invalid responses"
+                raise InvalidProviderResponseError(
+                    "answer provider returned two invalid responses",
+                    provider_calls=provider_calls,
+                    reported_cost_usd=reported_cost,
+                    validation_reason="invalid_answer",
                 ) from None
     raise AssertionError("unreachable")
 
@@ -466,17 +645,24 @@ __all__ = [
     "GENERATION_CACHE_SCHEMA",
     "GENERATION_MODEL",
     "GENERATION_MODEL_ALIAS",
+    "MODEL_INPUT_PRICE_USD_PER_MILLION",
+    "MODEL_OUTPUT_PRICE_USD_PER_MILLION",
+    "MODEL_PRICING_REVISION",
     "OPENROUTER_URL",
     "SYSTEM_PROMPT",
     "Answer",
+    "CostBudget",
+    "CostCapExceeded",
     "EvidenceBundle",
     "EvidencePassage",
     "GenerationRecord",
     "GenerationResult",
+    "InvalidProviderResponseError",
     "build_evidence_bundle",
     "build_generation_request",
     "build_submission_record",
     "generate_cached_answer",
+    "safe_max_request_cost_usd",
     "validate_answer",
     "validate_submission_record",
 ]

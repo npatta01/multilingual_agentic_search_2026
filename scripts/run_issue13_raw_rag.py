@@ -27,13 +27,20 @@ from mast_retrieval.llm_cache import LLMResponseCache
 from mast_retrieval.rag import (
     ANSWER_RESPONSE_FORMAT,
     GENERATION_MODEL,
+    MODEL_INPUT_PRICE_USD_PER_MILLION,
+    MODEL_OUTPUT_PRICE_USD_PER_MILLION,
+    MODEL_PRICING_REVISION,
     OPENROUTER_URL,
     SYSTEM_PROMPT,
+    CostBudget,
+    CostCapExceeded,
     EvidenceBundle,
+    InvalidProviderResponseError,
     build_evidence_bundle,
     build_generation_request,
     build_submission_record,
     generate_cached_answer,
+    safe_max_request_cost_usd,
     validate_submission_record,
 )
 from mast_retrieval.types import Passage, ScoredPassage
@@ -260,8 +267,22 @@ def preflight(args: argparse.Namespace) -> dict[str, Any]:
 
     if not isinstance(args.cost_cap_usd, float) or not 0 < args.cost_cap_usd <= 2:
         raise ValueError("cost_cap_usd must be a float between zero and two")
+    ArtifactStore.require_ignored_git_location(args.run_dir)
+    if (args.run_dir / "generation-summary.json").exists() or (
+        args.run_dir / "generation-failure-summary.json"
+    ).exists():
+        raise RuntimeError("completed or paid-failed run directory is immutable")
     bundles = _load_from_args(args)
     requests = [build_generation_request(bundle) for bundle in bundles]
+    repair_requests = [
+        build_generation_request(bundle, repair=True) for bundle in bundles
+    ]
+    maximum_reserved_cost = sum(
+        safe_max_request_cost_usd(request)
+        for request in (*requests, *repair_requests)
+    )
+    if maximum_reserved_cost > args.cost_cap_usd:
+        raise ValueError("cost cap is below the conservative provider-call bound")
     prompt_chars = sum(
         len(str(request["messages"][1]["content"])) for request in requests
     )
@@ -284,6 +305,10 @@ def preflight(args: argparse.Namespace) -> dict[str, Any]:
         "prompt_characters": prompt_chars,
         "conservative_prompt_token_upper_bound": math.ceil(prompt_chars / 2),
         "maximum_provider_calls": len(bundles) * 2,
+        "maximum_reserved_cost_usd": maximum_reserved_cost,
+        "pricing_revision": MODEL_PRICING_REVISION,
+        "input_price_usd_per_million": MODEL_INPUT_PRICE_USD_PER_MILLION,
+        "output_price_usd_per_million": MODEL_OUTPUT_PRICE_USD_PER_MILLION,
         "cost_cap_usd": args.cost_cap_usd,
         "generation_model": GENERATION_MODEL,
         "retriever_model": RETRIEVER_MODEL,
@@ -354,6 +379,7 @@ def _write_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
 def generate(args: argparse.Namespace) -> dict[str, Any]:
     """Generate or replay all preflighted bundles under one strict total cap."""
 
+    ArtifactStore.require_ignored_git_location(args.run_dir)
     bundles = _load_from_args(args)
     summary_path = args.run_dir / "preflight-summary.json"
     if not summary_path.exists():
@@ -363,31 +389,73 @@ def generate(args: argparse.Namespace) -> dict[str, Any]:
         args, bundles
     ):
         raise RuntimeError("generation inputs do not match the no-call preflight")
+    generation_summary_path = args.run_dir / "generation-summary.json"
+    failure_summary_path = args.run_dir / "generation-failure-summary.json"
+    if generation_summary_path.exists() and failure_summary_path.exists():
+        raise RuntimeError("run directory contains conflicting generation summaries")
+    if failure_summary_path.exists():
+        raise RuntimeError("paid failure already exists; use a new run directory")
+    replay_only = generation_summary_path.exists()
+    existing_generation = (
+        _read_json(generation_summary_path) if replay_only else None
+    )
+    if (
+        existing_generation is not None
+        and existing_generation.get("preflight_identity")
+        != preflight_summary["preflight_identity"]
+    ):
+        raise RuntimeError("existing generation summary has different provenance")
+
+    def provider_call(body: Mapping[str, Any]) -> tuple[dict[str, Any], float]:
+        if replay_only:
+            raise RuntimeError(
+                "completed run is replay-only and requires a valid cache hit"
+            )
+        return _openrouter(body)
+
     cache = _cache()
     outputs: list[dict[str, Any]] = []
     calls = 0
     hits = 0
     repairs = 0
     cost = 0.0
-    for bundle in bundles:
-        result = generate_cached_answer(
-            bundle,
-            cache=cache,
-            provider_call=_openrouter,
-        )
-        calls += result.provider_calls
-        hits += int(result.cache_hit)
-        repairs += int(result.repair_used)
-        cost += result.new_reported_cost_usd
-        if cost > args.cost_cap_usd:
-            raise RuntimeError("answer-generation cost cap exceeded")
-        outputs.append(
-            build_submission_record(
+    publication_failures = 0
+    budget = CostBudget(args.cost_cap_usd)
+    try:
+        for bundle in bundles:
+            result = generate_cached_answer(
                 bundle,
-                result.record,
-                retriever=f"{RETRIEVER_MODEL} + {RERANKER_MODEL}",
+                cache=cache,
+                provider_call=provider_call,
+                budget=budget,
             )
-        )
+            calls += result.provider_calls
+            hits += int(result.cache_hit)
+            repairs += int(result.repair_used)
+            cost += result.new_reported_cost_usd
+            publication_failures += int(result.l2_published is False)
+            outputs.append(
+                build_submission_record(
+                    bundle,
+                    result.record,
+                    retriever=f"{RETRIEVER_MODEL} + {RERANKER_MODEL}",
+                )
+            )
+    except (CostCapExceeded, InvalidProviderResponseError) as exc:
+        failure = {
+            "schema": SCHEMA,
+            "status": "generation_failed",
+            "preflight_identity": preflight_summary["preflight_identity"],
+            "completed_query_count": len(outputs),
+            "new_provider_calls": calls + int(getattr(exc, "provider_calls", 0)),
+            "known_reported_cost_usd": cost
+            + float(getattr(exc, "reported_cost_usd", 0.0)),
+            "budget_accounted_cost_usd": budget.spent_usd,
+            "cost_cap_usd": args.cost_cap_usd,
+            "failure_type": type(exc).__name__,
+        }
+        _atomic_json(args.run_dir / "generation-failure-summary.json", failure)
+        raise
     output_path = args.run_dir / "output.jsonl"
     _write_jsonl(output_path, outputs)
     summary = {
@@ -399,13 +467,16 @@ def generate(args: argparse.Namespace) -> dict[str, Any]:
         "cache_hits": hits,
         "repair_count": repairs,
         "new_reported_cost_usd": cost,
+        "budget_accounted_cost_usd": budget.spent_usd,
         "cost_cap_usd": args.cost_cap_usd,
+        "l2_publication_failures": publication_failures,
         "output_sha256": _sha256_file(output_path),
         "output_row_count": len(outputs),
     }
-    generation_summary_path = args.run_dir / "generation-summary.json"
     if generation_summary_path.exists():
-        existing = _read_json(generation_summary_path)
+        existing = existing_generation
+        if existing is None:
+            raise AssertionError("replay summary disappeared during generation")
         if (
             existing.get("preflight_identity") != summary["preflight_identity"]
             or existing.get("output_sha256") != summary["output_sha256"]
