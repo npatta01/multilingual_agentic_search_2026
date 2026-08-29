@@ -7,19 +7,22 @@ answers.
 
 ## Current research state
 
-The retained one-shard development baseline uses
-`Qwen/Qwen3-Embedding-8B` at revision
+The retained retrieval base uses full-corpus `Qwen/Qwen3-Embedding-8B`
+embeddings at revision
 `1d8ad4ca9b3dd8059ad90a75d4983776a23d44af`, native multilingual queries,
-and 2,048-token passages with 256-token overlap. Retrieval keeps the top 100
-unique documents and at most two passages per document for the next bounded
-cross-encoder screen.
+and 2,048-token passages with 256-token overlap. The current diagnostic
+end-to-end path searches the top 500 documents, allows up to eight passages per
+document, reranks with the pinned `Qwen/Qwen3-Reranker-0.6B`, and gives the
+answer model the best 100 original passages.
 
-This is a reversible, positive-enriched development result—not a full-corpus
-or organizer-comparable score. Cross-encoder reranking has not started and the
-final holdout remains unopened. See [`experiment.md`](experiment.md) for the
-decision ledger and
-[`reports/retrieval-baseline-experiment-ledger.md`](reports/retrieval-baseline-experiment-ledger.md)
-for the complete sanitized evidence.
+Issue #7 did not establish a useful gain from always-on one-shot planning.
+Issue #14 did not establish an answer-quality gain from nuggetization, so raw
+top-100 RAG remains the research default. A three-case English sanity check
+retained evidence-coverage checking only as a future design candidate; it did
+not execute follow-up retrieval. These are bounded diagnostic results, not an
+organizer-comparable accuracy estimate, and the final holdout remains unopened.
+See [`experiment.md`](experiment.md) for the decision ledger and
+[`reports/experiments/`](reports/experiments/) for the sanitized evidence.
 
 ## Start here
 

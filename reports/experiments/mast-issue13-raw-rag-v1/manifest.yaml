@@ -1,0 +1,105 @@
+experiment:
+  id: mast-issue13-raw-rag-v1
+  issue: 13
+  run_date: 2026-08-23
+  status: bounded_smoke_passed
+  track: multilingual
+  languages: [en]
+  hypothesis: A single revision-pinned GPT-5.6 Sol call can produce a structurally valid cited MAST answer from the raw-query reranked evidence without nuggets or a multi-stage generator.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 1
+  query_selection: first Issue 7 calibration record
+  query_file_sha256: 9633aae7190b39df5496bf250774f19a7aabd4c339438f540850886816b20fad
+  upstream_experiment: mast-issue7-planning-eval-v1
+  upstream_retrieval_sha256: 0ac5b0c0102137b6f96dc2f0e9ccaa44748a7e2815986e43ffb15aee8f46320b
+  upstream_reranker_sha256: 9cd6eeb52ceaa2cf01ff3f13f836e979c61a6e0a393e962425d0bb09133754bc
+
+system:
+  retrieval:
+    query: untouched organizer question
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    search_rounds: 1
+    retrieved_unique_documents: 100
+    maximum_passages_per_document: 2
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    evidence_passages: 20
+    evidence_limit_configurable_range: [1, 100]
+    duplicate_suppression: false
+  generation:
+    provider: openrouter
+    upstream_provider: OpenAI
+    model_requested: openai/gpt-5.6-sol-20260709
+    model_returned: openai/gpt-5.6-sol
+    reasoning_effort: medium
+    maximum_output_tokens: 1500
+    temperature: unsupported_and_omitted
+    provider_fallbacks: false
+    require_parameters: true
+    response_schema: strict_json_schema_plus_local_domain_validation
+    cache_schema: mast-single-pass-answer-v1
+    maximum_repairs: 1
+    system_prompt_sha256: b464bd6041f51649b4facadbe19bcca799ea39e88fc5cbcc3194461e7b6b5413
+    response_schema_sha256: 674f3763b2af387917c1ecca08c5f3bdad3c53f24f7561d9c11e0232a58f7194
+
+execution:
+  preflight_identity: b1ddbca3939b0156c48520882350c3a463d528d6e6431417f0a6791138ce316c
+  prompt_characters: 93015
+  conservative_prompt_token_upper_bound: 46508
+  observed_diagnostic_prompt_tokens: 21122
+  canonical_generation_cache_hits: 1
+  canonical_generation_provider_calls: 0
+  credential_free_replay_cache_hits: 1
+  credential_free_replay_provider_calls: 0
+  output_row_count: 1
+  organizer_validator_passed: true
+  artifact_file_count: 7
+
+cost:
+  cap_usd: 0.50
+  successful_cached_response_reported_usd: 0.0093898
+  diagnostic_valid_response_reported_usd: 0.0072998
+  known_reported_usd: 0.0166896
+  valid_responses_with_unretained_usage: 2
+  exact_total_known: false
+  conservative_total_billable_bound_usd: 0.233
+  cap_respected_under_conservative_bound: true
+
+artifacts:
+  repository_implementation_commit: 1e4291c58b0a0dbfd9284ea81a10da25deaa9930
+  private_source_archive: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/issue14-experimental-source.tar
+  private_source_archive_sha256: 82d4b3a47e05a6121a39b2f2d3ae0df8d95edecc7fb42d5338970401f653eb4e
+  runner_sha256: 96dbc0704854eca82ee2fb1df4e68fad1650b099939866817124b9a7abcee974
+  private_local: artifacts/private/issue13/raw-rag-v1-r2
+  private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue13-raw-rag-v1
+  private_remote_file_count: 7
+  private_remote_verified_identical: true
+  sha256sums_sha256: dfcb8c2b837fb5164541ef3ea55eb542d416944c39c444d167178ef6990493a8
+  output_sha256: 265ce109f33edaa4066b5e34822f1cac2bfa1612cd2a04e51a1b809ecf6ed776
+  preflight_summary_sha256: 78e14a71dbcfcad8b13c00a591867ef42693d9199d3d05da003f2a6824b7ca53
+  generation_summary_sha256: 3fcfba098a3f0c06b4cb5d2589cb441076c7d91ab5b077aa4e72a252f91814f5
+  replay_summary_sha256: 3fcfba098a3f0c06b4cb5d2589cb441076c7d91ab5b077aa4e72a252f91814f5
+  provider_call_observation_sha256: cfb25315bde1edad2ce24e853201b91f9b478ffe27d1008718e9d95e214ac6eb
+  submission_candidate: null
+
+decision:
+  outcome: retain_for_multilingual_smoke
+  evidence: The one-query English structural smoke produced one locally valid MAST row, published a typed private cache object, and replayed with zero provider or HF calls.
+  next: Run at most five representative multilingual queries after producing raw-query retrieval and reranker artifacts for those languages.
+
+limitations:
+  answer_accuracy_evaluated: false
+  multilingual_generation_evaluated: false
+  nuggetization_evaluated: false
+  support_matrix_evaluated: false
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

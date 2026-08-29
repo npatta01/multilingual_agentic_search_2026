@@ -1,0 +1,108 @@
+experiment:
+  id: mast-issue14-retrieval-attribution-v1
+  issue: 14
+  run_date: 2026-08-26
+  status: retrieval_cause_identified
+  track: multilingual
+  languages: [hi, sw]
+  hypothesis: The two multilingual abstentions came from candidate-pool truncation rather than a globally bad embedding model or demonstrated Nuggetizer claim failure.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 2
+  query_file_sha256: 551d7395a17402d87aa795b2502467b43d067171c783de56b14410bc37fc9262
+  corpus: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+
+system:
+  retrieval:
+    query: untouched organizer question
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    search: exact_streaming
+    diagnostic_top_documents: 500
+    diagnostic_passages_per_document: 8
+    query_embedding_cache_hit: true
+    query_embedding_model_loaded: false
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    candidate_passages: 4889
+    final_evidence_passages_per_query: 100
+  generation:
+    model: openai/gpt-5.6-sol-20260709
+    response_validation: organizer_schema_and_citation_domain
+    raw_control_passage_limit: 100
+
+results:
+  zero_provider:
+    hindi_known_relevant_document_ranks: [275, 409]
+    swahili_source_document_rank: 9
+    swahili_answer_passage_within_document_rank: 6
+  deeper_candidate_pool:
+    hindi_candidate_passages: 1892
+    swahili_candidate_passages: 2997
+    hindi_known_relevant_documents_retained: 2
+    swahili_answer_passage_retained: true
+  reranker:
+    inference_seconds: 311.2950413003564
+    hindi_direct_answer_passage_rank: 23
+    hindi_second_relevant_document_best_passage_rank: 317
+    swahili_direct_answer_passage_rank: 93
+    both_queries_have_direct_evidence_in_top_100: true
+  raw_rag:
+    queries_correct_by_manual_source_check: 2
+    queries_evaluated: 2
+    correct_source_document_citations: 2
+    provider_calls: 2
+    repair_calls: 0
+    replay_cache_hits: 2
+    replay_provider_calls: 0
+    replay_output_identical: true
+  nuggetizer_package:
+    status: no_quality_result
+    failure: provider_response_missing_usage_metadata
+    valid_new_cache_objects_before_stop: 136
+    generated_answers: 0
+    quality_comparison_valid: false
+
+cost:
+  successful_reranker_gpu_usd: 0.1908
+  failed_pre_model_gpu_attempt_usd: 0.0619
+  raw_rag_reported_usd: 0.841207
+  known_cost_usd: 1.093907
+  nuggetizer_exact_cost_known: false
+  reason_exact_total_unknown: An invalid provider response omitted usage metadata and was rejected before it could be charged to the local budget record.
+
+artifacts:
+  private_remote_root: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-retrieval-attribution-v1
+  private_source_archive: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-issue14-closure-v1/source/issue14-experimental-source.tar
+  private_source_archive_sha256: 82d4b3a47e05a6121a39b2f2d3ae0df8d95edecc7fb42d5338970401f653eb4e
+  base_repository_head: 6ded0fbe4c7aa3710cd9297624b89bfded236b4c
+  retrieval_implementation: src/mast_retrieval/full_index.py
+  retrieval_implementation_sha256: b20b33eabcf2f59d00770920f14838e7de7046cd2575b817726d96854d04193c
+  reranker_implementation: src/mast_retrieval/models/qwen_reranker.py
+  reranker_implementation_sha256: 8cfbb80e97d4862069da92aa5e0457c6d1c879f03a523b92938b789725835149
+  generation_runner: scripts/run_issue13_raw_rag.py
+  generation_runner_sha256: 96dbc0704854eca82ee2fb1df4e68fad1650b099939866817124b9a7abcee974
+  retrieval_sha256: 1c5a535f4bed68a12d90f22ac00308a92a0a41d243b1e352abbe5edfec8c45d5
+  reranker_sha256: 480840a59df8b254b16d560e5c1603ab1e826857b6852657a47a31a632f4728b
+  raw_output_sha256: b9dbd553a035194ac7914c59a368ec2d69f330c6ab5e2e307a7bdc4cd56cab16
+  raw_replay_summary_sha256: c9f80c5e19d0b31d0b531780d49cb2ecdb07c0f77ffe833d1bacda0d806f16ab
+  private_remote_checksum_verified: true
+
+decision:
+  embedding_model: retain
+  planner_queries: not_needed_for_this_attribution
+  current_e2e_baseline: deeper_raw_retrieval_then_rerank_then_raw_top_100_rag
+  nuggetizer_package: revisit_after_usage_provenance_is_reliable
+  next: Run the same raw-query depth configuration on a small multilingual sample before changing the embedding model or adding planner retrieval.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
