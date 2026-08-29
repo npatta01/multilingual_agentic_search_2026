@@ -204,6 +204,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fsspec" },
+    { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "msgspec" },
     { name = "numpy" },
@@ -222,6 +223,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fsspec", specifier = ">=2026.7,<2027" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "huggingface-hub", specifier = ">=1.5,<2" },
     { name = "msgspec", specifier = ">=0.19,<1" },
     { name = "numpy", specifier = ">=2.0,<3" },

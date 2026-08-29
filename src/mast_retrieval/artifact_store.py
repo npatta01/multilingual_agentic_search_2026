@@ -69,7 +69,7 @@ class ArtifactStore:
                 "artifact cache directory must be absolute"
             )
         self.local_dir = configured_local_dir.resolve(strict=False)
-        self._require_ignored_git_location(self.local_dir)
+        self.require_ignored_git_location(self.local_dir)
         self.local_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.local_dir, 0o700)
         self.token = token
@@ -120,7 +120,10 @@ class ArtifactStore:
         return value
 
     @staticmethod
-    def _require_ignored_git_location(local_dir: Path) -> None:
+    def require_ignored_git_location(local_dir: Path) -> None:
+        """Require a resolved local artifact path to be Git-ignored."""
+
+        local_dir = Path(local_dir).resolve(strict=False)
         repository = next(
             (
                 parent
