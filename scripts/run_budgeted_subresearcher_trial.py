@@ -1604,7 +1604,7 @@ def run_qid(
             packet=packet,
             accepted_facts=accepted_facts,
         ),
-        max_tokens=1_000,
+        max_tokens=2_000,
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,

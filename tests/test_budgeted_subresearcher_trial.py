@@ -659,6 +659,13 @@ def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -
         == "evidence_packet"
     )
     assert packet_request["max_tokens"] == 3_200
+    final_request = next(
+        request
+        for request in provider.requests
+        if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        == "final_answer"
+    )
+    assert final_request["max_tokens"] == 2_000
 
 
 def test_two_zero_progress_searches_stop_before_search_three(tmp_path: Path) -> None:
