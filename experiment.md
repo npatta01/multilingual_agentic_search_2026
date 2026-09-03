@@ -43,6 +43,14 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The budgeted subresearcher calibration is complete on four previously
+  consumed English failures. It recovered answer-relevant identity/linkage
+  evidence for one case and candidate-elimination evidence for one case; two
+  cases recovered nothing new and none became fully supported. Retain isolated
+  extraction, compact packets, adaptive stopping, and mandatory evidence
+  indicators, but revise broad single-worker assignments into narrow delegated
+  needs and test real full-corpus follow-up retrieval before promotion. See
+  [`reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md`](reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md).
 - Issue #13's reusable raw-query RAG implementation remains open and is not
   included in this documentation-only Issue #14 closure.
 - No holistic iterative-retrieval implementation is active. The retained

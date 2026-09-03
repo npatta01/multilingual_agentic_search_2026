@@ -1,0 +1,131 @@
+experiment:
+  id: mast-budgeted-subresearcher-english-v1
+  run_date: 2026-09-03
+  status: completed_calibration_decision
+  track: multilingual
+  languages: [en]
+  hypothesis: A bounded subresearcher can recover missing evidence from cached passage pools while keeping raw document text out of the main researcher's context.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  decision_query_count: 4
+  decision_query_ids: [en-679, en-865, en-1174, en-174]
+  structural_gate_query_id: en-354
+  query_selection: consumed English calibration failures
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  evaluation_is_unbiased: false
+
+system:
+  code_revision: 8c19b0c5767ae70aacf9da928af4a3ee759d3891
+  original_query_provenance_verified: true
+  retrieval_scope: frozen_union_of_prior_raw_top_100_passages
+  full_corpus_retrieval_executed: false
+  focused_document_selection: local_bm25_over_cached_passages
+  model:
+    requested: openai/gpt-5.6-luna
+    returned: openai/gpt-5.6-luna-20260709
+    provider: OpenRouter
+  subresearcher:
+    maximum_searches: 3
+    documents_per_search: 5
+    maximum_documents: 15
+    reflection_after_each_search: true
+    third_search_requires_new_grounded_progress: true
+  evidence:
+    maximum_document_characters_per_extraction: 24000
+    one_document_per_extraction_call: true
+    exact_quote_grounding_required: true
+    main_researcher_receives_raw_documents: false
+    query_and_document_audit_source: executed_loop
+    answer_required: true
+
+results:
+  structural_gate:
+    searches: 2
+    documents: 10
+    accepted_new_facts: 0
+    evidence_status: best_effort
+    credential_free_replay_passed: true
+  decision_set:
+    searches: 9
+    documents: 45
+    logical_llm_calls: 66
+    accepted_new_facts: 6
+    validated_extracted_facts: 15
+    rejected_ungrounded_fact_candidates: 1
+    documents_with_accepted_facts: 3
+    irrelevant_documents: 42
+    repeated_queries: 0
+    fully_supported_answers: 0
+    partial_answers: 4
+    meaningful_target_or_linkage_recovery: 1
+    diagnostic_candidate_elimination_only: 1
+    no_new_accepted_evidence: 2
+  cases:
+    en-679:
+      searches: 2
+      documents: 10
+      accepted_new_facts: 0
+      result: no_recovery
+    en-865:
+      searches: 2
+      documents: 10
+      accepted_new_facts: 3
+      result: candidate_elimination_only
+    en-1174:
+      searches: 2
+      documents: 10
+      accepted_new_facts: 0
+      result: no_recovery
+    en-174:
+      searches: 3
+      documents: 15
+      accepted_new_facts: 3
+      result: partial_identity_and_linkage_recovery
+
+cost:
+  canonical_valid_response_prompt_tokens: 217422
+  canonical_valid_response_completion_tokens: 17959
+  canonical_valid_response_provider_latency_ms: 254402
+  canonical_valid_response_provider_cost_usd: 0.07428921
+  final_continuation_new_provider_calls: 6
+  final_continuation_cost_usd: 0.0073433
+  development_retry_cost_exact: not_recorded
+  development_retry_cost_note: Invalid and obsolete responses from contract debugging were not all retained, so total development spend is higher than the canonical valid-response cost.
+
+replay:
+  credential_free: true
+  logical_cache_hits: 66
+  provider_calls: 0
+  prompt_tokens: 0
+  completion_tokens: 0
+  cost_usd: 0.0
+  answer_and_packet_hashes_identical: true
+
+decision:
+  outcome: retain_architecture_revise_delegation_and_retrieval
+  retain: isolated document extraction, exact-quote grounding, fact-only main context, reflection after every search, adaptive third-search gate, mandatory answer with evidence indicator, and executed-loop audit
+  revise: delegate one narrow blocking need per subresearcher, permit a second worker or wave only for a different unresolved need, execute focused queries against the full corpus, improve document selection precision, and persist an append-only cost ledger across retries
+  promote_over_raw_rag_control: false
+  run_multilingual_next: false
+
+limitations:
+  cached_pool_not_full_corpus: true
+  gold_answer_accuracy_evaluated: false
+  released_english_queries_are_consumed_calibration: true
+  final_holdout_opened: false
+  treatment_vs_control_answer_delta: not_measured
+
+artifacts:
+  structural_gate_private_local: artifacts/private/budgeted-subresearcher-english-v1/gate-en-354-v5
+  decision_private_local: artifacts/private/budgeted-subresearcher-english-v1/decision-four-v9
+  raw_text_committed: false
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  extracted_facts_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

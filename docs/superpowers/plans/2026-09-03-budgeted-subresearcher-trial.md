@@ -38,13 +38,13 @@ contracts produced by the preceding document-focused spike. They exist in this
 worktree but are not yet tracked, so a later commit must not depend on invisible
 working-tree state.
 
-- [ ] **Step 1: Verify the prerequisite in isolation**
+- [x] **Step 1: Verify the prerequisite in isolation**
 
   Run: `uv run --frozen pytest tests/test_agentic_documents.py -q`
 
   Run: `uv run --frozen ruff check src/mast_retrieval/agentic_documents.py tests/test_agentic_documents.py`
 
-- [ ] **Step 2: Commit only the reusable prerequisite**
+- [x] **Step 2: Commit only the reusable prerequisite**
 
   ```bash
   git add src/mast_retrieval/agentic_documents.py tests/test_agentic_documents.py
@@ -63,7 +63,7 @@ working-tree state.
 - Consumes: assignment identifiers, accepted fact IDs, search outcomes, evidence packets, main-research budgets, and structured answer payloads.
 - Produces: `SubresearcherLimits`, `GlobalResearchLimits`, `SearchOutcome`, `AssignmentState`, `EvidencePacket`, `ResearchAnswer`, `next_assignment_action(...)`, `can_unlock_second_wave(...)`, `validate_evidence_packet(...)`, and `validate_research_answer(...)`.
 
-- [ ] **Step 1: Write failing limit and transition tests**
+- [x] **Step 1: Write failing limit and transition tests**
 
   Add tests establishing these exact defaults and invariants:
 
@@ -116,13 +116,13 @@ working-tree state.
       )
   ```
 
-- [ ] **Step 2: Run the focused tests and verify failure**
+- [x] **Step 2: Run the focused tests and verify failure**
 
   Run: `uv run --frozen pytest tests/test_subresearch.py -q`
 
   Expected: FAIL because `mast_retrieval.subresearch` does not exist.
 
-- [ ] **Step 3: Implement immutable budget and state records**
+- [x] **Step 3: Implement immutable budget and state records**
 
   Implement these stable signatures:
 
@@ -177,7 +177,7 @@ working-tree state.
   third wave and requires at least one newly accepted fact from the immediately
   completed first wave.
 
-- [ ] **Step 4: Write failing evidence-packet and mandatory-answer tests**
+- [x] **Step 4: Write failing evidence-packet and mandatory-answer tests**
 
   Cover exact query logs, read-document logs, fact-ID provenance, budget usage,
   `supported|partial|missing|contradicted` assignment status, mandatory answer
@@ -210,7 +210,7 @@ working-tree state.
       assert result.answer == "Candidate"
   ```
 
-- [ ] **Step 5: Implement packet and answer validation**
+- [x] **Step 5: Implement packet and answer validation**
 
   `EvidencePacket` must carry assignment, status, attempted queries, document
   IDs with relevance labels/reasons, accepted fact IDs, candidate updates,
@@ -219,13 +219,13 @@ working-tree state.
   citations; `best_effort` may omit citations only when `unresolved` is
   non-empty.
 
-- [ ] **Step 6: Run focused tests**
+- [x] **Step 6: Run focused tests**
 
   Run: `uv run --frozen pytest tests/test_subresearch.py -q`
 
   Expected: PASS.
 
-- [ ] **Step 7: Commit the contracts**
+- [x] **Step 7: Commit the contracts**
 
   ```bash
   git add src/mast_retrieval/subresearch.py tests/test_subresearch.py
@@ -243,7 +243,7 @@ working-tree state.
 - Produces: immutable `frozen.json`, qid-local cached passage pools, original-evidence snapshots, and deterministic BM25 document selections.
 - Uses: `mast_retrieval.lexical.BM25Index`, `mast_retrieval.types.Passage`, `mast_retrieval.subresearch.SubresearcherLimits`.
 
-- [ ] **Step 1: Write failing private-artifact loader tests**
+- [x] **Step 1: Write failing private-artifact loader tests**
 
   Build synthetic round-one and round-two retrieval/reranker/state fixtures and
   test:
@@ -266,13 +266,13 @@ working-tree state.
   unknown qids, incomplete reranker artifacts, and a run root that is not
   ignored by Git when it is inside the worktree.
 
-- [ ] **Step 2: Run loader tests and verify failure**
+- [x] **Step 2: Run loader tests and verify failure**
 
   Run: `uv run --frozen pytest tests/test_budgeted_subresearcher_trial.py -q`
 
   Expected: FAIL because the runner module does not exist.
 
-- [ ] **Step 3: Implement cached-pool loading and original provenance**
+- [x] **Step 3: Implement cached-pool loading and original provenance**
 
   Add these interfaces to the runner:
 
@@ -303,7 +303,7 @@ working-tree state.
   label the readable scope `cached_passage_bundle` because this spike does not
   pretend that unselected historical documents have full text.
 
-- [ ] **Step 4: Implement deterministic proof-query document selection**
+- [x] **Step 4: Implement deterministic proof-query document selection**
 
   Build `BM25Index` once per qid. Rank passages for the subresearcher's exact
   query, skip all document IDs already read in the initial round or current
@@ -311,7 +311,7 @@ working-tree state.
   passages for each selected document ordered by ordinal. Record scores and
   passage IDs so selection can be audited without exposing text in summaries.
 
-- [ ] **Step 5: Add freeze and metadata-only preflight stages**
+- [x] **Step 5: Add freeze and metadata-only preflight stages**
 
   `freeze` writes only qids, input hashes, model/cache identities, limits,
   candidate-pool counts, and the explicit `cached_pool_not_full_corpus` scope.
@@ -327,13 +327,13 @@ working-tree state.
   - 1 evidence-packet call; and
   - 1 final-answer call.
 
-- [ ] **Step 6: Run focused runner tests**
+- [x] **Step 6: Run focused runner tests**
 
   Run: `uv run --frozen pytest tests/test_budgeted_subresearcher_trial.py -q`
 
   Expected: PASS without network, GPU, or model loading.
 
-- [ ] **Step 7: Commit the cached adapter**
+- [x] **Step 7: Commit the cached adapter**
 
   ```bash
   git add scripts/run_budgeted_subresearcher_trial.py tests/test_budgeted_subresearcher_trial.py
@@ -351,7 +351,7 @@ working-tree state.
 - Produces: private assignment checkpoints, isolated grounded facts, per-search reflections, one `EvidencePacket`, and one mandatory `ResearchAnswer`.
 - Uses: `mast_retrieval.agentic_documents.validate_extraction`, `mast_retrieval.llm_cache.LLMCacheIdentity`, `mast_retrieval.rag.CostBudget`.
 
-- [ ] **Step 1: Write fake-provider orchestration tests**
+- [x] **Step 1: Write fake-provider orchestration tests**
 
   Use an ordered fake provider and in-memory cache to prove:
 
@@ -365,14 +365,14 @@ working-tree state.
   - cached replay makes zero provider calls; and
   - a cost reservation failure occurs before the provider is called.
 
-- [ ] **Step 2: Run orchestration tests and verify failure**
+- [x] **Step 2: Run orchestration tests and verify failure**
 
   Run: `uv run --frozen pytest tests/test_budgeted_subresearcher_trial.py -q`
 
   Expected: FAIL because provider request builders and `run_qid(...)` do not
   exist.
 
-- [ ] **Step 3: Implement pinned structured response schemas and prompts**
+- [x] **Step 3: Implement pinned structured response schemas and prompts**
 
   Define strict response schemas for:
 
@@ -404,7 +404,7 @@ working-tree state.
   queries, and require a source/anchor strategy change after zero progress.
   Semantic source types remain LLM-selected rather than hard-coded.
 
-- [ ] **Step 4: Implement one cache-aside structured-call adapter**
+- [x] **Step 4: Implement one cache-aside structured-call adapter**
 
   Build complete OpenRouter request bodies with the requestable
   `openai/gpt-5.6-luna` alias and require the returned canonical revision to be
@@ -416,7 +416,7 @@ working-tree state.
   maximum with `CostBudget` before an uncached call; cache only complete typed
   outputs whose returned model/provider provenance matches the request.
 
-- [ ] **Step 5: Implement `run_qid(...)` and atomic checkpoints**
+- [x] **Step 5: Implement `run_qid(...)` and atomic checkpoints**
 
   Add:
 
@@ -443,7 +443,7 @@ working-tree state.
   bundles. Count progress only when newly accepted fact IDs are linked to the
   assignment's parent needs.
 
-- [ ] **Step 6: Implement replay and sanitized summarize stages**
+- [x] **Step 6: Implement replay and sanitized summarize stages**
 
   `replay` must restore the completed result from private checkpoints and the
   LLM cache without calling the provider. `summarize` emits qid, evidence
@@ -451,7 +451,7 @@ working-tree state.
   document relevance counts, latency, and reported cost, but no question,
   queries, facts, document text, quotations, or answer text.
 
-- [ ] **Step 7: Run focused and full tests**
+- [x] **Step 7: Run focused and full tests**
 
   Run: `uv run --frozen pytest tests/test_subresearch.py tests/test_budgeted_subresearcher_trial.py -q`
 
@@ -459,7 +459,7 @@ working-tree state.
 
   Expected: all pass.
 
-- [ ] **Step 8: Commit the executable loop**
+- [x] **Step 8: Commit the executable loop**
 
   ```bash
   git add scripts/run_budgeted_subresearcher_trial.py tests/test_budgeted_subresearcher_trial.py
@@ -478,7 +478,7 @@ working-tree state.
 - Consumes: completed Tasks 1–3, prior private stress-run artifacts, configured private L1/L2 cache, and one-case then four-case user-authorized development scope.
 - Produces: private checkpoints/answers/evidence packets plus a sanitized retain/reject decision record.
 
-- [ ] **Step 1: Freeze and preflight the `en-354` gate**
+- [x] **Step 1: Freeze and preflight the `en-354` gate**
 
   Use `en-354` because it is an already-consumed calibration case with a strong
   identity link and one narrow missing target fact. Freeze the prior-run hash,
@@ -486,7 +486,7 @@ working-tree state.
   than `$0.25`. Confirm the configured cache bucket is private and the trial
   directory is ignored. Do not print secrets or raw evidence.
 
-- [ ] **Step 2: Run the gate and verify decision-critical behavior**
+- [x] **Step 2: Run the gate and verify decision-critical behavior**
 
   Require:
 
@@ -502,13 +502,13 @@ working-tree state.
   Stop the experiment if the gate violates a budget, cache, privacy, or
   grounding invariant.
 
-- [ ] **Step 3: Run credential-free replay**
+- [x] **Step 3: Run credential-free replay**
 
   Replay the gate from complete local cache/checkpoints with provider
   credentials unavailable to the process. Require zero provider calls, zero
   new reported cost, identical answer/evidence hashes, and no model loading.
 
-- [ ] **Step 4: Decide whether to run the four-case decision set**
+- [x] **Step 4: Decide whether to run the four-case decision set**
 
   Scale only if the gate is structurally valid and the subresearcher either
   recovers the missing target/linkage or produces a more informative grounded
@@ -519,7 +519,7 @@ working-tree state.
   structural gate is reported separately and is not counted as one of these
   four decision cases.
 
-- [ ] **Step 5: Record the sanitized decision**
+- [x] **Step 5: Record the sanitized decision**
 
   Report per-case evidence status and aggregate search/document/call/token/cost
   counts. Compare against the prior trace for recovered decisive evidence,
@@ -527,7 +527,7 @@ working-tree state.
   prominently that retrieval used a frozen cached passage pool rather than the
   full corpus.
 
-- [ ] **Step 6: Verify repository state**
+- [x] **Step 6: Verify repository state**
 
   Run: `uv run --frozen pytest -q`
 
@@ -540,9 +540,19 @@ working-tree state.
   reserved private-artifact directory names. Confirm only sanitized reports
   and intended code/tests are candidates for commit.
 
-- [ ] **Step 7: Commit the experiment record**
+- [x] **Step 7: Commit the experiment record**
 
   ```bash
   git add experiment.md reports/experiments/mast-budgeted-subresearcher-english-v1
   git commit -m "docs: record budgeted subresearcher trial"
   ```
+
+## Execution result
+
+Completed on 2026-09-03. The structural gate and four-case decision set passed
+the grounding, budget, privacy, audit, and credential-free replay checks. The
+decision is to retain the context-isolation and adaptive-loop architecture but
+revise broad single-worker assignments into narrow delegated needs and replace
+cached-pool rescoring with real full-corpus follow-up retrieval before any
+fresh English evaluation or multilingual work. See
+`reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md`.
