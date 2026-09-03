@@ -583,13 +583,33 @@ def _closed_json_schema(value: object) -> object:
     return value
 
 
+def _rooted_json_schema(response_type: type[object]) -> dict[str, Any]:
+    generated = msgspec.json.schema(response_type)
+    root_ref = generated.get("$ref")
+    definitions = generated.get("$defs")
+    if not isinstance(root_ref, str) or not isinstance(definitions, dict):
+        raise ValueError("generated response schema has no root definition")
+    prefix = "#/$defs/"
+    if not root_ref.startswith(prefix):
+        raise ValueError("generated response schema root reference is invalid")
+    root = definitions.get(root_ref.removeprefix(prefix))
+    if not isinstance(root, dict):
+        raise ValueError("generated response schema root is invalid")
+    result = dict(root)
+    result["$defs"] = definitions
+    closed = _closed_json_schema(result)
+    if not isinstance(closed, dict):
+        raise AssertionError("closed response schema is not an object")
+    return closed
+
+
 def _response_format(name: str, response_type: type[object]) -> dict[str, Any]:
     return {
         "type": "json_schema",
         "json_schema": {
             "name": name,
             "strict": True,
-            "schema": _closed_json_schema(msgspec.json.schema(response_type)),
+            "schema": _rooted_json_schema(response_type),
         },
     }
 

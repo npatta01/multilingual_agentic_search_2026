@@ -702,6 +702,8 @@ def test_strict_response_schema_closes_every_object(
     schema = RUNNER._response_format("test_schema", response_type)["json_schema"][
         "schema"
     ]
+    assert schema["type"] == "object"
+    assert schema["additionalProperties"] is False
     pending: list[object] = [schema]
     object_count = 0
     while pending:
