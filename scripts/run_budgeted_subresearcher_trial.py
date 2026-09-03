@@ -845,7 +845,7 @@ does not support the need. Return only the requested JSON schema."""
 
 _REFLECTION_SYSTEM = """You are a subresearcher reflecting after one search.
 Use only validated facts, never infer support from document selection. Mark
-which new fact IDs materially support the assignment, update candidates and
+which grounded fact IDs materially support the assignment, update candidates and
 contradictions, and decide whether a different focused query is justified.
 Never repeat a tried query. After zero progress, change the anchor or source
 strategy. A third search needs a specific closing justification. Return only
@@ -855,9 +855,10 @@ or contradicted."""
 _PACKET_SYSTEM = """You are returning a compact evidence packet to the main
 researcher. Preserve the supplied query and document audit order. Judge
 relevance and outcomes only from validated facts and reflections. Cite only
-supplied fact IDs. Do not include raw document text. Return only the requested
-JSON schema. Status must be exactly supported, partial, missing, or
-contradicted."""
+supplied fact IDs. In accepted_fact_ids include only relevant facts newly
+recovered by this assignment, not facts supplied at the start. Do not include
+raw document text. Return only the requested JSON schema. Status must be
+exactly supported, partial, missing, or contradicted."""
 
 _FINAL_SYSTEM = """You are the main researcher producing the best concise
 answer for every successfully processed question. Use only the compact
@@ -957,7 +958,7 @@ def _document_prompt(
 def _validate_reflection_payload(
     reflection: WorkerReflection,
     *,
-    new_fact_ids: set[str],
+    allowed_fact_ids: set[str],
     attempted_queries: Sequence[str],
     original_question: str,
 ) -> WorkerReflection:
@@ -967,7 +968,7 @@ def _validate_reflection_payload(
         _require_text(value, "relevant fact ID")
         for value in reflection.relevant_fact_ids
     )
-    if len(relevant) != len(set(relevant)) or not set(relevant) <= new_fact_ids:
+    if len(relevant) != len(set(relevant)) or not set(relevant) <= allowed_fact_ids:
         raise ValueError("worker reflection fact citations are invalid")
     for field, values in (
         ("candidate update", reflection.candidate_updates),
@@ -1076,6 +1077,7 @@ def _packet_prompt(
                 }
                 for document in documents
             ],
+            "validated_original_facts": _fact_rows(pool.original_facts),
             "validated_facts": [dict(row) for row in facts],
             "reflections": [msgspec.to_builtins(row) for row in reflections],
         }
@@ -1370,6 +1372,11 @@ def run_qid(
             for fact in current_facts
             if fact.get("requirement_ids")
         }
+        allowed_reflection_fact_ids = {
+            *pool.original_fact_ids,
+            *(str(fact["fact_id"]) for fact in all_facts),
+            *(str(fact["fact_id"]) for fact in current_facts),
+        }
         reflection_call = _structured_call(
             response_name="worker_reflection",
             response_type=WorkerReflection,
@@ -1391,7 +1398,7 @@ def run_qid(
             cost_budget=cost_budget,
             payload_validator=partial(
                 _validate_reflection_payload,
-                new_fact_ids=support_eligible,
+                allowed_fact_ids=allowed_reflection_fact_ids,
                 attempted_queries=attempted_queries,
                 original_question=pool.question,
             ),
@@ -1400,7 +1407,7 @@ def run_qid(
         worker_usage.add(reflection_call)
         reflection = _validate_reflection_payload(
             reflection_call.payload,
-            new_fact_ids=support_eligible,
+            allowed_fact_ids=allowed_reflection_fact_ids,
             attempted_queries=attempted_queries,
             original_question=pool.question,
         )
@@ -1409,7 +1416,11 @@ def run_qid(
         outcome = SearchOutcome(
             query=query,
             document_ids=tuple(document.docid for document in selected),
-            new_support_fact_ids=reflection.relevant_fact_ids,
+            new_support_fact_ids=tuple(
+                fact_id
+                for fact_id in reflection.relevant_fact_ids
+                if fact_id in support_eligible
+            ),
             assignment_resolved=reflection.status == "supported",
         )
         state = AssignmentState(
@@ -1422,7 +1433,7 @@ def run_qid(
             run_dir / f"search-{search_number:02d}" / "reflection.json",
             {
                 "payload": msgspec.to_builtins(reflection),
-                "new_support_fact_ids": reflection.relevant_fact_ids,
+                "new_support_fact_ids": outcome.new_support_fact_ids,
                 "cache_hit": reflection_call.cache_hit,
             },
         )
@@ -1440,8 +1451,8 @@ def run_qid(
 
     relevant_fact_ids = {
         fact_id
-        for reflection in reflections
-        for fact_id in reflection.relevant_fact_ids
+        for outcome in state.outcomes
+        for fact_id in outcome.new_support_fact_ids
     }
     packet_call = _structured_call(
         response_name="evidence_packet",

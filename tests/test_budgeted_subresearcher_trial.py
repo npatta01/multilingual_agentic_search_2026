@@ -516,7 +516,7 @@ def _zero_progress_payloads() -> list[dict[str, object]]:
         _extraction(None),
         {
             "status": "missing",
-            "relevant_fact_ids": [],
+            "relevant_fact_ids": ["D0F1"],
             "candidate_updates": [],
             "contradictions": [],
             "remaining_gap": "No direct evidence was found.",
@@ -526,7 +526,7 @@ def _zero_progress_payloads() -> list[dict[str, object]]:
         _extraction(None),
         {
             "status": "missing",
-            "relevant_fact_ids": [],
+            "relevant_fact_ids": ["D0F1"],
             "candidate_updates": [],
             "contradictions": [],
             "remaining_gap": "No direct evidence was found.",
