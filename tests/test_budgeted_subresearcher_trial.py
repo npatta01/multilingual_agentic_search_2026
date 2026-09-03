@@ -808,3 +808,18 @@ def test_domain_invalid_structured_response_is_not_cached() -> None:
         )
 
     assert store.objects == {}
+
+
+def test_assignment_query_length_is_an_llm_choice() -> None:
+    pool = _runtime_pool()
+    query = " ".join(f"anchor{index}" for index in range(40))
+    plan = RUNNER.AssignmentPlan(
+        assignment_id="A1",
+        parent_need_ids=("R1",),
+        need="Find the missing target fact.",
+        initial_query=query,
+    )
+
+    validated = RUNNER._validate_assignment(plan, pool)
+
+    assert validated.initial_query == query

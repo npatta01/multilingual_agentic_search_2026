@@ -965,8 +965,6 @@ def _validate_assignment(
         raise ValueError("assignment refers to an unknown parent need")
     if query.casefold() == pool.question.strip().casefold():
         raise ValueError("assignment query repeats the original question")
-    if not 2 <= len(query.split()) <= 32:
-        raise ValueError("assignment query must contain 2 to 32 words")
     return AssignmentPlan(assignment_id, parents, need, query)
 
 
@@ -1042,8 +1040,6 @@ def _validate_reflection_payload(
         tried.add(original_question.strip().casefold())
         if next_query.casefold() in tried:
             raise ValueError("worker next query repeats an attempted query")
-        if not 2 <= len(next_query.split()) <= 32:
-            raise ValueError("worker next query must contain 2 to 32 words")
     justification = reflection.closing_search_justification
     if justification is not None:
         _require_text(justification, "closing search justification")
