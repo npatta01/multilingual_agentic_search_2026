@@ -1527,7 +1527,7 @@ def run_qid(
             facts=all_facts,
             reflections=reflections,
         ),
-        max_tokens=1_600,
+        max_tokens=3_200,
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,
