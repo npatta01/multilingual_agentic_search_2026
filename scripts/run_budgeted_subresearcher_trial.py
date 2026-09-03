@@ -12,10 +12,11 @@ import subprocess
 import time
 import uuid
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import msgspec
@@ -108,7 +109,7 @@ class FactPayload(msgspec.Struct, frozen=True):
 
 
 class RequirementUpdatePayload(msgspec.Struct, frozen=True):
-    action: str
+    action: Literal["add", "clarify"]
     target_id: str | None
     need: str
     reason: str
@@ -120,7 +121,7 @@ class ExtractionPayload(msgspec.Struct, frozen=True):
 
 
 class WorkerReflection(msgspec.Struct, frozen=True):
-    status: str
+    status: Literal["supported", "partial", "missing", "contradicted"]
     relevant_fact_ids: tuple[str, ...]
     candidate_updates: tuple[str, ...]
     contradictions: tuple[str, ...]
@@ -130,7 +131,7 @@ class WorkerReflection(msgspec.Struct, frozen=True):
 
 
 class PacketSynthesis(msgspec.Struct, frozen=True):
-    status: str
+    status: Literal["supported", "partial", "missing", "contradicted"]
     query_purposes: tuple[str, ...]
     query_outcomes: tuple[str, ...]
     document_relevant: tuple[bool, ...]
@@ -145,7 +146,7 @@ class PacketSynthesis(msgspec.Struct, frozen=True):
 
 class FinalAnswerPayload(msgspec.Struct, frozen=True):
     answer: str
-    evidence_status: str
+    evidence_status: Literal["supported", "partial", "best_effort"]
     cited_fact_ids: tuple[str, ...]
     unresolved: tuple[str, ...]
 
@@ -724,6 +725,7 @@ def _structured_call[T](
     cache: LLMResponseCache,
     provider_call: ProviderCall,
     cost_budget: CostBudget,
+    payload_validator: Callable[[T], object] | None = None,
 ) -> StructuredCallResult[T]:
     body = _build_structured_request(
         response_name=response_name,
@@ -760,16 +762,22 @@ def _structured_call[T](
             payload = msgspec.json.decode(cached.payload_json, type=response_type)
         except (msgspec.DecodeError, msgspec.ValidationError) as exc:
             raise ValueError("cached structured payload is invalid") from exc
-        return StructuredCallResult(
-            payload=payload,
-            record=cached,
-            cache_hit=True,
-            provider_calls=0,
-            prompt_tokens=0,
-            completion_tokens=0,
-            latency_ms=0,
-            cost_usd=0.0,
-        )
+        try:
+            if payload_validator is not None:
+                payload_validator(payload)
+        except (TypeError, ValueError):
+            cache.store.evict_local(identity.object_key(cache.namespace))
+        else:
+            return StructuredCallResult(
+                payload=payload,
+                record=cached,
+                cache_hit=True,
+                provider_calls=0,
+                prompt_tokens=0,
+                completion_tokens=0,
+                latency_ms=0,
+                cost_usd=0.0,
+            )
 
     reservation = _maximum_request_cost_usd(body)
     cost_budget.ensure_call_allowed(reservation)
@@ -788,6 +796,8 @@ def _structured_call[T](
         payload = msgspec.json.decode(_provider_content(raw), type=response_type)
     except (msgspec.DecodeError, msgspec.ValidationError) as exc:
         raise ValueError("provider returned invalid structured content") from exc
+    if payload_validator is not None:
+        payload_validator(payload)
     record = StructuredCallRecord(
         response_name=response_name,
         model_requested=MODEL_ID,
@@ -839,13 +849,15 @@ which new fact IDs materially support the assignment, update candidates and
 contradictions, and decide whether a different focused query is justified.
 Never repeat a tried query. After zero progress, change the anchor or source
 strategy. A third search needs a specific closing justification. Return only
-the requested JSON schema."""
+the requested JSON schema. Status must be exactly supported, partial, missing,
+or contradicted."""
 
 _PACKET_SYSTEM = """You are returning a compact evidence packet to the main
 researcher. Preserve the supplied query and document audit order. Judge
 relevance and outcomes only from validated facts and reflections. Cite only
 supplied fact IDs. Do not include raw document text. Return only the requested
-JSON schema."""
+JSON schema. Status must be exactly supported, partial, missing, or
+contradicted."""
 
 _FINAL_SYSTEM = """You are the main researcher producing the best concise
 answer for every successfully processed question. Use only the compact
@@ -982,6 +994,22 @@ def _validate_reflection_payload(
     if justification is not None:
         _require_text(justification, "closing search justification")
     return reflection
+
+
+def _validate_extraction_payload(
+    payload: ExtractionPayload,
+    *,
+    requirement_ids: set[str],
+    passages: Mapping[str, str],
+) -> dict[str, Any]:
+    built = msgspec.json.decode(msgspec.json.encode(payload))
+    if not isinstance(built, dict):
+        raise ValueError("extraction payload is not an object")
+    return validate_extraction(
+        built,
+        requirement_ids=requirement_ids,
+        passages=passages,
+    )
 
 
 def _reflection_prompt(
@@ -1137,6 +1165,22 @@ def _validate_packet_synthesis(
         raise ValueError("packet synthesis fact citations are invalid")
 
 
+def _validate_final_payload(
+    payload: FinalAnswerPayload,
+    *,
+    allowed_fact_ids: set[str],
+) -> ResearchAnswer:
+    return validate_research_answer(
+        {
+            "answer": payload.answer,
+            "evidence_status": payload.evidence_status,
+            "cited_fact_ids": list(payload.cited_fact_ids),
+            "unresolved": list(payload.unresolved),
+        },
+        allowed_fact_ids=allowed_fact_ids,
+    )
+
+
 def _answer_evidence_hash(answer: ResearchAnswer) -> str:
     return _sha256_bytes(
         _canonical_json(
@@ -1217,6 +1261,7 @@ def run_qid(
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,
+        payload_validator=partial(_validate_assignment, pool=pool),
     )
     total_usage.add(assignment_call)
     assignment = _validate_assignment(assignment_call.payload, pool)
@@ -1270,6 +1315,14 @@ def run_qid(
                 cache=cache,
                 provider_call=provider_call,
                 cost_budget=cost_budget,
+                payload_validator=partial(
+                    _validate_extraction_payload,
+                    requirement_ids=set(assignment.parent_need_ids),
+                    passages={
+                        handle: passage.text
+                        for handle, passage in handles.items()
+                    },
+                ),
             )
             total_usage.add(extraction_call)
             worker_usage.add(extraction_call)
@@ -1312,6 +1365,11 @@ def run_qid(
         seen_docids.update(document.docid for document in selected)
         remaining_searches = limits.max_searches - search_number
         remaining_documents = limits.max_documents - len(read_documents)
+        support_eligible = {
+            str(fact["fact_id"])
+            for fact in current_facts
+            if fact.get("requirement_ids")
+        }
         reflection_call = _structured_call(
             response_name="worker_reflection",
             response_type=WorkerReflection,
@@ -1331,14 +1389,15 @@ def run_qid(
             cache=cache,
             provider_call=provider_call,
             cost_budget=cost_budget,
+            payload_validator=partial(
+                _validate_reflection_payload,
+                new_fact_ids=support_eligible,
+                attempted_queries=attempted_queries,
+                original_question=pool.question,
+            ),
         )
         total_usage.add(reflection_call)
         worker_usage.add(reflection_call)
-        support_eligible = {
-            str(fact["fact_id"])
-            for fact in current_facts
-            if fact.get("requirement_ids")
-        }
         reflection = _validate_reflection_payload(
             reflection_call.payload,
             new_fact_ids=support_eligible,
@@ -1400,6 +1459,12 @@ def run_qid(
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,
+        payload_validator=partial(
+            _validate_packet_synthesis,
+            query_count=len(attempted_queries),
+            document_count=len(read_documents),
+            relevant_fact_ids=relevant_fact_ids,
+        ),
     )
     total_usage.add(packet_call)
     worker_usage.add(packet_call)
@@ -1452,6 +1517,10 @@ def run_qid(
 
     accepted = set(packet.accepted_fact_ids)
     accepted_facts = [fact for fact in all_facts if fact["fact_id"] in accepted]
+    allowed_answer_fact_ids = {
+        *pool.original_fact_ids,
+        *packet.accepted_fact_ids,
+    }
     final_call = _structured_call(
         response_name="final_answer",
         response_type=FinalAnswerPayload,
@@ -1465,6 +1534,10 @@ def run_qid(
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,
+        payload_validator=partial(
+            _validate_final_payload,
+            allowed_fact_ids=allowed_answer_fact_ids,
+        ),
     )
     total_usage.add(final_call)
     total_snapshot = total_usage.snapshot(
@@ -1479,7 +1552,7 @@ def run_qid(
             "unresolved": list(final.unresolved),
             "usage": asdict(total_snapshot),
         },
-        allowed_fact_ids={*pool.original_fact_ids, *packet.accepted_fact_ids},
+        allowed_fact_ids=allowed_answer_fact_ids,
     )
     result = TrialResult(
         qid=pool.qid,

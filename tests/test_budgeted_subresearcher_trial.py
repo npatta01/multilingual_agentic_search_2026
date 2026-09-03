@@ -730,3 +730,36 @@ def test_luna_request_uses_requestable_alias_and_supported_controls() -> None:
     assert request["model"] == "openai/gpt-5.6-luna"
     assert request["seed"] == RUNNER.REQUEST_SEED
     assert "temperature" not in request
+
+
+def test_domain_invalid_structured_response_is_not_cached() -> None:
+    store = _MemoryStore()
+    cache = LLMResponseCache(store, namespace="test-v1")
+    provider = _OrderedProvider(
+        [
+            {
+                "answer": "Candidate",
+                "evidence_status": "best_effort",
+                "cited_fact_ids": [],
+                "unresolved": ["Evidence is missing."],
+            }
+        ]
+    )
+
+    def reject(_payload: object) -> None:
+        raise ValueError("domain rejected payload")
+
+    with pytest.raises(ValueError, match="domain rejected"):
+        RUNNER._structured_call(
+            response_name="final_answer",
+            response_type=RUNNER.FinalAnswerPayload,
+            system_prompt="System prompt.",
+            user_prompt="User prompt.",
+            max_tokens=1_000,
+            cache=cache,
+            provider_call=provider,
+            cost_budget=CostBudget(0.10),
+            payload_validator=reject,
+        )
+
+    assert store.objects == {}
