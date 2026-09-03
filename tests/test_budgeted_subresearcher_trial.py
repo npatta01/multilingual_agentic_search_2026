@@ -714,3 +714,17 @@ def test_strict_response_schema_closes_every_object(
         elif isinstance(value, list):
             pending.extend(value)
     assert object_count > 0
+
+
+def test_luna_request_uses_requestable_alias_and_supported_controls() -> None:
+    request = RUNNER._build_structured_request(
+        response_name="assignment_plan",
+        response_type=RUNNER.AssignmentPlan,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=100,
+    )
+
+    assert request["model"] == "openai/gpt-5.6-luna"
+    assert request["seed"] == RUNNER.REQUEST_SEED
+    assert "temperature" not in request

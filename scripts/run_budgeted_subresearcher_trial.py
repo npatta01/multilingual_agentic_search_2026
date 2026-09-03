@@ -39,14 +39,14 @@ from mast_retrieval.subresearch import (
 from mast_retrieval.types import Passage
 
 SCHEMA = "mast-budgeted-subresearcher-english-v1"
-MODEL_ID = "openai/gpt-5.6-luna-20260709"
+MODEL_ID = "openai/gpt-5.6-luna"
+MODEL_REVISION = "openai/gpt-5.6-luna-20260709"
 CACHE_SCHEMA = "mast-budgeted-subresearcher-v1"
 MAX_RAW_PASSAGES_PER_ROUND = 100
 CALLS_PER_QID = 21
 PROMPT_TOKEN_CEILING_PER_QID = 800_000
 COMPLETION_TOKEN_CEILING_PER_QID = 21_300
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL_ALIAS = "openai/gpt-5.6-luna"
 MODEL_INPUT_PRICE_USD_PER_MILLION = 0.22
 MODEL_OUTPUT_PRICE_USD_PER_MILLION = 1.32
 REQUEST_FIXED_INPUT_TOKEN_OVERHEAD = 1_024
@@ -629,7 +629,6 @@ def _build_structured_request(
         ],
         "response_format": _response_format(response_name, response_type),
         "reasoning": {"effort": "medium"},
-        "temperature": 0,
         "seed": REQUEST_SEED,
         "max_tokens": max_tokens,
         "provider": _provider_route(),
@@ -733,7 +732,7 @@ def _structured_call[T](
         if (
             cached.response_name != response_name
             or cached.model_requested != MODEL_ID
-            or cached.model_returned not in {MODEL_ID, MODEL_ALIAS}
+            or cached.model_returned not in {MODEL_ID, MODEL_REVISION}
             or cached.provider != "OpenAI"
         ):
             raise ValueError("cached structured-call provenance mismatch")
@@ -760,7 +759,10 @@ def _structured_call[T](
     cost_budget.charge(call_cost, reserved_cost_usd=reservation)
     returned_model = raw.get("model")
     returned_provider = raw.get("provider")
-    if returned_model not in {MODEL_ID, MODEL_ALIAS} or returned_provider != "OpenAI":
+    if (
+        returned_model not in {MODEL_ID, MODEL_REVISION}
+        or returned_provider != "OpenAI"
+    ):
         raise ValueError("provider returned unexpected model provenance")
     try:
         payload = msgspec.json.decode(_provider_content(raw), type=response_type)
@@ -1527,7 +1529,10 @@ def build_freeze_manifest(
             }
             for pool in pools
         },
-        "model": MODEL_ID,
+        "model": {
+            "requested": MODEL_ID,
+            "canonical_revision": MODEL_REVISION,
+        },
         "runner_sha256": _sha256_file(Path(__file__)),
         "grounding_module_sha256": _sha256_file(
             Path(validate_extraction.__code__.co_filename)
@@ -1560,7 +1565,6 @@ def build_freeze_manifest(
         },
         "request": {
             "seed": REQUEST_SEED,
-            "temperature": 0,
             "reasoning_effort": "medium",
             "provider": "OpenAI",
             "data_collection": "deny",

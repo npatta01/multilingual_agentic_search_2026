@@ -406,10 +406,12 @@ working-tree state.
 
 - [ ] **Step 4: Implement one cache-aside structured-call adapter**
 
-  Build complete OpenRouter request bodies with the pinned
-  `openai/gpt-5.6-luna-20260709` model, standard OpenAI-only route, temperature
-  zero, fixed seed, strict schemas, bounded output tokens, and data collection
-  denied. The cache identity includes the full request and schema revision.
+  Build complete OpenRouter request bodies with the requestable
+  `openai/gpt-5.6-luna` alias and require the returned canonical revision to be
+  `openai/gpt-5.6-luna-20260709`. Use the standard OpenAI-only route, fixed
+  seed, strict schemas, bounded output tokens, and data collection denied.
+  Omit `temperature` because the pinned Luna route does not support it. The
+  cache identity includes the full request and schema revision.
   Read cache before checking for provider credentials. Reserve the conservative
   maximum with `CostBudget` before an uncached call; cache only complete typed
   outputs whose returned model/provider provenance matches the request.
