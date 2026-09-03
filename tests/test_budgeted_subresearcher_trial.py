@@ -666,6 +666,7 @@ def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -
         == "final_answer"
     )
     assert final_request["max_tokens"] == 2_000
+    assert final_request["reasoning"] == {"effort": "low"}
 
 
 def test_two_zero_progress_searches_stop_before_search_three(tmp_path: Path) -> None:

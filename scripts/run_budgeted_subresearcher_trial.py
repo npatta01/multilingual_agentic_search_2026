@@ -685,6 +685,7 @@ def _build_structured_request(
     system_prompt: str,
     user_prompt: str,
     max_tokens: int,
+    reasoning_effort: Literal["low", "medium"] = "medium",
 ) -> dict[str, Any]:
     if type(max_tokens) is not int or max_tokens <= 0:
         raise ValueError("max_tokens must be a positive integer")
@@ -698,7 +699,7 @@ def _build_structured_request(
             {"role": "user", "content": _require_text(user_prompt, "user prompt")},
         ],
         "response_format": _response_format(response_name, response_type),
-        "reasoning": {"effort": "medium"},
+        "reasoning": {"effort": reasoning_effort},
         "seed": REQUEST_SEED,
         "max_tokens": max_tokens,
         "provider": _provider_route(),
@@ -775,6 +776,7 @@ def _structured_call[T](
     provider_call: ProviderCall,
     cost_budget: CostBudget,
     payload_validator: Callable[[T], object] | None = None,
+    reasoning_effort: Literal["low", "medium"] = "medium",
 ) -> StructuredCallResult[T]:
     body = _build_structured_request(
         response_name=response_name,
@@ -782,6 +784,7 @@ def _structured_call[T](
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         max_tokens=max_tokens,
+        reasoning_effort=reasoning_effort,
     )
     identity = LLMCacheIdentity(
         schema=CACHE_SCHEMA,
@@ -1612,6 +1615,7 @@ def run_qid(
             _validate_final_payload,
             allowed_fact_ids=allowed_answer_fact_ids,
         ),
+        reasoning_effort="low",
     )
     total_usage.add(final_call)
     total_snapshot = total_usage.snapshot(
