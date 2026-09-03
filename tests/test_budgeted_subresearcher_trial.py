@@ -8,6 +8,12 @@ from pathlib import Path
 
 import pytest
 
+from mast_retrieval.artifact_store import ArtifactValidationError
+from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.rag import CostBudget, CostCapExceeded
+from mast_retrieval.subresearch import SubresearcherLimits
+from mast_retrieval.types import Passage
+
 RUNNER_PATH = (
     Path(__file__).parents[1] / "scripts/run_budgeted_subresearcher_trial.py"
 )
@@ -23,6 +29,10 @@ ensure_ignored_path = RUNNER.ensure_ignored_path
 load_cached_passage_pool = RUNNER.load_cached_passage_pool
 select_cached_documents = RUNNER.select_cached_documents
 write_frozen_manifest = RUNNER.write_frozen_manifest
+CachedPassagePool = RUNNER.CachedPassagePool
+OriginalFact = RUNNER.OriginalFact
+OriginalRequirement = RUNNER.OriginalRequirement
+run_qid = RUNNER.run_qid
 
 
 def _sha256_text(value: str) -> str:
@@ -290,3 +300,402 @@ def test_freeze_is_metadata_only_and_immutable(tmp_path: Path) -> None:
     changed["max_cost_usd"] = 0.20
     with pytest.raises(RuntimeError, match="immutable"):
         write_frozen_manifest(output, changed)
+
+
+class _MemoryStore:
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    def read(self, object_key: str) -> bytes | None:
+        return self.objects.get(object_key)
+
+    def read_validated(self, object_key: str, decoder: object) -> object | None:
+        payload = self.objects.get(object_key)
+        if payload is None:
+            return None
+        try:
+            return decoder(payload)  # type: ignore[operator]
+        except ArtifactValidationError:
+            self.objects.pop(object_key, None)
+            return None
+
+    def write(self, object_key: str, payload: bytes) -> bool:
+        self.objects[object_key] = payload
+        return True
+
+    def evict_local(self, object_key: str) -> None:
+        self.objects.pop(object_key, None)
+
+
+class _OrderedProvider:
+    def __init__(self, payloads: list[dict[str, object]]) -> None:
+        self.payloads = list(payloads)
+        self.requests: list[dict[str, object]] = []
+
+    def __call__(self, body: object) -> tuple[dict[str, object], float]:
+        assert isinstance(body, dict)
+        self.requests.append(body)
+        if not self.payloads:
+            raise AssertionError("provider received an unexpected call")
+        payload = self.payloads.pop(0)
+        return (
+            {
+                "model": RUNNER.MODEL_ID,
+                "provider": "OpenAI",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "cost": 0.001,
+                },
+                "choices": [
+                    {"message": {"content": json.dumps(payload)}}
+                ],
+            },
+            0.01,
+        )
+
+
+def _runtime_passage(passage_id: str, docid: str, text: str) -> Passage:
+    return Passage(
+        passage_id=passage_id,
+        docid=docid,
+        ordinal=0,
+        start_char=0,
+        end_char=len(text),
+        text=text,
+        text_sha256=_sha256_text(text),
+    )
+
+
+def _runtime_pool() -> object:
+    question = "Which award funded the identified paper?"
+    return CachedPassagePool(
+        qid="en-1",
+        question=question,
+        question_sha256=_sha256_text(question),
+        original_query_verified=True,
+        passages=(
+            _runtime_passage("P1", "D1", "Alpha proof supports candidate A."),
+            _runtime_passage("P2", "D2", "Beta evidence narrows the award."),
+            _runtime_passage("P3", "D3", "Gamma proof names the Moon Award."),
+        ),
+        original_fact_ids=("D0F1",),
+        original_documents=("D0",),
+        original_facts=(
+            OriginalFact(
+                fact_id="D0F1",
+                claim="Candidate A is the identified paper.",
+                exact_quote="Candidate A",
+                passage_id="P0",
+                requirement_ids=("R1",),
+            ),
+        ),
+        original_requirements=(
+            OriginalRequirement("R1", "Find the funding award."),
+        ),
+    )
+
+
+def _extraction(
+    fact_id: str | None,
+    claim: str = "",
+    quote: str = "",
+) -> dict[str, object]:
+    facts: list[dict[str, object]] = []
+    if fact_id is not None:
+        facts.append(
+            {
+                "fact_id": fact_id,
+                "claim": claim,
+                "exact_quote": quote,
+                "passage_handle": "P1",
+                "requirement_ids": ["R1"],
+            }
+        )
+    return {"facts": facts, "requirement_updates": []}
+
+
+def _progress_payloads() -> list[dict[str, object]]:
+    return [
+        {
+            "assignment_id": "A1",
+            "parent_need_ids": ["R1"],
+            "need": "Find direct evidence naming the funding award.",
+            "initial_query": "alpha proof funding award",
+        },
+        _extraction("F1", "Candidate A has supporting evidence.", "Alpha proof"),
+        {
+            "status": "partial",
+            "relevant_fact_ids": ["A1S1D1F1"],
+            "candidate_updates": ["Candidate A remains viable."],
+            "contradictions": [],
+            "remaining_gap": "The award name still needs direct support.",
+            "next_query": "beta evidence award",
+            "closing_search_justification": None,
+        },
+        _extraction("F1", "The evidence narrows the award.", "Beta evidence"),
+        {
+            "status": "partial",
+            "relevant_fact_ids": [],
+            "candidate_updates": [],
+            "contradictions": [],
+            "remaining_gap": "Direct naming is still missing.",
+            "next_query": "gamma proof Moon Award",
+            "closing_search_justification": (
+                "Search one grounded the candidate and this query targets the "
+                "remaining name directly."
+            ),
+        },
+        _extraction("F1", "The award is the Moon Award.", "Moon Award"),
+        {
+            "status": "supported",
+            "relevant_fact_ids": ["A1S3D1F1"],
+            "candidate_updates": ["The Moon Award is directly supported."],
+            "contradictions": [],
+            "remaining_gap": "",
+            "next_query": None,
+            "closing_search_justification": None,
+        },
+        {
+            "status": "supported",
+            "query_purposes": [
+                "Test candidate support.",
+                "Narrow the award.",
+                "Find the exact award name.",
+            ],
+            "query_outcomes": [
+                "Candidate support found.",
+                "No new assignment support.",
+                "Direct award support found.",
+            ],
+            "document_relevant": [True, False, True],
+            "document_reasons": [
+                "Supports the candidate.",
+                "Does not name the award.",
+                "Names the award directly.",
+            ],
+            "accepted_fact_ids": ["A1S1D1F1", "A1S3D1F1"],
+            "candidate_updates": ["The Moon Award is supported."],
+            "candidate_rejections": [],
+            "contradictions": [],
+            "remaining_gap": None,
+            "suggested_next_investigation": None,
+        },
+        {
+            "answer": "Moon Award",
+            "evidence_status": "supported",
+            "cited_fact_ids": ["A1S3D1F1"],
+            "unresolved": [],
+        },
+    ]
+
+
+def _zero_progress_payloads() -> list[dict[str, object]]:
+    return [
+        {
+            "assignment_id": "A1",
+            "parent_need_ids": ["R1"],
+            "need": "Find direct evidence naming the funding award.",
+            "initial_query": "alpha proof funding award",
+        },
+        _extraction(None),
+        {
+            "status": "missing",
+            "relevant_fact_ids": [],
+            "candidate_updates": [],
+            "contradictions": [],
+            "remaining_gap": "No direct evidence was found.",
+            "next_query": "beta evidence award",
+            "closing_search_justification": None,
+        },
+        _extraction(None),
+        {
+            "status": "missing",
+            "relevant_fact_ids": [],
+            "candidate_updates": [],
+            "contradictions": [],
+            "remaining_gap": "No direct evidence was found.",
+            "next_query": "gamma proof Moon Award",
+            "closing_search_justification": "Try one final query.",
+        },
+        {
+            "status": "missing",
+            "query_purposes": ["Find direct support.", "Change the anchor."],
+            "query_outcomes": ["No support.", "No support."],
+            "document_relevant": [False, False],
+            "document_reasons": ["No award evidence.", "No award evidence."],
+            "accepted_fact_ids": [],
+            "candidate_updates": [],
+            "candidate_rejections": [],
+            "contradictions": [],
+            "remaining_gap": "The award name remains unsupported.",
+            "suggested_next_investigation": "Search the full corpus.",
+        },
+        {
+            "answer": "Moon Award",
+            "evidence_status": "best_effort",
+            "cited_fact_ids": [],
+            "unresolved": ["No grounded answer evidence was recovered."],
+        },
+    ]
+
+
+def test_run_qid_reflects_each_round_and_unlocks_grounded_third_search(
+    tmp_path: Path,
+) -> None:
+    provider = _OrderedProvider(_progress_payloads())
+    cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
+
+    result = run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "run",
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(
+            max_searches=3,
+            documents_per_search=1,
+            max_documents=3,
+        ),
+    )
+
+    assert result.answer.answer == "Moon Award"
+    assert result.answer.evidence_status == "supported"
+    assert result.packet.usage.searches == 3
+    assert result.packet.usage.documents == 3
+    assert len(result.packet.attempted_queries) == 3
+    assert result.usage.provider_calls == 9
+    assert len(list((tmp_path / "run").glob("search-*/reflection.json"))) == 3
+
+
+def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -> None:
+    provider = _OrderedProvider(_progress_payloads())
+    cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
+
+    run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "run",
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+    )
+
+    prompts_by_name: dict[str, list[str]] = {}
+    for request in provider.requests:
+        schema = request["response_format"]  # type: ignore[index]
+        name = schema["json_schema"]["name"]  # type: ignore[index]
+        messages = request["messages"]  # type: ignore[index]
+        prompts_by_name.setdefault(name, []).append(messages[-1]["content"])
+    assert len(prompts_by_name["document_extraction"]) == 3
+    for prompt in prompts_by_name["document_extraction"]:
+        terms = ("Alpha proof", "Beta evidence", "Gamma proof")
+        assert sum(term in prompt for term in terms) == 1
+    for name in ("assignment_plan", "evidence_packet", "final_answer"):
+        raw_phrases = (
+            "Alpha proof supports",
+            "Beta evidence narrows",
+            "Gamma proof names",
+        )
+        assert all(
+            term not in "".join(prompts_by_name[name])
+            for term in raw_phrases
+        )
+
+
+def test_two_zero_progress_searches_stop_before_search_three(tmp_path: Path) -> None:
+    provider = _OrderedProvider(_zero_progress_payloads())
+    cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
+
+    result = run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "run",
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+    )
+
+    assert result.packet.usage.searches == 2
+    assert result.answer.answer == "Moon Award"
+    assert result.answer.evidence_status == "best_effort"
+    assert result.answer.cited_fact_ids == ()
+    assert len(provider.requests) == 7
+
+
+def test_cached_replay_makes_zero_provider_calls(tmp_path: Path) -> None:
+    store = _MemoryStore()
+    cache = LLMResponseCache(store, namespace="test-v1")
+    original = run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "original",
+        cache=cache,
+        provider_call=_OrderedProvider(_progress_payloads()),
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+    )
+
+    def no_provider(_body: object) -> tuple[dict[str, object], float]:
+        raise AssertionError("cached replay called the provider")
+
+    replay = run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "replay",
+        cache=cache,
+        provider_call=no_provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+    )
+
+    assert replay.usage.provider_calls == 0
+    assert replay.usage.cache_hits == 9
+    assert replay.usage.cost_usd == 0
+    assert replay.answer_evidence_sha256 == original.answer_evidence_sha256
+    assert replay.packet_evidence_sha256 == original.packet_evidence_sha256
+
+
+def test_cost_reservation_fails_before_provider_call(tmp_path: Path) -> None:
+    provider = _OrderedProvider(_progress_payloads())
+    cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
+
+    with pytest.raises(CostCapExceeded):
+        run_qid(
+            _runtime_pool(),
+            run_dir=tmp_path / "run",
+            cache=cache,
+            provider_call=provider,
+            cost_budget=CostBudget(0.000001),
+            limits=SubresearcherLimits(3, 1, 3),
+        )
+
+    assert provider.requests == []
+
+
+@pytest.mark.parametrize(
+    "response_type",
+    (
+        RUNNER.AssignmentPlan,
+        RUNNER.ExtractionPayload,
+        RUNNER.WorkerReflection,
+        RUNNER.PacketSynthesis,
+        RUNNER.FinalAnswerPayload,
+    ),
+)
+def test_strict_response_schema_closes_every_object(
+    response_type: type[object],
+) -> None:
+    schema = RUNNER._response_format("test_schema", response_type)["json_schema"][
+        "schema"
+    ]
+    pending: list[object] = [schema]
+    object_count = 0
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if value.get("type") == "object":
+                object_count += 1
+                assert value.get("additionalProperties") is False
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    assert object_count > 0
