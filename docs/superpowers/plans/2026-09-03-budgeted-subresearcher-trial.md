@@ -27,6 +27,32 @@
 
 ---
 
+### Task 0: Capture the existing document-grounding prerequisite
+
+**Files:**
+- Add: `src/mast_retrieval/agentic_documents.py`
+- Add: `tests/test_agentic_documents.py`
+
+**Why:** The budgeted trial reuses the exact-quote and reflection validation
+contracts produced by the preceding document-focused spike. They exist in this
+worktree but are not yet tracked, so a later commit must not depend on invisible
+working-tree state.
+
+- [ ] **Step 1: Verify the prerequisite in isolation**
+
+  Run: `uv run --frozen pytest tests/test_agentic_documents.py -q`
+
+  Run: `uv run --frozen ruff check src/mast_retrieval/agentic_documents.py tests/test_agentic_documents.py`
+
+- [ ] **Step 2: Commit only the reusable prerequisite**
+
+  ```bash
+  git add src/mast_retrieval/agentic_documents.py tests/test_agentic_documents.py
+  git commit -m "feat: add document-grounding contracts"
+  ```
+
+---
+
 ### Task 1: Pure subresearcher orchestration contracts
 
 **Files:**
@@ -480,12 +506,16 @@
   credentials unavailable to the process. Require zero provider calls, zero
   new reported cost, identical answer/evidence hashes, and no model loading.
 
-- [ ] **Step 4: Decide whether to run the remaining three cases**
+- [ ] **Step 4: Decide whether to run the four-case decision set**
 
   Scale only if the gate is structurally valid and the subresearcher either
   recovers the missing target/linkage or produces a more informative grounded
   failure without repeated searches. Freeze a new aggregate cost cap before
-  running the prior search-stagnation, candidate-drift, and zero-fact cases.
+  running four additional representative calibration cases: `en-679`
+  (search stagnation), `en-865` (candidate drift), `en-1174` (fact-rich
+  identity/linkage), and `en-174` (zero-fact extraction). The `en-354`
+  structural gate is reported separately and is not counted as one of these
+  four decision cases.
 
 - [ ] **Step 5: Record the sanitized decision**
 
