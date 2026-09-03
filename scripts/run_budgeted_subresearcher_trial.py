@@ -132,10 +132,6 @@ class WorkerReflection(msgspec.Struct, frozen=True):
 
 class PacketSynthesis(msgspec.Struct, frozen=True):
     status: Literal["supported", "partial", "missing", "contradicted"]
-    query_purposes: tuple[str, ...]
-    query_outcomes: tuple[str, ...]
-    document_relevant: tuple[bool, ...]
-    document_reasons: tuple[str, ...]
     accepted_fact_ids: tuple[str, ...]
     candidate_updates: tuple[str, ...]
     candidate_rejections: tuple[str, ...]
@@ -906,9 +902,10 @@ the requested JSON schema. Status must be exactly supported, partial, missing,
 or contradicted."""
 
 _PACKET_SYSTEM = """You are returning a compact evidence packet to the main
-researcher. Preserve the supplied query and document audit order. Judge
-relevance and outcomes only from validated facts and reflections. Cite only
-supplied fact IDs. In accepted_fact_ids include only relevant facts newly
+researcher. The orchestrator records the query and document audit directly;
+you consolidate only the semantic evidence judgment. Judge support only from
+validated facts and reflections. Cite only supplied fact IDs. In
+accepted_fact_ids include only relevant facts newly
 recovered by this assignment, not facts supplied at the start. Supported or
 partial status requires at least one accepted_fact_id; otherwise use missing
 or contradicted. Supported requires no remaining gap; every other status needs
@@ -1198,22 +1195,10 @@ def _namespace_extracted_facts(
 def _validate_packet_synthesis(
     synthesis: PacketSynthesis,
     *,
-    query_count: int,
-    document_count: int,
     relevant_fact_ids: set[str],
 ) -> None:
     if synthesis.status not in {"supported", "partial", "missing", "contradicted"}:
         raise ValueError("packet synthesis status is invalid")
-    if (
-        len(synthesis.query_purposes) != query_count
-        or len(synthesis.query_outcomes) != query_count
-    ):
-        raise ValueError("packet query annotations do not match the audit log")
-    if (
-        len(synthesis.document_relevant) != document_count
-        or len(synthesis.document_reasons) != document_count
-    ):
-        raise ValueError("packet document annotations do not match the audit log")
     accepted = tuple(synthesis.accepted_fact_ids)
     if len(accepted) != len(set(accepted)) or not set(accepted) <= relevant_fact_ids:
         raise ValueError("packet synthesis fact citations are invalid")
@@ -1533,8 +1518,6 @@ def run_qid(
         cost_budget=cost_budget,
         payload_validator=partial(
             _validate_packet_synthesis,
-            query_count=len(attempted_queries),
-            document_count=len(read_documents),
             relevant_fact_ids=relevant_fact_ids,
         ),
     )
@@ -1543,8 +1526,6 @@ def run_qid(
     synthesis = packet_call.payload
     _validate_packet_synthesis(
         synthesis,
-        query_count=len(attempted_queries),
-        document_count=len(read_documents),
         relevant_fact_ids=relevant_fact_ids,
     )
     worker_snapshot = worker_usage.snapshot(
@@ -1558,8 +1539,16 @@ def run_qid(
             "attempted_queries": [
                 {
                     "query": query_text,
-                    "purpose": synthesis.query_purposes[index],
-                    "outcome": synthesis.query_outcomes[index],
+                    "purpose": (
+                        assignment.need
+                        if index == 0
+                        else reflections[index - 1].remaining_gap
+                    ),
+                    "outcome": (
+                        f"status={reflections[index].status}; "
+                        f"new_support_facts="
+                        f"{len(state.outcomes[index].new_support_fact_ids)}"
+                    ),
                 }
                 for index, query_text in enumerate(attempted_queries)
             ],
@@ -1567,10 +1556,23 @@ def run_qid(
                 {
                     "document_id": document.docid,
                     "source_locator": document.source_locator,
-                    "relevant": synthesis.document_relevant[index],
-                    "reason": synthesis.document_reasons[index],
+                    "relevant": bool(
+                        document_fact_ids := [
+                            str(fact["fact_id"])
+                            for fact in all_facts
+                            if fact.get("source_locator")
+                            == document.source_locator
+                            and fact.get("fact_id")
+                            in synthesis.accepted_fact_ids
+                        ]
+                    ),
+                    "reason": (
+                        "Accepted fact IDs: " + ", ".join(document_fact_ids)
+                        if document_fact_ids
+                        else "No accepted facts recovered from this document."
+                    ),
                 }
-                for index, document in enumerate(read_documents)
+                for document in read_documents
             ],
             "accepted_fact_ids": list(synthesis.accepted_fact_ids),
             "candidate_updates": list(synthesis.candidate_updates),

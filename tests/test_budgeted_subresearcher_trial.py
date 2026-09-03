@@ -518,22 +518,6 @@ def _progress_payloads() -> list[dict[str, object]]:
         },
         {
             "status": "supported",
-            "query_purposes": [
-                "Test candidate support.",
-                "Narrow the award.",
-                "Find the exact award name.",
-            ],
-            "query_outcomes": [
-                "Candidate support found.",
-                "No new assignment support.",
-                "Direct award support found.",
-            ],
-            "document_relevant": [True, False, True],
-            "document_reasons": [
-                "Supports the candidate.",
-                "Does not name the award.",
-                "Names the award directly.",
-            ],
             "accepted_fact_ids": ["A1S1D1F1", "A1S3D1F1"],
             "candidate_updates": ["The Moon Award is supported."],
             "candidate_rejections": [],
@@ -580,10 +564,6 @@ def _zero_progress_payloads() -> list[dict[str, object]]:
         },
         {
             "status": "missing",
-            "query_purposes": ["Find direct support.", "Change the anchor."],
-            "query_outcomes": ["No support.", "No support."],
-            "document_relevant": [False, False],
-            "document_reasons": ["No award evidence.", "No award evidence."],
             "accepted_fact_ids": [],
             "candidate_updates": [],
             "candidate_rejections": [],
@@ -624,6 +604,17 @@ def test_run_qid_reflects_each_round_and_unlocks_grounded_third_search(
     assert result.packet.usage.searches == 3
     assert result.packet.usage.documents == 3
     assert len(result.packet.attempted_queries) == 3
+    assert [item.query for item in result.packet.attempted_queries] == [
+        "alpha proof funding award",
+        "beta evidence award",
+        "gamma proof Moon Award",
+    ]
+    assert [item.document_id for item in result.packet.documents] == [
+        "D1",
+        "D2",
+        "D3",
+    ]
+    assert [item.relevant for item in result.packet.documents] == [True, False, True]
     assert result.usage.provider_calls == 9
     assert len(list((tmp_path / "run").glob("search-*/reflection.json"))) == 3
 
@@ -773,10 +764,6 @@ def test_strict_response_schema_closes_every_object(
 def test_packet_synthesis_rejects_supported_status_without_new_fact() -> None:
     synthesis = RUNNER.PacketSynthesis(
         status="partial",
-        query_purposes=("Find the delegated evidence.",),
-        query_outcomes=("No newly accepted evidence was recovered.",),
-        document_relevant=(False,),
-        document_reasons=("The document did not support the need.",),
         accepted_fact_ids=(),
         candidate_updates=(),
         candidate_rejections=(),
@@ -788,8 +775,6 @@ def test_packet_synthesis_rejects_supported_status_without_new_fact() -> None:
     with pytest.raises(ValueError, match="requires an accepted fact"):
         RUNNER._validate_packet_synthesis(
             synthesis,
-            query_count=1,
-            document_count=1,
             relevant_fact_ids=set(),
         )
 
