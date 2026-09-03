@@ -1528,6 +1528,50 @@ def build_freeze_manifest(
             for pool in pools
         },
         "model": MODEL_ID,
+        "runner_sha256": _sha256_file(Path(__file__)),
+        "grounding_module_sha256": _sha256_file(
+            Path(validate_extraction.__code__.co_filename)
+        ),
+        "orchestration_module_sha256": _sha256_file(
+            Path(next_assignment_action.__code__.co_filename)
+        ),
+        "prompt_sha256": {
+            "assignment": _sha256_text(_ASSIGNMENT_SYSTEM),
+            "extraction": _sha256_text(_EXTRACTION_SYSTEM),
+            "reflection": _sha256_text(_REFLECTION_SYSTEM),
+            "packet": _sha256_text(_PACKET_SYSTEM),
+            "final": _sha256_text(_FINAL_SYSTEM),
+        },
+        "response_schema_sha256": {
+            name: _sha256_bytes(
+                _canonical_json(
+                    _response_format(name, response_type)["json_schema"][
+                        "schema"
+                    ]
+                )
+            )
+            for name, response_type in (
+                ("assignment_plan", AssignmentPlan),
+                ("document_extraction", ExtractionPayload),
+                ("worker_reflection", WorkerReflection),
+                ("evidence_packet", PacketSynthesis),
+                ("final_answer", FinalAnswerPayload),
+            )
+        },
+        "request": {
+            "seed": REQUEST_SEED,
+            "temperature": 0,
+            "reasoning_effort": "medium",
+            "provider": "OpenAI",
+            "data_collection": "deny",
+            "max_document_characters": MAX_DOCUMENT_CHARACTERS,
+            "input_price_usd_per_million": (
+                MODEL_INPUT_PRICE_USD_PER_MILLION
+            ),
+            "output_price_usd_per_million": (
+                MODEL_OUTPUT_PRICE_USD_PER_MILLION
+            ),
+        },
         "cache_schema": CACHE_SCHEMA,
         "cache_namespace": cache_namespace,
         "limits": {

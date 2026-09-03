@@ -291,6 +291,21 @@ def test_freeze_is_metadata_only_and_immutable(tmp_path: Path) -> None:
 
     assert manifest["scope"] == "cached_pool_not_full_corpus"
     assert manifest["ceilings"]["logical_llm_calls"] == 21
+    assert len(manifest["runner_sha256"]) == 64
+    assert set(manifest["prompt_sha256"]) == {
+        "assignment",
+        "extraction",
+        "reflection",
+        "packet",
+        "final",
+    }
+    assert set(manifest["response_schema_sha256"]) == {
+        "assignment_plan",
+        "document_extraction",
+        "worker_reflection",
+        "evidence_packet",
+        "final_answer",
+    }
     assert "question" not in json.dumps(manifest)
     output = tmp_path / "private-output" / "frozen.json"
     write_frozen_manifest(output, manifest)
