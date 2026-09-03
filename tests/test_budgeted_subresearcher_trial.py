@@ -109,6 +109,7 @@ def _make_prior_run(
     root = tmp_path / "prior"
     question = "Which award funded the identified paper?"
     question_hash = _sha256_text(question)
+    document_only_text = "The full document names the Moon Award."
     funded_text = (
         "  funded by the Moon Award\n"
         if boundary_whitespace
@@ -151,8 +152,10 @@ def _make_prior_run(
                                 "fact_id": "F1",
                                 "claim": "The named support was the Moon Award.",
                                 "exact_quote": "Moon Award",
-                                "passage_id": "P2",
-                                "passage_text_sha256": _sha256_text(funded_text),
+                                "passage_id": "P-DOC",
+                                "passage_text_sha256": _sha256_text(
+                                    document_only_text
+                                ),
                                 "requirement_ids": ["R1"],
                             }
                         ],
@@ -173,6 +176,47 @@ def _make_prior_run(
             _passage("P-IGNORED", "D9", 0, "not present in raw top list"),
         ],
         top_ids=["P1", "P2"],
+    )
+    round_one = root / "round-01"
+    _write_json(
+        round_one / "documents.json",
+        {
+            "schema": "documents-v1",
+            "status": "documents_prepared",
+            "retrieval_sha256": hashlib.sha256(
+                (round_one / "retrieval.json").read_bytes()
+            ).hexdigest(),
+            "reranker_sha256": hashlib.sha256(
+                (round_one / "reranker.json").read_bytes()
+            ).hexdigest(),
+            "items": [
+                {
+                    "qid": "en-1",
+                    "question": question,
+                    "question_sha256": question_hash,
+                    "documents": [
+                        {
+                            "doc_rank": 1,
+                            "docid": "D1",
+                            "passages": [
+                                _passage(
+                                    "P1", "D1", 0, "candidate A paper context"
+                                )
+                            ],
+                        },
+                        {
+                            "doc_rank": 2,
+                            "docid": "D2",
+                            "passages": [
+                                _passage(
+                                    "P-DOC", "D2", 0, document_only_text
+                                )
+                            ],
+                        },
+                    ],
+                }
+            ],
+        },
     )
     p2_text = (
         "conflicting content"
@@ -201,6 +245,7 @@ def test_pool_contains_only_historical_raw_top_100(tmp_path: Path) -> None:
 
     assert {row.passage_id for row in pool.passages} == {"P1", "P2", "P3", "P4"}
     assert "P-IGNORED" not in {row.passage_id for row in pool.passages}
+    assert "P-DOC" not in {row.passage_id for row in pool.passages}
     assert pool.original_query_verified is True
     assert pool.original_fact_ids == ("D1F1", "D2F1")
     assert pool.original_documents == ("D1", "D2")

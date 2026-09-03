@@ -359,7 +359,7 @@ def _passage_from_payload(value: object) -> Passage:
 
 
 def _original_facts(
-    state_item: Mapping[str, Any], passages: Mapping[str, Passage]
+    state_item: Mapping[str, Any], source_passages: Mapping[str, Passage]
 ) -> tuple[tuple[str, ...], tuple[OriginalFact, ...]]:
     documents = state_item.get("documents")
     if not isinstance(documents, list):
@@ -389,13 +389,18 @@ def _original_facts(
             if fact_id in seen_fact_ids:
                 raise ValueError("original fact IDs are duplicated")
             passage_id = _require_text(raw.get("passage_id"), "fact passage ID")
-            passage = passages.get(passage_id)
+            passage = source_passages.get(passage_id)
             if passage is None:
-                raise ValueError("original fact is outside the raw top-100 pool")
+                raise ValueError("original fact source passage is unavailable")
             if passage.docid != docid:
                 raise ValueError("original fact document provenance mismatch")
             if raw.get("passage_text_sha256") != passage.text_sha256:
                 raise ValueError("original fact passage provenance mismatch")
+            exact_quote = _require_text(
+                raw.get("exact_quote"), "original fact quote"
+            )
+            if " ".join(exact_quote.split()) not in " ".join(passage.text.split()):
+                raise ValueError("original fact quote provenance mismatch")
             linked = raw.get("requirement_ids")
             if not isinstance(linked, list) or any(
                 not isinstance(item, str) or not item for item in linked
@@ -404,15 +409,54 @@ def _original_facts(
             fact = OriginalFact(
                 fact_id=fact_id,
                 claim=_require_text(raw.get("claim"), "original fact claim"),
-                exact_quote=_require_text(
-                    raw.get("exact_quote"), "original fact quote"
-                ),
+                exact_quote=exact_quote,
                 passage_id=passage_id,
                 requirement_ids=tuple(linked),
             )
             facts.append(fact)
             seen_fact_ids.add(fact_id)
     return tuple(document_ids), tuple(facts)
+
+
+def _round_one_source_passages(
+    *,
+    prior_run: Path,
+    qid: str,
+    question_sha256: str,
+    retrieval_path: Path,
+    reranker_path: Path,
+) -> dict[str, Passage]:
+    documents_path = prior_run / "round-01" / "documents.json"
+    documents = _read_object(documents_path)
+    if documents.get("status") != "documents_prepared":
+        raise ValueError("round-one documents artifact is incomplete")
+    if documents.get("retrieval_sha256") != _sha256_file(retrieval_path):
+        raise ValueError("round-one documents retrieval provenance mismatch")
+    if documents.get("reranker_sha256") != _sha256_file(reranker_path):
+        raise ValueError("round-one documents reranker provenance mismatch")
+    item = _qid_item(documents, qid)
+    if item is None or item.get("question_sha256") != question_sha256:
+        raise ValueError("round-one documents query provenance mismatch")
+    raw_documents = item.get("documents")
+    if not isinstance(raw_documents, list) or not raw_documents:
+        raise ValueError("round-one document bundles are invalid")
+    passages: dict[str, Passage] = {}
+    for raw_document in raw_documents:
+        if not isinstance(raw_document, Mapping):
+            raise ValueError("round-one document bundle is invalid")
+        docid = _require_text(raw_document.get("docid"), "document bundle ID")
+        raw_passages = raw_document.get("passages")
+        if not isinstance(raw_passages, list) or not raw_passages:
+            raise ValueError("round-one document passages are invalid")
+        for raw_passage in raw_passages:
+            passage = _passage_from_payload(raw_passage)
+            if passage.docid != docid:
+                raise ValueError("round-one passage document provenance mismatch")
+            prior = passages.get(passage.passage_id)
+            if prior is not None and prior != passage:
+                raise ValueError("conflicting round-one source passage")
+            passages[passage.passage_id] = passage
+    return passages
 
 
 def _original_requirements(
@@ -458,10 +502,11 @@ def load_cached_passage_pool(prior_run: Path, qid: str) -> CachedPassagePool:
     if question_sha256 != _sha256_text(question):
         raise ValueError("state question hash mismatch")
 
+    rounds = _round_artifacts(prior_run)
     pooled: dict[str, Passage] = {}
     ordered_ids: list[str] = []
     original_verified = False
-    for number, retrieval_path, reranker_path in _round_artifacts(prior_run):
+    for number, retrieval_path, reranker_path in rounds:
         retrieval = _read_object(retrieval_path)
         reranker = _read_object(reranker_path)
         if retrieval.get("status") != "retrieved":
@@ -512,7 +557,15 @@ def load_cached_passage_pool(prior_run: Path, qid: str) -> CachedPassagePool:
         raise ValueError("original-query provenance is unavailable")
     if not pooled:
         raise ValueError("cached raw top-100 pool is empty")
-    original_documents, facts = _original_facts(state_item, pooled)
+    _number, round_one_retrieval, round_one_reranker = rounds[0]
+    source_passages = _round_one_source_passages(
+        prior_run=prior_run,
+        qid=qid,
+        question_sha256=question_sha256,
+        retrieval_path=round_one_retrieval,
+        reranker_path=round_one_reranker,
+    )
+    original_documents, facts = _original_facts(state_item, source_passages)
     requirements = _original_requirements(state_item)
     return CachedPassagePool(
         qid=qid,
@@ -1618,6 +1671,9 @@ def build_freeze_manifest(
         "status": "frozen_before_provider_calls",
         "scope": "cached_pool_not_full_corpus",
         "prior_state_sha256": _sha256_file(prior_run / "state.json"),
+        "prior_round_one_documents_sha256": _sha256_file(
+            prior_run / "round-01" / "documents.json"
+        ),
         "qids": [pool.qid for pool in pools],
         "query_sha256": {
             pool.qid: pool.question_sha256 for pool in pools
