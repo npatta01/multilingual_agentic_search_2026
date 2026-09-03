@@ -763,6 +763,30 @@ def test_strict_response_schema_closes_every_object(
     assert object_count > 0
 
 
+def test_packet_synthesis_rejects_supported_status_without_new_fact() -> None:
+    synthesis = RUNNER.PacketSynthesis(
+        status="partial",
+        query_purposes=("Find the delegated evidence.",),
+        query_outcomes=("No newly accepted evidence was recovered.",),
+        document_relevant=(False,),
+        document_reasons=("The document did not support the need.",),
+        accepted_fact_ids=(),
+        candidate_updates=(),
+        candidate_rejections=(),
+        contradictions=(),
+        remaining_gap="The delegated evidence remains missing.",
+        suggested_next_investigation=None,
+    )
+
+    with pytest.raises(ValueError, match="requires an accepted fact"):
+        RUNNER._validate_packet_synthesis(
+            synthesis,
+            query_count=1,
+            document_count=1,
+            relevant_fact_ids=set(),
+        )
+
+
 def test_luna_request_uses_requestable_alias_and_supported_controls() -> None:
     request = RUNNER._build_structured_request(
         response_name="assignment_plan",

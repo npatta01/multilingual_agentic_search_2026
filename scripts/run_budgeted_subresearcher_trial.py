@@ -909,9 +909,12 @@ _PACKET_SYSTEM = """You are returning a compact evidence packet to the main
 researcher. Preserve the supplied query and document audit order. Judge
 relevance and outcomes only from validated facts and reflections. Cite only
 supplied fact IDs. In accepted_fact_ids include only relevant facts newly
-recovered by this assignment, not facts supplied at the start. Do not include
-raw document text. Return only the requested JSON schema. Status must be
-exactly supported, partial, missing, or contradicted."""
+recovered by this assignment, not facts supplied at the start. Supported or
+partial status requires at least one accepted_fact_id; otherwise use missing
+or contradicted. Supported requires no remaining gap; every other status needs
+a remaining gap. Do not include raw document text. Return only the requested
+JSON schema. Status must be exactly supported, partial, missing, or
+contradicted."""
 
 _FINAL_SYSTEM = """You are the main researcher producing the best concise
 answer for every successfully processed question. Use only the compact
@@ -1214,6 +1217,15 @@ def _validate_packet_synthesis(
     accepted = tuple(synthesis.accepted_fact_ids)
     if len(accepted) != len(set(accepted)) or not set(accepted) <= relevant_fact_ids:
         raise ValueError("packet synthesis fact citations are invalid")
+    if synthesis.status in {"supported", "partial"} and not accepted:
+        raise ValueError(f"{synthesis.status} packet requires an accepted fact")
+    if synthesis.status == "supported" and synthesis.remaining_gap is not None:
+        raise ValueError("supported packet cannot retain a remaining gap")
+    if (
+        synthesis.status in {"partial", "missing", "contradicted"}
+        and synthesis.remaining_gap is None
+    ):
+        raise ValueError(f"{synthesis.status} packet requires a remaining gap")
 
 
 def _validate_final_payload(
