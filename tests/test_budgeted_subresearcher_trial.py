@@ -857,7 +857,13 @@ def test_domain_invalid_structured_response_is_not_cached() -> None:
                 "evidence_status": "best_effort",
                 "cited_fact_ids": [],
                 "unresolved": ["Evidence is missing."],
-            }
+            },
+            {
+                "answer": "Candidate",
+                "evidence_status": "best_effort",
+                "cited_fact_ids": [],
+                "unresolved": ["Evidence is missing."],
+            },
         ]
     )
 
@@ -878,6 +884,47 @@ def test_domain_invalid_structured_response_is_not_cached() -> None:
         )
 
     assert store.objects == {}
+    assert len(provider.requests) == 2
+
+
+def test_domain_invalid_structured_response_can_be_repaired() -> None:
+    store = _MemoryStore()
+    cache = LLMResponseCache(store, namespace="test-v1")
+    provider = _OrderedProvider(
+        [
+            {
+                "answer": "Candidate",
+                "evidence_status": "supported",
+                "cited_fact_ids": ["F1"],
+                "unresolved": ["One link remains unresolved."],
+            },
+            {
+                "answer": "Candidate",
+                "evidence_status": "partial",
+                "cited_fact_ids": ["F1"],
+                "unresolved": ["One link remains unresolved."],
+            },
+        ]
+    )
+
+    def validate(payload: RUNNER.FinalAnswerPayload) -> None:
+        RUNNER._validate_final_payload(payload, allowed_fact_ids={"F1"})
+
+    result = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        payload_validator=validate,
+    )
+
+    assert result.payload.evidence_status == "partial"
+    assert result.provider_calls == 2
+    assert len(store.objects) == 1
 
 
 def test_truncated_structured_response_retries_with_larger_budget() -> None:

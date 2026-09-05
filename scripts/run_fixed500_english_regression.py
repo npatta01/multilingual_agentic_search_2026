@@ -1010,7 +1010,11 @@ def build_freeze_manifest(
                 BUDGET.STRUCTURED_RETRY_TOKEN_MULTIPLIER
             ),
             "retry_seed_offset": 1,
-            "retryable_failures": ["json_decode", "schema_validation"],
+            "retryable_failures": [
+                "json_decode",
+                "schema_validation",
+                "domain_validation",
+            ],
         },
         "limits": {
             "reranker_passages_per_search": FIXED_RERANK_PASSAGES,

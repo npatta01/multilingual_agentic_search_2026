@@ -929,8 +929,19 @@ def _structured_call[T](
                 )
                 continue
             raise ValueError("provider returned invalid structured content") from exc
-        if payload_validator is not None:
-            payload_validator(payload)
+        try:
+            if payload_validator is not None:
+                payload_validator(payload)
+        except (TypeError, ValueError):
+            if attempt_index < MAX_STRUCTURED_ATTEMPTS:
+                warnings.warn(
+                    "provider returned domain-invalid structured content; "
+                    "retrying once with a larger output budget",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                continue
+            raise
         record = StructuredCallRecord(
             response_name=response_name,
             model_requested=MODEL_ID,

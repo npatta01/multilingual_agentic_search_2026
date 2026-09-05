@@ -222,7 +222,11 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "maximum_attempts": 2,
         "retry_output_token_multiplier": 2,
         "retry_seed_offset": 1,
-        "retryable_failures": ["json_decode", "schema_validation"],
+        "retryable_failures": [
+            "json_decode",
+            "schema_validation",
+            "domain_validation",
+        ],
     }
     assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
         RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()
