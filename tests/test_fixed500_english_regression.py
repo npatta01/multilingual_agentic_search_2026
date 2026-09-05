@@ -148,6 +148,7 @@ def _write_preflight_inputs(root: Path) -> tuple[Path, Path, Path]:
             "question": row["query"],
             "question_sha256": hashlib.sha256(row["query"].encode()).hexdigest(),
             "decision": "answer_ready" if number < 32 else "follow_up",
+            "search_count": 1 if number == 49 else 6,
             "documents": [],
             "requirements": [],
             "reflection": None,
@@ -206,11 +207,18 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "max_searches_per_subresearcher": 3,
         "documents_per_search": 5,
         "max_documents_per_subresearcher": 15,
+        "max_workers_per_wave": 2,
+        "max_waves": 2,
+        "global_searches_including_original": 13,
+        "global_documents_including_original": 65,
     }
-    assert manifest["ceilings"]["searches"] == 54
-    assert manifest["ceilings"]["reranker_pairs"] == 27_000
-    assert manifest["ceilings"]["document_extractions"] == 270
-    assert manifest["ceilings"]["logical_llm_calls"] == 378
+    assert manifest["ceilings"]["searches"] == 131
+    assert manifest["ceilings"]["reranker_pairs"] == 65_500
+    assert manifest["ceilings"]["document_extractions"] == 655
+    assert manifest["ceilings"]["logical_llm_calls"] == 984
+    assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
+        RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()
+    ).hexdigest()
     encoded = json.dumps(manifest)
     assert "private question" not in encoded
     assert manifest["scope"] == "incremental_recovery_from_verified_original_search"
@@ -231,10 +239,10 @@ def test_preflight_can_freeze_one_treatment_case_for_gate(tmp_path: Path) -> Non
     assert manifest["treatment_queries"] == 1
     assert manifest["treatment_qids"] == ["en-32"]
     assert manifest["unselected_treatment_queries"] == 17
-    assert manifest["ceilings"]["searches"] == 3
-    assert manifest["ceilings"]["reranker_pairs"] == 1_500
-    assert manifest["ceilings"]["document_extractions"] == 15
-    assert manifest["ceilings"]["logical_llm_calls"] == 21
+    assert manifest["ceilings"]["searches"] == 7
+    assert manifest["ceilings"]["reranker_pairs"] == 3_500
+    assert manifest["ceilings"]["document_extractions"] == 35
+    assert manifest["ceilings"]["logical_llm_calls"] == 53
 
 
 def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
@@ -281,3 +289,7 @@ def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
         "First grounded claim.",
         "Second grounded claim.",
     ]
+
+    restored = RUNNER._pool_from_payload(RUNNER._pool_payload(pool))
+    assert restored == pool
+    assert restored.passages == ()

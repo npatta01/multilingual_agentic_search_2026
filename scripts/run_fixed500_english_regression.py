@@ -41,7 +41,7 @@ from mast_retrieval.query_embedding_cache import (
 from mast_retrieval.quick_screen import rank_exact_manifests
 from mast_retrieval.rag import CostBudget
 from mast_retrieval.reranking import Reranker
-from mast_retrieval.subresearch import SubresearcherLimits
+from mast_retrieval.subresearch import GlobalResearchLimits, SubresearcherLimits
 from mast_retrieval.types import Passage, ScoredPassage
 
 if TYPE_CHECKING:
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         CachedDocument,
         CachedPassagePool,
         OriginalFact,
+        OriginalRequirement,
     )
 
 
@@ -642,6 +643,11 @@ def _incremental_pool_from_state(
         original_fact_ids=tuple(fact.fact_id for fact in facts),
         original_documents=tuple(documents),
         original_facts=tuple(facts),
+        prior_searches=(
+            int(state_item["search_count"])
+            if type(state_item.get("search_count")) is int
+            else base.prior_searches
+        ),
     )
 
 
@@ -650,7 +656,6 @@ def load_incremental_pool(
 ) -> CachedPassagePool:
     """Load one unresolved case with every prior grounded fact and read doc."""
 
-    base = BUDGET.load_cached_passage_pool(prior_run, qid)
     state = _read_object(prior_run / "state.json")
     items = state.get("items")
     if not isinstance(items, list):
@@ -662,7 +667,162 @@ def load_incremental_pool(
     ]
     if len(matches) != 1:
         raise ValueError("prior state must contain one matching qid")
-    return _incremental_pool_from_state(base, matches[0])
+    item = matches[0]
+    question = item.get("question")
+    question_sha256 = item.get("question_sha256")
+    if (
+        not isinstance(question, str)
+        or not question.strip()
+        or not isinstance(question_sha256, str)
+        or question_sha256 != _sha256_text(question)
+    ):
+        raise ValueError("prior state question provenance is invalid")
+    raw_requirements = item.get("requirements")
+    if not isinstance(raw_requirements, list) or not raw_requirements:
+        raise ValueError("prior state requirements are invalid")
+    requirements: list[OriginalRequirement] = []
+    for raw in raw_requirements:
+        if not isinstance(raw, Mapping):
+            raise ValueError("prior state requirement is invalid")
+        requirement_id = raw.get("id")
+        need = raw.get("need")
+        if (
+            not isinstance(requirement_id, str)
+            or not requirement_id
+            or not isinstance(need, str)
+            or not need.strip()
+        ):
+            raise ValueError("prior state requirement provenance is invalid")
+        requirements.append(BUDGET.OriginalRequirement(requirement_id, need))
+    if len({row.requirement_id for row in requirements}) != len(requirements):
+        raise ValueError("prior state requirement IDs are duplicated")
+    base = BUDGET.CachedPassagePool(
+        qid=qid,
+        question=question,
+        question_sha256=question_sha256,
+        original_query_verified=True,
+        passages=(),
+        original_fact_ids=(),
+        original_documents=(),
+        original_facts=(),
+        original_requirements=tuple(requirements),
+        prior_searches=1,
+    )
+    return _incremental_pool_from_state(base, item)
+
+
+def _pool_payload(pool: CachedPassagePool) -> dict[str, Any]:
+    return {
+        "qid": pool.qid,
+        "question": pool.question,
+        "question_sha256": pool.question_sha256,
+        "original_query_verified": pool.original_query_verified,
+        "prior_searches": pool.prior_searches,
+        "original_documents": list(pool.original_documents),
+        "original_requirements": [
+            {
+                "requirement_id": row.requirement_id,
+                "need": row.need,
+            }
+            for row in pool.original_requirements
+        ],
+        "original_facts": [
+            {
+                "fact_id": row.fact_id,
+                "claim": row.claim,
+                "exact_quote": row.exact_quote,
+                "passage_id": row.passage_id,
+                "requirement_ids": list(row.requirement_ids),
+            }
+            for row in pool.original_facts
+        ],
+    }
+
+
+def _pool_from_payload(value: object) -> CachedPassagePool:
+    if not isinstance(value, Mapping):
+        raise ValueError("starting pool is invalid")
+    requirements_raw = value.get("original_requirements")
+    facts_raw = value.get("original_facts")
+    documents_raw = value.get("original_documents")
+    if (
+        not isinstance(requirements_raw, list)
+        or not isinstance(facts_raw, list)
+        or not isinstance(documents_raw, list)
+    ):
+        raise ValueError("starting pool collections are invalid")
+    requirements = tuple(
+        BUDGET.OriginalRequirement(
+            str(row["requirement_id"]), str(row["need"])
+        )
+        for row in requirements_raw
+        if isinstance(row, Mapping)
+    )
+    facts = tuple(
+        BUDGET.OriginalFact(
+            fact_id=str(row["fact_id"]),
+            claim=str(row["claim"]),
+            exact_quote=str(row["exact_quote"]),
+            passage_id=str(row["passage_id"]),
+            requirement_ids=tuple(str(item) for item in row["requirement_ids"]),
+        )
+        for row in facts_raw
+        if isinstance(row, Mapping)
+        and isinstance(row.get("requirement_ids"), list)
+    )
+    pool: CachedPassagePool = BUDGET.CachedPassagePool(
+        qid=str(value.get("qid", "")),
+        question=str(value.get("question", "")),
+        question_sha256=str(value.get("question_sha256", "")),
+        original_query_verified=value.get("original_query_verified") is True,
+        passages=(),
+        original_fact_ids=tuple(row.fact_id for row in facts),
+        original_documents=tuple(str(item) for item in documents_raw),
+        original_facts=facts,
+        original_requirements=requirements,
+        prior_searches=int(value.get("prior_searches", 0)),
+    )
+    if (
+        not pool.qid.startswith("en-")
+        or not pool.question.strip()
+        or pool.question_sha256 != _sha256_text(pool.question)
+        or not pool.original_query_verified
+        or pool.prior_searches <= 0
+        or not pool.original_requirements
+        or len(requirements) != len(requirements_raw)
+        or len(facts) != len(facts_raw)
+        or len(set(pool.original_documents)) != len(pool.original_documents)
+        or len(set(pool.original_fact_ids)) != len(pool.original_fact_ids)
+    ):
+        raise ValueError("starting pool provenance is invalid")
+    return pool
+
+
+def _write_starting_pools(
+    *, prior_run: Path, qids: Sequence[str], output: Path
+) -> None:
+    payload = {
+        "schema": SCHEMA,
+        "status": "starting_pools_prepared",
+        "prior_state_sha256": _sha256_file(prior_run / "state.json"),
+        "pools": [_pool_payload(load_incremental_pool(prior_run, qid)) for qid in qids],
+    }
+    BUDGET.write_frozen_manifest(output, payload)
+
+
+def _load_starting_pool(path: Path, qid: str) -> CachedPassagePool:
+    value = _read_object(path)
+    pools = value.get("pools")
+    if value.get("schema") != SCHEMA or not isinstance(pools, list):
+        raise ValueError("starting-pool artifact is invalid")
+    matches = [
+        _pool_from_payload(row)
+        for row in pools
+        if isinstance(row, Mapping) and row.get("qid") == qid
+    ]
+    if len(matches) != 1:
+        raise ValueError("starting-pool artifact must contain one matching qid")
+    return matches[0]
 
 
 def _treatment_qids(
@@ -744,8 +904,51 @@ def build_freeze_manifest(
         raise ValueError("untouched original-query provenance mismatch")
 
     limits = SubresearcherLimits()
+    global_limits = GlobalResearchLimits()
     treatment_count = len(treatment_qids)
-    maximum_searches = treatment_count * limits.max_searches
+    state_items = state.get("items")
+    assert isinstance(state_items, list)
+    by_qid = {
+        str(row.get("qid")): row
+        for row in state_items
+        if isinstance(row, Mapping)
+    }
+    maximum_searches = 0
+    maximum_documents = 0
+    maximum_logical_calls = 0
+    for qid in treatment_qids:
+        item = by_qid[qid]
+        prior_searches = item.get("search_count")
+        raw_documents = item.get("documents")
+        if type(prior_searches) is not int or prior_searches <= 0:
+            raise ValueError("prior search count is invalid")
+        if not isinstance(raw_documents, list):
+            raise ValueError("prior document ledger is invalid")
+        prior_docids = {
+            str(row.get("docid"))
+            for row in raw_documents
+            if isinstance(row, Mapping)
+        }
+        remaining_searches = min(
+            4 * limits.max_searches,
+            global_limits.max_searches - prior_searches,
+        )
+        remaining_documents = min(
+            4 * limits.max_documents,
+            global_limits.max_documents - len(prior_docids),
+            remaining_searches * limits.documents_per_search,
+        )
+        if remaining_searches <= 0 or remaining_documents <= 0:
+            raise ValueError("prior run exhausted the coordinated research budget")
+        maximum_assignments = min(4, remaining_searches, remaining_documents)
+        maximum_searches += remaining_searches
+        maximum_documents += remaining_documents
+        maximum_logical_calls += (
+            remaining_documents
+            + remaining_searches
+            + 2 * maximum_assignments
+            + 3
+        )
     carried_forward = len(qids) - len(all_treatment_qids)
     return {
         "schema": SCHEMA,
@@ -790,6 +993,7 @@ def build_freeze_manifest(
             "subresearcher_runner": _sha256_file(Path(BUDGET.__file__)),
         },
         "prompt_sha256": {
+            "coordinator": _sha256_text(BUDGET._COORDINATOR_SYSTEM),
             "assignment": _sha256_text(BUDGET._ASSIGNMENT_SYSTEM),
             "extraction": _sha256_text(BUDGET._EXTRACTION_SYSTEM),
             "reflection": _sha256_text(BUDGET._REFLECTION_SYSTEM),
@@ -801,16 +1005,20 @@ def build_freeze_manifest(
             "max_searches_per_subresearcher": limits.max_searches,
             "documents_per_search": limits.documents_per_search,
             "max_documents_per_subresearcher": limits.max_documents,
+            "max_workers_per_wave": global_limits.max_workers_per_wave,
+            "max_waves": global_limits.max_waves,
+            "global_searches_including_original": global_limits.max_searches,
+            "global_documents_including_original": global_limits.max_documents,
         },
         "ceilings": {
             "searches": maximum_searches,
             "reranker_pairs": maximum_searches * FIXED_RERANK_PASSAGES,
-            "document_extractions": treatment_count * limits.max_documents,
-            "logical_llm_calls": treatment_count * BUDGET.CALLS_PER_QID,
+            "document_extractions": maximum_documents,
+            "logical_llm_calls": maximum_logical_calls,
             "prompt_tokens": treatment_count
-            * BUDGET.PROMPT_TOKEN_CEILING_PER_QID,
+            * BUDGET.COORDINATED_PROMPT_TOKEN_CEILING_PER_QID,
             "completion_tokens": treatment_count
-            * BUDGET.COMPLETION_TOKEN_CEILING_PER_QID,
+            * BUDGET.COORDINATED_COMPLETION_TOKEN_CEILING_PER_QID,
         },
         "max_cost_usd": float(max_cost_usd),
         "original_query_already_searched_unchanged": True,
@@ -826,7 +1034,7 @@ def build_freeze_manifest(
 
 
 def _expected_manifest(args: argparse.Namespace) -> dict[str, Any]:
-    return build_freeze_manifest(
+    manifest = build_freeze_manifest(
         queries_path=args.queries,
         index_inputs_path=args.index_inputs,
         prior_run=args.prior_run,
@@ -834,9 +1042,32 @@ def _expected_manifest(args: argparse.Namespace) -> dict[str, Any]:
         max_cost_usd=args.max_cost_usd,
         selected_qids=args.qid,
     )
+    starting_pools = args.run_dir / "starting-pools.json"
+    if starting_pools.exists():
+        value = _read_object(starting_pools)
+        if (
+            value.get("schema") != SCHEMA
+            or value.get("status") != "starting_pools_prepared"
+            or value.get("prior_state_sha256")
+            != manifest["prior_state_sha256"]
+        ):
+            raise ValueError("starting-pool artifact provenance is invalid")
+        manifest["starting_pools_sha256"] = _sha256_file(starting_pools)
+    return manifest
 
 
 def preflight(args: argparse.Namespace) -> dict[str, Any]:
+    manifest = _expected_manifest(args)
+    raw_qids = manifest.get("treatment_qids")
+    if not isinstance(raw_qids, list) or any(
+        not isinstance(qid, str) for qid in raw_qids
+    ):
+        raise ValueError("treatment qids are invalid")
+    _write_starting_pools(
+        prior_run=args.prior_run,
+        qids=raw_qids,
+        output=args.run_dir / "starting-pools.json",
+    )
     manifest = _expected_manifest(args)
     BUDGET.write_frozen_manifest(args.run_dir / "frozen.json", manifest)
     store = ArtifactStore.from_env()
@@ -893,6 +1124,10 @@ def _aggregate_progress(
         "new_evidence_status_counts": dict(sorted(evidence.items())),
         "searches": sum(int(row.get("searches", 0)) for row in case_summaries),
         "documents": sum(int(row.get("documents", 0)) for row in case_summaries),
+        "waves": sum(int(row.get("waves", 0)) for row in case_summaries),
+        "subresearchers": sum(
+            int(row.get("subresearchers", 0)) for row in case_summaries
+        ),
         "provider_calls": sum(
             int(row.get("provider_calls", 0)) for row in case_summaries
         ),
@@ -966,17 +1201,18 @@ def run_regression(args: argparse.Namespace) -> dict[str, Any]:
         if qid in completed_by_qid:
             continue
         started = time.monotonic()
-        pool = load_incremental_pool(args.prior_run, qid)
-        result = BUDGET.run_qid(
+        pool = _load_starting_pool(args.run_dir / "starting-pools.json", qid)
+        result = BUDGET.run_coordinated_qid(
             pool,
             run_dir=args.run_dir / "results" / qid,
             cache=cache,
             provider_call=BUDGET._openrouter,
             cost_budget=cost_budget,
-            limits=SubresearcherLimits(),
+            local_limits=SubresearcherLimits(),
+            global_limits=GlobalResearchLimits(),
             document_search=searcher,
         )
-        summary = BUDGET.summarize_trial(result)
+        summary = BUDGET.summarize_coordinated_trial(result)
         summary.update(
             {
                 "schema": SCHEMA,

@@ -32,6 +32,9 @@ stopping policy is frozen and produces positive evidence.
   subresearchers only when the needs are genuinely independent.
 - Give each subresearcher enough autonomy to search, inspect evidence, reflect,
   and adapt, subject to a hard local budget.
+- Bind every subresearcher assignment to exactly one parent evidence need.
+  Semantic query wording remains an LLM decision; deterministic code rejects
+  only structural bundling, repeated queries, and budget violations.
 - Rerank exactly the first 500 dense candidate passages for every treatment
   search. Do not expand the same query to 1,000 or 2,000 candidates; when
   material evidence remains missing, reflection must either formulate a new
@@ -91,7 +94,9 @@ attempt accounting cannot be reset by superficial rewording.
 The main researcher may issue at most two subresearcher assignments in one
 wave. Assignments may run concurrently when their evidence needs are
 independent. Related needs go to one subresearcher so it can reason across
-their shared entities and anchors.
+their shared entities and anchors, but one invocation still has exactly one
+parent need. Grounded anchors from other needs may appear as context; they do
+not become additional search targets.
 
 Each subresearcher invocation has these hard ceilings:
 
@@ -170,11 +175,32 @@ The LLM chooses queries, source strategies, candidate updates, and evidence
 interpretations. Code does not hard-code source types such as CVs,
 acknowledgments, award directories, or profiles.
 
+The coordinator prompt requests an atomic query, but code does not impose
+lexical rules for what a valid research query must look like. This preserves a
+generic LLM-owned semantic policy while the one-parent relationship supplies a
+testable structural boundary.
+
 The LLM determines that evidence remains missing only after the selected
 documents have been extracted and validated. This is not a reranker-score
 threshold. A missing answer-critical obligation may justify another focused
 query within budget, but never unlocks a larger candidate tranche for the same
 query.
+
+## First fixed-500 gate outcome
+
+The first paid gate on the prior zero-fact English case failed and the
+single-worker runner was rejected before an all-English launch. It reranked
+exactly 500 passages in each of two searches and read ten unseen documents, but
+recovered no facts and returned `best_effort`. The assignment had inherited all
+four unresolved requirements, so both queries remained broad multi-clue
+rephrasings. Retrieval, isolated extraction, grounding validation, and the
+two-zero-progress stop behaved correctly.
+
+The retained correction is to restore this specification's coordinator: up to
+two one-parent assignments in wave one, compact evidence-packet merge and main
+reflection, and a second wave only after grounded progress. Fixed-500 retrieval
+is unchanged. A corrected hard-case gate must recover at least one grounded
+relevant fact before the remaining English cases run.
 
 ## All-English regression
 
