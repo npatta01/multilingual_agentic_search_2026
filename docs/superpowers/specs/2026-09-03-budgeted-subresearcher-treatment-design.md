@@ -2,7 +2,7 @@
 
 Date: 2026-09-03
 
-Status: proposed for implementation after user review
+Status: approved for implementation
 
 ## Objective
 
@@ -32,6 +32,10 @@ stopping policy is frozen and produces positive evidence.
   subresearchers only when the needs are genuinely independent.
 - Give each subresearcher enough autonomy to search, inspect evidence, reflect,
   and adapt, subject to a hard local budget.
+- Rerank exactly the first 500 dense candidate passages for every treatment
+  search. Do not expand the same query to 1,000 or 2,000 candidates; when
+  material evidence remains missing, reflection must either formulate a new
+  focused query or return the best supported answer.
 
 ## Out of scope
 
@@ -47,9 +51,17 @@ stopping policy is frozen and produces positive evidence.
 
 ### 1. Initial evidence round
 
-The system searches the original question unchanged. Retrieval and reranking
-follow the control path. It selects at most five distinct documents from the
-raw top 100 passages and performs isolated document extraction.
+The system searches the original question unchanged. Dense retrieval first
+produces a document-diverse passage pool using the pinned Qwen3 embedding
+model. The treatment orders that pool by dense score, retains exactly the first
+500 passages, and reranks only those 500 with the pinned Qwen 0.6B reranker. It
+then selects at most five distinct documents from the reranked passages and
+performs isolated document extraction.
+
+The existing deeper raw-query RAG path remains the comparison control; its
+larger reranking pool is not silently changed. The fixed-500 policy is a
+treatment decision that reduces latency and makes every agentic search use the
+same bounded computation.
 
 Each extraction receives one document or, when the extraction prompt would
 exceed its token ceiling, the strongest requirement-relevant passages from
@@ -146,7 +158,8 @@ It does not receive unrelated facts or prior raw documents.
 For each permitted search, the subresearcher:
 
 1. chooses the most useful next query for its assignment;
-2. searches and reranks passages;
+2. retrieves a document-diverse pool, retains the first 500 dense passages,
+   and reranks exactly those passages;
 3. chooses at most five unseen documents based on evidence for the assigned
    need;
 4. invokes isolated document extraction;
@@ -156,6 +169,28 @@ For each permitted search, the subresearcher:
 The LLM chooses queries, source strategies, candidate updates, and evidence
 interpretations. Code does not hard-code source types such as CVs,
 acknowledgments, award directories, or profiles.
+
+The LLM determines that evidence remains missing only after the selected
+documents have been extracted and validated. This is not a reranker-score
+threshold. A missing answer-critical obligation may justify another focused
+query within budget, but never unlocks a larger candidate tranche for the same
+query.
+
+## All-English regression
+
+The first all-English execution is an engineering regression, not an unbiased
+accuracy estimate, because all 50 released English questions have already been
+used during development. It may reuse a saved retrieval or reranker result only
+when query, corpus, model, revision, preprocessing, and candidate-order
+provenance match exactly. Reuse is reported as a cache hit; it must not change
+the fixed-500 treatment boundary.
+
+Before the material run, execute one representative end-to-end gate and freeze
+the 50-query query hashes, corpus and model revisions, maximum searches,
+document reads, provider calls, prompt and completion tokens, latency estimate,
+dollar cap, cache expectations, and private artifact destination. Results must
+separate carried-forward control outcomes, newly executed treatment outcomes,
+operational failures, and evidence-status changes.
 
 ### Output evidence packet
 
