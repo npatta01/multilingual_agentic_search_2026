@@ -40,5 +40,7 @@ additional cases.
 11. [x] Limit each need to one subresearcher invocation per run.
 12. [x] Stop treating candidate restatements and repeated contradictions as
     sufficient reasons for a third worker search.
-13. [ ] Run the full verification suite and replay `en-149` as the bounded
+13. [x] Treat a grounded contradiction as a final reportable result rather than
+    assigning a worker to search for the opposite premise.
+14. [ ] Run the full verification suite and replay `en-149` as the bounded
     decision check before any additional English query.

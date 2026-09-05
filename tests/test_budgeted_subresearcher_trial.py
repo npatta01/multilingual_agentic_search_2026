@@ -1833,6 +1833,39 @@ def test_coordinator_cannot_reassign_an_already_researched_need() -> None:
         )
 
 
+def test_coordinator_cannot_research_a_grounded_contradiction() -> None:
+    pool = _runtime_pool()
+    plan = RUNNER.CoordinatorPlan(
+        decision="delegate",
+        requirements=(
+            RUNNER.RequirementAssessmentPayload(
+                requirement_id="R1",
+                need="Find the funding award.",
+                status="contradicted",
+                support_fact_ids=("D0F1",),
+                contradictions=("The grounded source disproves the premise.",),
+            ),
+        ),
+        assignment=RUNNER.AssignmentPlan(
+            assignment_id="A1",
+            parent_need_ids=("R1",),
+            need="Search for a source that makes the premise true.",
+            initial_query="alternative funding award claim",
+        ),
+        rationale="Try to reverse the grounded contradiction.",
+    )
+
+    with pytest.raises(ValueError, match="settled need"):
+        RUNNER._validate_coordinator_plan(
+            plan,
+            pool=pool,
+            current_ledger=RUNNER._initial_requirement_ledger(pool),
+            attempted_queries=set(),
+            used_assignment_ids=set(),
+            researched_requirement_ids=set(),
+        )
+
+
 def test_coordinator_rejects_prior_state_that_exhausted_global_budget(
     tmp_path: Path,
 ) -> None:

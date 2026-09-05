@@ -30,6 +30,11 @@ documents read, contradictions, and remaining gap, the main researcher updates
 the ledger and chooses the next unresolved need. A need receives at most one
 subresearcher invocation per run. There are no named waves.
 
+A grounded contradiction is a settled negative finding, not a reason to search
+for a source that makes the question's premise true. The final answer reports
+that conflict with its evidence indicator. A genuinely unresolved disagreement
+between credible sources remains `partial` and may be delegated.
+
 Each subresearcher may make up to three focused searches and read at most five
 previously unseen documents per search. Its third and final search is available
 only when either grounded support was found or its latest reflection records:
