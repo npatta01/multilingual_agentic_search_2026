@@ -880,6 +880,81 @@ def test_domain_invalid_structured_response_is_not_cached() -> None:
     assert store.objects == {}
 
 
+def test_truncated_structured_response_retries_with_larger_budget() -> None:
+    store = _MemoryStore()
+    cache = LLMResponseCache(store, namespace="test-v1")
+    requests: list[dict[str, object]] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        assert isinstance(body, dict)
+        requests.append(body)
+        content = (
+            '{"answer":'
+            if len(requests) == 1
+            else json.dumps(
+                {
+                    "answer": "Moon Award",
+                    "evidence_status": "supported",
+                    "cited_fact_ids": ["F1"],
+                    "unresolved": [],
+                }
+            )
+        )
+        return (
+            {
+                "model": RUNNER.MODEL_ID,
+                "provider": "OpenAI",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "cost": 0.001,
+                },
+                "choices": [{"message": {"content": content}}],
+            },
+            0.01,
+        )
+
+    result = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+    )
+
+    assert result.payload.answer == "Moon Award"
+    assert result.provider_calls == 2
+    assert result.prompt_tokens == 200
+    assert result.completion_tokens == 40
+    assert result.latency_ms == 20
+    assert result.cost_usd == pytest.approx(0.002)
+    assert [request["max_tokens"] for request in requests] == [1_000, 2_000]
+    assert [request["seed"] for request in requests] == [
+        RUNNER.REQUEST_SEED,
+        RUNNER.REQUEST_SEED + 1,
+    ]
+    assert len(store.objects) == 1
+
+    replay = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=cache,
+        provider_call=lambda _body: (_ for _ in ()).throw(
+            AssertionError("cached retry performed a provider call")
+        ),
+        cost_budget=CostBudget(0.10),
+    )
+
+    assert replay.cache_hit is True
+    assert replay.provider_calls == 0
+
+
 def test_assignment_query_length_is_an_llm_choice() -> None:
     pool = _runtime_pool()
     query = " ".join(f"anchor{index}" for index in range(40))

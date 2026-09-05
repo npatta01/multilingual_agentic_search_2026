@@ -217,6 +217,13 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
     assert manifest["ceilings"]["reranker_pairs"] == 65_500
     assert manifest["ceilings"]["document_extractions"] == 655
     assert manifest["ceilings"]["logical_llm_calls"] == 984
+    assert manifest["ceilings"]["provider_attempts"] == 1_968
+    assert manifest["structured_response_repair"] == {
+        "maximum_attempts": 2,
+        "retry_output_token_multiplier": 2,
+        "retry_seed_offset": 1,
+        "retryable_failures": ["json_decode", "schema_validation"],
+    }
     assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
         RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()
     ).hexdigest()
@@ -244,6 +251,7 @@ def test_preflight_can_freeze_one_treatment_case_for_gate(tmp_path: Path) -> Non
     assert manifest["ceilings"]["reranker_pairs"] == 3_500
     assert manifest["ceilings"]["document_extractions"] == 35
     assert manifest["ceilings"]["logical_llm_calls"] == 53
+    assert manifest["ceilings"]["provider_attempts"] == 106
 
 
 def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:

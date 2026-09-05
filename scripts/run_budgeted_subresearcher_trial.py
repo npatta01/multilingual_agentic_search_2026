@@ -57,6 +57,8 @@ MODEL_OUTPUT_PRICE_USD_PER_MILLION = 1.32
 REQUEST_FIXED_INPUT_TOKEN_OVERHEAD = 1_024
 REQUEST_SEED = 2_026_090_3
 MAX_DOCUMENT_CHARACTERS = 24_000
+MAX_STRUCTURED_ATTEMPTS = 2
+STRUCTURED_RETRY_TOKEN_MULTIPLIER = 2
 
 @dataclass(frozen=True, slots=True)
 class OriginalRequirement:
@@ -825,7 +827,7 @@ def _structured_call[T](
     payload_validator: Callable[[T], object] | None = None,
     reasoning_effort: Literal["low", "medium"] = "medium",
 ) -> StructuredCallResult[T]:
-    body = _build_structured_request(
+    initial_body = _build_structured_request(
         response_name=response_name,
         response_type=response_type,
         system_prompt=system_prompt,
@@ -833,23 +835,37 @@ def _structured_call[T](
         max_tokens=max_tokens,
         reasoning_effort=reasoning_effort,
     )
-    identity = LLMCacheIdentity(
-        schema=CACHE_SCHEMA,
-        provider="openrouter",
-        base_url=OPENROUTER_URL,
-        model=MODEL_ID,
-        request=body,
-    )
-    try:
-        cached = cache.read(identity, StructuredCallRecord)
-    except ArtifactStoreError:
-        warnings.warn(
-            "structured-call cache read failed; using one bounded miss",
-            RuntimeWarning,
-            stacklevel=2,
+    retry_body = {
+        **initial_body,
+        "max_tokens": max_tokens * STRUCTURED_RETRY_TOKEN_MULTIPLIER,
+        "seed": REQUEST_SEED + 1,
+    }
+    attempts = tuple(
+        (
+            body,
+            LLMCacheIdentity(
+                schema=CACHE_SCHEMA,
+                provider="openrouter",
+                base_url=OPENROUTER_URL,
+                model=MODEL_ID,
+                request=body,
+            ),
         )
-        cached = None
-    if cached is not None:
+        for body in (initial_body, retry_body)
+    )
+
+    for _body, identity in attempts:
+        try:
+            cached = cache.read(identity, StructuredCallRecord)
+        except ArtifactStoreError:
+            warnings.warn(
+                "structured-call cache read failed; using one bounded miss",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            cached = None
+        if cached is None:
+            continue
         if (
             cached.response_name != response_name
             or cached.model_requested != MODEL_ID
@@ -859,12 +875,9 @@ def _structured_call[T](
             raise ValueError("cached structured-call provenance mismatch")
         try:
             payload = msgspec.json.decode(cached.payload_json, type=response_type)
-        except (msgspec.DecodeError, msgspec.ValidationError) as exc:
-            raise ValueError("cached structured payload is invalid") from exc
-        try:
             if payload_validator is not None:
                 payload_validator(payload)
-        except (TypeError, ValueError):
+        except (msgspec.DecodeError, msgspec.ValidationError, TypeError, ValueError):
             cache.store.evict_local(identity.object_key(cache.namespace))
         else:
             return StructuredCallResult(
@@ -878,54 +891,76 @@ def _structured_call[T](
                 cost_usd=0.0,
             )
 
-    reservation = _maximum_request_cost_usd(body)
-    cost_budget.ensure_call_allowed(reservation)
-    raw, latency = provider_call(body)
-    usage = _provider_usage(raw)
-    call_cost = float(usage["cost"])
-    cost_budget.charge(call_cost, reserved_cost_usd=reservation)
-    returned_model = raw.get("model")
-    returned_provider = raw.get("provider")
-    if (
-        returned_model not in {MODEL_ID, MODEL_REVISION}
-        or returned_provider != "OpenAI"
-    ):
-        raise ValueError("provider returned unexpected model provenance")
-    try:
-        payload = msgspec.json.decode(_provider_content(raw), type=response_type)
-    except (msgspec.DecodeError, msgspec.ValidationError) as exc:
-        raise ValueError("provider returned invalid structured content") from exc
-    if payload_validator is not None:
-        payload_validator(payload)
-    record = StructuredCallRecord(
-        response_name=response_name,
-        model_requested=MODEL_ID,
-        model_returned=returned_model,
-        provider=returned_provider,
-        latency_seconds=float(latency),
-        usage=usage,
-        payload_json=msgspec.json.encode(payload),
-    )
-    try:
-        published = cache.write(identity, record, StructuredCallRecord)
-    except ArtifactStoreError:
-        published = False
-    if not published:
-        warnings.warn(
-            "validated structured result was retained locally but not published",
-            RuntimeWarning,
-            stacklevel=2,
+    provider_calls = 0
+    prompt_tokens = 0
+    completion_tokens = 0
+    latency_ms = 0
+    cost_usd = 0.0
+    for attempt_index, (body, identity) in enumerate(attempts, start=1):
+        reservation = _maximum_request_cost_usd(body)
+        cost_budget.ensure_call_allowed(reservation)
+        raw, latency = provider_call(body)
+        usage = _provider_usage(raw)
+        call_cost = float(usage["cost"])
+        cost_budget.charge(call_cost, reserved_cost_usd=reservation)
+        provider_calls += 1
+        prompt_tokens += int(usage["prompt_tokens"])
+        completion_tokens += int(usage["completion_tokens"])
+        latency_ms += round(float(latency) * 1000)
+        cost_usd += call_cost
+        returned_model = raw.get("model")
+        returned_provider = raw.get("provider")
+        if (
+            returned_model not in {MODEL_ID, MODEL_REVISION}
+            or returned_provider != "OpenAI"
+        ):
+            raise ValueError("provider returned unexpected model provenance")
+        try:
+            payload = msgspec.json.decode(
+                _provider_content(raw), type=response_type
+            )
+        except (msgspec.DecodeError, msgspec.ValidationError) as exc:
+            if attempt_index < MAX_STRUCTURED_ATTEMPTS:
+                warnings.warn(
+                    "provider returned invalid structured content; retrying once "
+                    "with a larger output budget",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                continue
+            raise ValueError("provider returned invalid structured content") from exc
+        if payload_validator is not None:
+            payload_validator(payload)
+        record = StructuredCallRecord(
+            response_name=response_name,
+            model_requested=MODEL_ID,
+            model_returned=returned_model,
+            provider=returned_provider,
+            latency_seconds=float(latency),
+            usage=usage,
+            payload_json=msgspec.json.encode(payload),
         )
-    return StructuredCallResult(
-        payload=payload,
-        record=record,
-        cache_hit=False,
-        provider_calls=1,
-        prompt_tokens=int(usage["prompt_tokens"]),
-        completion_tokens=int(usage["completion_tokens"]),
-        latency_ms=round(float(latency) * 1000),
-        cost_usd=call_cost,
-    )
+        try:
+            published = cache.write(identity, record, StructuredCallRecord)
+        except ArtifactStoreError:
+            published = False
+        if not published:
+            warnings.warn(
+                "validated structured result was retained locally but not published",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return StructuredCallResult(
+            payload=payload,
+            record=record,
+            cache_hit=False,
+            provider_calls=provider_calls,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=latency_ms,
+            cost_usd=cost_usd,
+        )
+    raise AssertionError("structured-call attempt loop did not return")
 
 
 _ASSIGNMENT_SYSTEM = """You are the main researcher delegating one bounded

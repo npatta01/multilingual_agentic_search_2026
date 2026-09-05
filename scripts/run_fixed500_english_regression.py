@@ -1004,6 +1004,14 @@ def build_freeze_manifest(
             "packet": _sha256_text(BUDGET._PACKET_SYSTEM),
             "final": _sha256_text(BUDGET._FINAL_SYSTEM),
         },
+        "structured_response_repair": {
+            "maximum_attempts": BUDGET.MAX_STRUCTURED_ATTEMPTS,
+            "retry_output_token_multiplier": (
+                BUDGET.STRUCTURED_RETRY_TOKEN_MULTIPLIER
+            ),
+            "retry_seed_offset": 1,
+            "retryable_failures": ["json_decode", "schema_validation"],
+        },
         "limits": {
             "reranker_passages_per_search": FIXED_RERANK_PASSAGES,
             "max_searches_per_subresearcher": limits.max_searches,
@@ -1019,6 +1027,9 @@ def build_freeze_manifest(
             "reranker_pairs": maximum_searches * FIXED_RERANK_PASSAGES,
             "document_extractions": maximum_documents,
             "logical_llm_calls": maximum_logical_calls,
+            "provider_attempts": (
+                maximum_logical_calls * BUDGET.MAX_STRUCTURED_ATTEMPTS
+            ),
             "prompt_tokens": treatment_count
             * BUDGET.COORDINATED_PROMPT_TOKEN_CEILING_PER_QID,
             "completion_tokens": treatment_count
