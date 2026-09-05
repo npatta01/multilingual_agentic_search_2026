@@ -227,6 +227,8 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
             "schema_validation",
             "domain_validation",
         ],
+        "fallback_after_retry": "conservative_stage_specific",
+        "fallback_can_add_facts": False,
     }
     assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
         RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()

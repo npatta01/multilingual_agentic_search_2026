@@ -1083,6 +1083,54 @@ def test_truncated_structured_response_retries_with_larger_budget() -> None:
     assert replay.provider_calls == 0
 
 
+def test_schema_fallback_is_validated_after_two_truncated_responses() -> None:
+    store = _MemoryStore()
+    requests: list[object] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        requests.append(body)
+        return (
+            {
+                "model": RUNNER.MODEL_ID,
+                "provider": "OpenAI",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "cost": 0.001,
+                },
+                "choices": [{"message": {"content": '{"answer":'}}],
+            },
+            0.01,
+        )
+
+    fallback = RUNNER.FinalAnswerPayload(
+        answer="The available evidence is insufficient.",
+        evidence_status="best_effort",
+        cited_fact_ids=(),
+        unresolved=("No validated structured answer was returned.",),
+    )
+    result = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=LLMResponseCache(store, namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        payload_validator=lambda payload: RUNNER._validate_final_payload(
+            payload,
+            allowed_fact_ids=set(),
+        ),
+        schema_fallback=lambda: fallback,
+    )
+
+    assert result.payload == fallback
+    assert result.provider_calls == 2
+    assert len(requests) == 2
+    assert len(store.objects) == 1
+
+
 def test_assignment_query_length_is_an_llm_choice() -> None:
     pool = _runtime_pool()
     query = " ".join(f"anchor{index}" for index in range(40))

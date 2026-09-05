@@ -826,6 +826,7 @@ def _structured_call[T](
     cost_budget: CostBudget,
     payload_validator: Callable[[T], object] | None = None,
     domain_fallback: Callable[[T], T] | None = None,
+    schema_fallback: Callable[[], T] | None = None,
     reasoning_effort: Literal["low", "medium"] = "medium",
 ) -> StructuredCallResult[T]:
     initial_body = _build_structured_request(
@@ -929,7 +930,19 @@ def _structured_call[T](
                     stacklevel=2,
                 )
                 continue
-            raise ValueError("provider returned invalid structured content") from exc
+            if schema_fallback is None:
+                raise ValueError(
+                    "provider returned invalid structured content"
+                ) from exc
+            payload = schema_fallback()
+            if payload_validator is not None:
+                payload_validator(payload)
+            warnings.warn(
+                "provider exhausted structured schema retries; using a "
+                "conservative validated fallback",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         try:
             if payload_validator is not None:
                 payload_validator(payload)
@@ -1125,6 +1138,19 @@ def _validate_assignment(
     return AssignmentPlan(assignment_id, parents, need, query)
 
 
+def _fallback_assignment(pool: CachedPassagePool) -> AssignmentPlan:
+    requirement = pool.original_requirements[0]
+    query = f"{requirement.need} evidence"
+    if query.strip().casefold() == pool.question.strip().casefold():
+        query = f"focused evidence for {requirement.need}"
+    return AssignmentPlan(
+        assignment_id="fallback-assignment",
+        parent_need_ids=(requirement.requirement_id,),
+        need=requirement.need,
+        initial_query=query,
+    )
+
+
 def _validate_focused_query(query: str, *, original_question: str) -> str:
     value = _require_text(query, "focused query")
     if value.casefold() == original_question.strip().casefold():
@@ -1164,6 +1190,17 @@ def _validate_coordinator_plan(
     if len(queries) != len(set(queries)) or set(queries) & attempted_queries:
         raise ValueError("coordinator queries must be new and distinct")
     return CoordinatorPlan(plan.decision, normalized, plan.rationale)
+
+
+def _fallback_coordinator_plan() -> CoordinatorPlan:
+    return CoordinatorPlan(
+        decision="finalize",
+        assignments=(),
+        rationale=(
+            "Both structured coordination attempts failed validation; "
+            "finalize from existing grounded evidence."
+        ),
+    )
 
 
 def _document_prompt(
@@ -1259,6 +1296,61 @@ def _validate_extraction_payload(
         built,
         requirement_ids=requirement_ids,
         passages=passages,
+    )
+
+
+def _fallback_extraction_payload() -> ExtractionPayload:
+    return ExtractionPayload(facts=(), requirement_updates=())
+
+
+def _repair_worker_reflection(
+    reflection: WorkerReflection | None,
+    *,
+    allowed_fact_ids: set[str],
+) -> WorkerReflection:
+    if reflection is None:
+        return WorkerReflection(
+            status="missing",
+            relevant_fact_ids=(),
+            candidate_updates=(),
+            contradictions=(),
+            remaining_gap="No validated reflection was returned.",
+            next_query=None,
+            closing_search_justification=None,
+        )
+    relevant = tuple(
+        dict.fromkeys(
+            fact_id
+            for fact_id in reflection.relevant_fact_ids
+            if fact_id in allowed_fact_ids
+        )
+    )
+
+    def clean(values: Sequence[str]) -> tuple[str, ...]:
+        return tuple(
+            dict.fromkeys(value.strip() for value in values if value.strip())
+        )
+
+    contradictions = clean(reflection.contradictions)
+    if reflection.status == "supported" and relevant:
+        status: Literal["supported", "partial", "missing", "contradicted"] = (
+            "supported"
+        )
+        remaining_gap = ""
+    else:
+        status = "contradicted" if contradictions else "missing"
+        remaining_gap = (
+            reflection.remaining_gap.strip()
+            or "The assigned evidence need remains unresolved."
+        )
+    return WorkerReflection(
+        status=status,
+        relevant_fact_ids=relevant,
+        candidate_updates=clean(reflection.candidate_updates),
+        contradictions=contradictions,
+        remaining_gap=remaining_gap,
+        next_query=None,
+        closing_search_justification=None,
     )
 
 
@@ -1489,6 +1581,53 @@ def _repair_packet_synthesis(
     )
 
 
+def _fallback_packet_synthesis(
+    reflections: Sequence[WorkerReflection],
+) -> PacketSynthesis:
+    contradictions = tuple(
+        dict.fromkeys(
+            contradiction
+            for reflection in reflections
+            for contradiction in reflection.contradictions
+            if contradiction.strip()
+        )
+    )
+    remaining_gap = next(
+        (
+            reflection.remaining_gap.strip()
+            for reflection in reversed(reflections)
+            if reflection.remaining_gap.strip()
+        ),
+        "No new grounded evidence was recovered for this assignment.",
+    )
+    return PacketSynthesis(
+        status="contradicted" if contradictions else "missing",
+        accepted_fact_ids=(),
+        candidate_updates=tuple(
+            dict.fromkeys(
+                update.strip()
+                for reflection in reflections
+                for update in reflection.candidate_updates
+                if update.strip()
+            )
+        ),
+        candidate_rejections=(),
+        contradictions=contradictions,
+        remaining_gap=remaining_gap,
+        suggested_next_investigation=(
+            next(
+                (
+                    reflection.next_query.strip()
+                    for reflection in reversed(reflections)
+                    if reflection.next_query is not None
+                    and reflection.next_query.strip()
+                ),
+                None,
+            )
+        ),
+    )
+
+
 def _validate_final_payload(
     payload: FinalAnswerPayload,
     *,
@@ -1502,6 +1641,51 @@ def _validate_final_payload(
             "unresolved": list(payload.unresolved),
         },
         allowed_fact_ids=allowed_fact_ids,
+    )
+
+
+def _repair_final_payload(
+    payload: FinalAnswerPayload | None,
+    *,
+    allowed_fact_ids: set[str],
+) -> FinalAnswerPayload:
+    if payload is None:
+        return FinalAnswerPayload(
+            answer="The available evidence is insufficient for a reliable answer.",
+            evidence_status="best_effort",
+            cited_fact_ids=(),
+            unresolved=("No validated structured answer was returned.",),
+        )
+    cited = tuple(
+        dict.fromkeys(
+            fact_id
+            for fact_id in payload.cited_fact_ids
+            if fact_id in allowed_fact_ids
+        )
+    )
+    unresolved = tuple(
+        dict.fromkeys(value.strip() for value in payload.unresolved if value.strip())
+    )
+    if not cited:
+        status: Literal["supported", "partial", "best_effort"] = "best_effort"
+        unresolved = unresolved or (
+            "No grounded fact citation supports the generated answer.",
+        )
+    elif payload.evidence_status == "supported" and not unresolved:
+        status = "supported"
+    else:
+        status = "partial"
+        unresolved = unresolved or (
+            "Some answer requirements remain unresolved.",
+        )
+    return FinalAnswerPayload(
+        answer=(
+            payload.answer.strip()
+            or "The available evidence is insufficient for a reliable answer."
+        ),
+        evidence_status=status,
+        cited_fact_ids=cited,
+        unresolved=unresolved,
     )
 
 
@@ -1590,6 +1774,8 @@ def run_qid(
             provider_call=provider_call,
             cost_budget=cost_budget,
             payload_validator=partial(_validate_assignment, pool=pool),
+            domain_fallback=lambda _payload: _fallback_assignment(pool),
+            schema_fallback=lambda: _fallback_assignment(pool),
         )
         total_usage.add(assignment_call)
         assignment = _validate_assignment(assignment_call.payload, pool)
@@ -1664,6 +1850,8 @@ def run_qid(
                         for handle, passage in handles.items()
                     },
                 ),
+                domain_fallback=lambda _payload: _fallback_extraction_payload(),
+                schema_fallback=_fallback_extraction_payload,
             )
             total_usage.add(extraction_call)
             worker_usage.add(extraction_call)
@@ -1740,6 +1928,15 @@ def run_qid(
                 allowed_fact_ids=allowed_reflection_fact_ids,
                 attempted_queries=attempted_queries,
                 original_question=pool.question,
+            ),
+            domain_fallback=partial(
+                _repair_worker_reflection,
+                allowed_fact_ids=allowed_reflection_fact_ids,
+            ),
+            schema_fallback=partial(
+                _repair_worker_reflection,
+                None,
+                allowed_fact_ids=allowed_reflection_fact_ids,
             ),
         )
         total_usage.add(reflection_call)
@@ -1818,43 +2015,13 @@ def run_qid(
                 _repair_packet_synthesis,
                 relevant_fact_ids=relevant_fact_ids,
             ),
+            schema_fallback=partial(_fallback_packet_synthesis, reflections),
         )
         total_usage.add(packet_call)
         worker_usage.add(packet_call)
         synthesis = packet_call.payload
     else:
-        contradictions = tuple(
-            dict.fromkeys(
-                contradiction
-                for reflection in reflections
-                for contradiction in reflection.contradictions
-            )
-        )
-        remaining_gap = next(
-            (
-                reflection.remaining_gap
-                for reflection in reversed(reflections)
-                if reflection.remaining_gap.strip()
-            ),
-            "No new grounded evidence was recovered for this assignment.",
-        )
-        synthesis = PacketSynthesis(
-            status="contradicted" if contradictions else "missing",
-            accepted_fact_ids=(),
-            candidate_updates=tuple(
-                dict.fromkeys(
-                    update
-                    for reflection in reflections
-                    for update in reflection.candidate_updates
-                )
-            ),
-            candidate_rejections=(),
-            contradictions=contradictions,
-            remaining_gap=remaining_gap,
-            suggested_next_investigation=(
-                reflections[-1].next_query if reflections else None
-            ),
-        )
+        synthesis = _fallback_packet_synthesis(reflections)
     _validate_packet_synthesis(
         synthesis,
         relevant_fact_ids=relevant_fact_ids,
@@ -1941,6 +2108,15 @@ def run_qid(
         cost_budget=cost_budget,
         payload_validator=partial(
             _validate_final_payload,
+            allowed_fact_ids=allowed_answer_fact_ids,
+        ),
+        domain_fallback=partial(
+            _repair_final_payload,
+            allowed_fact_ids=allowed_answer_fact_ids,
+        ),
+        schema_fallback=partial(
+            _repair_final_payload,
+            None,
             allowed_fact_ids=allowed_answer_fact_ids,
         ),
         reasoning_effort="low",
@@ -2130,6 +2306,8 @@ def run_coordinated_qid(
                 used_assignment_ids=used_assignment_ids,
                 max_assignments=max_assignments,
             ),
+            domain_fallback=lambda _payload: _fallback_coordinator_plan(),
+            schema_fallback=_fallback_coordinator_plan,
         )
         total_usage.add(plan_call)
         plan = _validate_coordinator_plan(
@@ -2240,6 +2418,15 @@ def run_coordinated_qid(
         cost_budget=cost_budget,
         payload_validator=partial(
             _validate_final_payload,
+            allowed_fact_ids=allowed_fact_ids,
+        ),
+        domain_fallback=partial(
+            _repair_final_payload,
+            allowed_fact_ids=allowed_fact_ids,
+        ),
+        schema_fallback=partial(
+            _repair_final_payload,
+            None,
             allowed_fact_ids=allowed_fact_ids,
         ),
         reasoning_effort="low",

@@ -1015,6 +1015,8 @@ def build_freeze_manifest(
                 "schema_validation",
                 "domain_validation",
             ],
+            "fallback_after_retry": "conservative_stage_specific",
+            "fallback_can_add_facts": False,
         },
         "limits": {
             "reranker_passages_per_search": FIXED_RERANK_PASSAGES,
