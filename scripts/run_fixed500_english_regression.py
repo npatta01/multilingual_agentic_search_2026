@@ -1156,24 +1156,28 @@ def build_freeze_manifest(
             if isinstance(row, Mapping)
         }
         remaining_searches = min(
-            4 * limits.max_searches,
+            global_limits.max_subresearchers * limits.max_searches,
             global_limits.max_searches - prior_searches,
         )
         remaining_documents = min(
-            4 * limits.max_documents,
+            global_limits.max_subresearchers * limits.max_documents,
             global_limits.max_documents - len(prior_docids),
             remaining_searches * limits.documents_per_search,
         )
         if remaining_searches <= 0 or remaining_documents <= 0:
             raise ValueError("prior run exhausted the coordinated research budget")
-        maximum_assignments = min(4, remaining_searches, remaining_documents)
+        maximum_assignments = min(
+            global_limits.max_subresearchers,
+            remaining_searches,
+            remaining_documents,
+        )
         maximum_searches += remaining_searches
         maximum_documents += remaining_documents
         maximum_logical_calls += (
             remaining_documents
             + remaining_searches
-            + 2 * maximum_assignments
-            + 3
+            + 3 * maximum_assignments
+            + 2
         )
     carried_forward = len(qids) - len(all_treatment_qids)
     return {
@@ -1258,8 +1262,8 @@ def build_freeze_manifest(
             "max_searches_per_subresearcher": limits.max_searches,
             "documents_per_search": limits.documents_per_search,
             "max_documents_per_subresearcher": limits.max_documents,
-            "max_workers_per_wave": global_limits.max_workers_per_wave,
-            "max_waves": global_limits.max_waves,
+            "max_subresearchers": global_limits.max_subresearchers,
+            "scheduling": "sequential_one_assignment_per_requirement",
             "global_searches_including_original": global_limits.max_searches,
             "global_documents_including_original": global_limits.max_documents,
         },
@@ -1380,7 +1384,9 @@ def _aggregate_progress(
         "new_evidence_status_counts": dict(sorted(evidence.items())),
         "searches": sum(int(row.get("searches", 0)) for row in case_summaries),
         "documents": sum(int(row.get("documents", 0)) for row in case_summaries),
-        "waves": sum(int(row.get("waves", 0)) for row in case_summaries),
+        "coordinator_steps": sum(
+            int(row.get("coordinator_steps", 0)) for row in case_summaries
+        ),
         "subresearchers": sum(
             int(row.get("subresearchers", 0)) for row in case_summaries
         ),

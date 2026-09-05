@@ -60,15 +60,13 @@ class SubresearcherLimits:
 class GlobalResearchLimits:
     max_searches: int = 13
     max_documents: int = 65
-    max_workers_per_wave: int = 2
-    max_waves: int = 2
+    max_subresearchers: int = 4
 
     def __post_init__(self) -> None:
         for field in (
             "max_searches",
             "max_documents",
-            "max_workers_per_wave",
-            "max_waves",
+            "max_subresearchers",
         ):
             value = getattr(self, field)
             if type(value) is not int or value <= 0:
@@ -279,45 +277,12 @@ def next_assignment_action(
         latest = outcomes[-1]
         if any(outcome.new_support_fact_ids for outcome in outcomes) or any(
             (
-                latest.candidate_changed,
                 latest.contradiction_found,
                 latest.new_strategy_proposed,
             )
         ):
             return "search"
     return "return"
-
-
-def packet_has_semantic_progress(packet: EvidencePacket) -> bool:
-    """Return whether a packet justifies another bounded research wave."""
-
-    return bool(
-        packet.accepted_fact_ids
-        or packet.candidate_updates
-        or packet.candidate_rejections
-        or packet.contradictions
-        or (
-            packet.suggested_next_investigation
-            and packet.suggested_strategy_justified
-        )
-    )
-
-
-def can_unlock_second_wave(
-    packets: Sequence[EvidencePacket],
-    *,
-    completed_waves: int,
-    limits: GlobalResearchLimits,
-) -> bool:
-    """Require useful grounded progress before allowing wave two."""
-
-    if type(completed_waves) is not int or completed_waves < 0:
-        raise ValueError("completed_waves must be a non-negative integer")
-    if len(packets) > limits.max_workers_per_wave:
-        raise ValueError("packet count exceeds max_workers_per_wave")
-    if completed_waves != 1 or completed_waves >= limits.max_waves:
-        return False
-    return bool(packets) and any(packet_has_semantic_progress(row) for row in packets)
 
 
 def merge_requirement_evidence(
@@ -579,11 +544,9 @@ __all__ = [
     "RequirementEvidence",
     "SearchOutcome",
     "SubresearcherLimits",
-    "can_unlock_second_wave",
     "classify_requirement_evidence",
     "merge_requirement_evidence",
     "next_assignment_action",
-    "packet_has_semantic_progress",
     "validate_evidence_packet",
     "validate_research_answer",
 ]

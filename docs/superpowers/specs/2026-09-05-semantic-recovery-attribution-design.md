@@ -2,10 +2,10 @@
 
 ## Objective
 
-Make the English agentic-recovery experiment distinguish a genuine dead end
-from useful semantic progress, track evidence coverage per question
-requirement, and preserve enough retrieval metadata to diagnose misses without
-committing private passages or queries.
+Make the English agentic-recovery experiment track evidence coverage per
+question requirement, delegate one bounded need at a time, and preserve enough
+retrieval metadata to diagnose misses without committing private passages or
+queries.
 
 ## Scope
 
@@ -16,18 +16,30 @@ documents. Existing per-worker and global hard budgets remain unchanged.
 
 ## Decisions
 
-### Semantic continuation
+### Sequential coordinator
 
-A worker may use its third and final search when either grounded support was
-found or its latest reflection records one of these model-produced signals:
+A main-researcher LLM audits every requirement against the exact original
+question and grounded evidence before each delegation. It may clarify an
+over-specified requirement when an earlier decomposition invented a constraint,
+but cannot add or remove requirement IDs, erase grounded support, or cite facts
+that are not linked to that requirement.
 
-- a candidate update;
-- a contradiction that needs resolution; or
+The coordinator either finalizes or delegates exactly one unresolved need to
+one subresearcher. After that worker returns its facts, searches tried,
+documents read, contradictions, and remaining gap, the main researcher updates
+the ledger and chooses the next unresolved need. A need receives at most one
+subresearcher invocation per run. There are no named waves.
+
+Each subresearcher may make up to three focused searches and read at most five
+previously unseen documents per search. Its third and final search is available
+only when either grounded support was found or its latest reflection records:
+
+- a genuinely new contradiction that needs resolution; or
 - a distinct next-query strategy with an explicit justification.
 
-The coordinator may open wave two under the same evidence-packet signals. A
-zero-fact wave therefore stops only when it also produced no useful semantic
-change. Hard search and document limits always win.
+Candidate names, restatements, or repeated contradictions alone do not extend
+the search. Hard per-worker limits and the global cap of four subresearchers,
+13 total searches including the original, and 65 total documents always win.
 
 ### Requirement evidence ledger
 
@@ -69,7 +81,7 @@ reproducible bounded local experiment.
 
 ## Success check
 
-Focused unit tests must prove semantic continuation, conservative ledger
-updates, deterministic final status, and complete private ranking traces. Then
-a small consumed English hard-case replay will test whether recovery improves
-without increasing the fixed budgets.
+Focused unit tests must prove sequential reassessment, requirement revision,
+one invocation per need, conservative continuation, deterministic final status,
+and complete private ranking traces. Then a consumed English hard-case replay
+will test whether recovery becomes cheaper without losing grounded evidence.

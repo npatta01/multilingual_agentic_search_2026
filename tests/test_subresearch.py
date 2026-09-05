@@ -10,7 +10,6 @@ from mast_retrieval.subresearch import (
     ResearchUsage,
     SearchOutcome,
     SubresearcherLimits,
-    can_unlock_second_wave,
     classify_requirement_evidence,
     merge_requirement_evidence,
     next_assignment_action,
@@ -81,8 +80,7 @@ def test_default_budgets_match_approved_design() -> None:
     assert GlobalResearchLimits() == GlobalResearchLimits(
         max_searches=13,
         max_documents=65,
-        max_workers_per_wave=2,
-        max_waves=2,
+        max_subresearchers=4,
     )
 
 
@@ -127,7 +125,6 @@ def test_third_search_is_allowed_after_grounded_progress() -> None:
 @pytest.mark.parametrize(
     "semantic_signal",
     (
-        {"candidate_changed": True},
         {"contradiction_found": True},
         {"new_strategy_proposed": True},
     ),
@@ -149,6 +146,19 @@ def test_third_search_is_allowed_after_semantic_progress(
     )
 
     assert next_assignment_action(state, SubresearcherLimits()) == "search"
+
+
+def test_candidate_restatement_does_not_unlock_third_search() -> None:
+    state = _state(
+        outcomes=(
+            SearchOutcome("q1", ("D1",), (), False),
+            SearchOutcome(
+                "q2", ("D2",), (), False, candidate_changed=True
+            ),
+        )
+    )
+
+    assert next_assignment_action(state, SubresearcherLimits()) == "return"
 
 
 def test_resolved_assignment_returns_immediately() -> None:
@@ -181,87 +191,6 @@ def test_assignment_rejects_repeated_documents_across_searches() -> None:
 
     with pytest.raises(ValueError, match="document IDs"):
         next_assignment_action(state, SubresearcherLimits())
-
-
-def test_second_wave_requires_new_grounded_support() -> None:
-    packet = validate_evidence_packet(
-        _packet_payload(
-            status="missing",
-            accepted_fact_ids=[],
-            candidate_updates=[],
-            remaining_gap="Direct answer evidence remains missing.",
-        ),
-        allowed_fact_ids=set(),
-        limits=SubresearcherLimits(),
-    )
-
-    assert not can_unlock_second_wave(
-        (packet,), completed_waves=1, limits=GlobalResearchLimits()
-    )
-
-
-def test_second_wave_unlocks_after_grounded_support() -> None:
-    packet = validate_evidence_packet(
-        _packet_payload(),
-        allowed_fact_ids={"F1"},
-        limits=SubresearcherLimits(),
-    )
-
-    assert can_unlock_second_wave(
-        (packet,), completed_waves=1, limits=GlobalResearchLimits()
-    )
-
-
-@pytest.mark.parametrize(
-    "changes",
-    (
-        {"candidate_updates": ["A new candidate is plausible."]},
-        {"candidate_rejections": ["The prior candidate is ruled out."]},
-        {"contradictions": ["Two sources disagree on the target fact."]},
-        {
-            "suggested_next_investigation": "Search the exact identifier.",
-            "suggested_strategy_justified": True,
-        },
-    ),
-)
-def test_second_wave_unlocks_after_semantic_progress(
-    changes: dict[str, object],
-) -> None:
-    missing = {
-        "status": "missing",
-        "accepted_fact_ids": [],
-        "candidate_updates": [],
-        "remaining_gap": "Direct answer evidence remains missing.",
-        **changes,
-    }
-    packet = validate_evidence_packet(
-        _packet_payload(**missing),
-        allowed_fact_ids=set(),
-        limits=SubresearcherLimits(),
-    )
-
-    assert can_unlock_second_wave(
-        (packet,), completed_waves=1, limits=GlobalResearchLimits()
-    )
-
-
-def test_second_wave_does_not_unlock_an_unjustified_strategy() -> None:
-    packet = validate_evidence_packet(
-        _packet_payload(
-            status="missing",
-            accepted_fact_ids=[],
-            candidate_updates=[],
-            remaining_gap="Direct answer evidence remains missing.",
-            suggested_next_investigation="Search the exact identifier.",
-            suggested_strategy_justified=False,
-        ),
-        allowed_fact_ids=set(),
-        limits=SubresearcherLimits(),
-    )
-
-    assert not can_unlock_second_wave(
-        (packet,), completed_waves=1, limits=GlobalResearchLimits()
-    )
 
 
 def test_requirement_ledger_keeps_prior_support_after_missing_packet() -> None:
@@ -366,18 +295,6 @@ def test_requirement_ledger_derives_question_evidence_status() -> None:
         == "partial"
     )
     assert classify_requirement_evidence((missing,)) == "best_effort"
-
-
-def test_third_wave_is_never_unlocked() -> None:
-    packet = validate_evidence_packet(
-        _packet_payload(),
-        allowed_fact_ids={"F1"},
-        limits=SubresearcherLimits(),
-    )
-
-    assert not can_unlock_second_wave(
-        (packet,), completed_waves=2, limits=GlobalResearchLimits()
-    )
 
 
 def test_evidence_packet_preserves_queries_and_document_audit() -> None:

@@ -30,3 +30,15 @@ two used four searches and 20 documents without resolving a requirement. See
 `reports/experiments/mast-fixed500-semantic-recovery-v3/notes.md`. Freeze a
 simpler sequential-assignment and requirement-revision policy before replaying
 additional cases.
+
+## Simplification follow-up
+
+9. [x] Replace wave scheduling with one coordinator audit and at most one
+   assignment per step.
+10. [x] Allow the coordinator to clarify over-specified needs while preserving
+    requirement IDs and grounded support.
+11. [x] Limit each need to one subresearcher invocation per run.
+12. [x] Stop treating candidate restatements and repeated contradictions as
+    sufficient reasons for a third worker search.
+13. [ ] Run the full verification suite and replay `en-149` as the bounded
+    decision check before any additional English query.

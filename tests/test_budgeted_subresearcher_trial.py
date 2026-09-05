@@ -594,16 +594,6 @@ def _zero_progress_payloads() -> list[dict[str, object]]:
             "next_query": "gamma proof Moon Award",
             "closing_search_justification": None,
         },
-        _extraction(None),
-        {
-            "status": "missing",
-            "relevant_fact_ids": ["D0F1"],
-            "candidate_updates": [],
-            "contradictions": [],
-            "remaining_gap": "The final distinct strategy found no support.",
-            "next_query": None,
-            "closing_search_justification": None,
-        },
         {
             "answer": "Moon Award",
             "evidence_status": "best_effort",
@@ -818,7 +808,7 @@ def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -
     assert final_request["reasoning"] == {"effort": "low"}
 
 
-def test_candidate_change_uses_the_third_search(tmp_path: Path) -> None:
+def test_candidate_restatement_stops_after_second_search(tmp_path: Path) -> None:
     provider = _OrderedProvider(_zero_progress_payloads())
     cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
 
@@ -831,13 +821,13 @@ def test_candidate_change_uses_the_third_search(tmp_path: Path) -> None:
         limits=SubresearcherLimits(3, 1, 3),
     )
 
-    assert result.packet.usage.searches == 3
+    assert result.packet.usage.searches == 2
     assert result.answer.answer == "Moon Award"
     assert result.answer.evidence_status == "best_effort"
     assert result.answer.cited_fact_ids == ()
     assert result.packet.suggested_next_investigation is None
     assert result.packet.suggested_strategy_justified is False
-    assert len(provider.requests) == 8
+    assert len(provider.requests) == 6
     assert all(
         request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         != "evidence_packet"
@@ -927,6 +917,58 @@ def test_supported_reflection_with_contradiction_is_retried_before_stopping(
         request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         for request in provider.requests
     ].count("worker_reflection") == 4
+
+
+def test_repeated_contradiction_does_not_unlock_third_search(
+    tmp_path: Path,
+) -> None:
+    repeated = "Two sources name different awards."
+    payloads: list[dict[str, object]] = [
+        {
+            "assignment_id": "A1",
+            "parent_need_ids": ["R1"],
+            "need": "Find direct evidence naming the funding award.",
+            "initial_query": "alpha proof funding award",
+        },
+        _extraction(None),
+        {
+            "status": "contradicted",
+            "relevant_fact_ids": [],
+            "candidate_updates": [],
+            "contradictions": [repeated],
+            "remaining_gap": "Resolve the conflicting award names.",
+            "next_query": "beta evidence award",
+            "closing_search_justification": None,
+        },
+        _extraction(None),
+        {
+            "status": "contradicted",
+            "relevant_fact_ids": [],
+            "candidate_updates": [],
+            "contradictions": [repeated],
+            "remaining_gap": "The same conflict remains unresolved.",
+            "next_query": "gamma proof Moon Award",
+            "closing_search_justification": None,
+        },
+        {
+            "answer": "Moon Award",
+            "evidence_status": "best_effort",
+            "cited_fact_ids": [],
+            "unresolved": ["The award remains unsupported."],
+        },
+    ]
+    provider = _OrderedProvider(payloads)
+
+    result = run_qid(
+        _runtime_pool(),
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+    )
+
+    assert result.packet.usage.searches == 2
 
 
 def test_cached_replay_makes_zero_provider_calls(tmp_path: Path) -> None:
@@ -1431,7 +1473,7 @@ def test_assignment_must_target_exactly_one_parent_need() -> None:
         RUNNER._validate_assignment(plan, pool)
 
 
-def test_coordinator_runs_two_atomic_workers_and_merges_packets(
+def test_coordinator_reassesses_sequentially_after_each_worker(
     tmp_path: Path,
 ) -> None:
     pool = replace(
@@ -1444,26 +1486,34 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
     payloads: list[dict[str, object]] = [
         {
             "decision": "delegate",
-            "assignments": [
+            "requirements": [
                 {
-                    "assignment_id": "W1A1",
-                    "parent_need_ids": ["R1"],
-                    "need": "Find direct evidence naming the funding award.",
-                    "initial_query": "alpha proof funding award",
+                    "requirement_id": "R1",
+                    "need": "Find the funding award.",
+                    "status": "missing",
+                    "support_fact_ids": [],
+                    "contradictions": [],
                 },
                 {
-                    "assignment_id": "W1A2",
-                    "parent_need_ids": ["R2"],
-                    "need": "Find direct evidence of the publication year.",
-                    "initial_query": "beta evidence publication year",
+                    "requirement_id": "R2",
+                    "need": "Find the publication year.",
+                    "status": "missing",
+                    "support_fact_ids": [],
+                    "contradictions": [],
                 },
             ],
-            "rationale": "The two missing needs require separate searches.",
+            "assignment": {
+                "assignment_id": "A1",
+                "parent_need_ids": ["R1"],
+                "need": "Find direct evidence naming the funding award.",
+                "initial_query": "alpha proof funding award",
+            },
+            "rationale": "The funding award is the first missing need.",
         },
         _extraction("F1", "The award has direct support.", "Alpha proof"),
         {
             "status": "supported",
-            "relevant_fact_ids": ["W1A1S1D1F1"],
+            "relevant_fact_ids": ["A1S1D1F1"],
             "candidate_updates": ["The award is supported."],
             "contradictions": [],
             "remaining_gap": "",
@@ -1472,7 +1522,7 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
         },
         {
             "status": "supported",
-            "accepted_fact_ids": ["W1A1S1D1F1"],
+            "accepted_fact_ids": ["A1S1D1F1"],
             "candidate_updates": ["The award is supported."],
             "candidate_rejections": [],
             "contradictions": [],
@@ -1482,8 +1532,34 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
         {
             "answer": "Moon Award",
             "evidence_status": "supported",
-            "cited_fact_ids": ["W1A1S1D1F1"],
+            "cited_fact_ids": ["A1S1D1F1"],
             "unresolved": [],
+        },
+        {
+            "decision": "delegate",
+            "requirements": [
+                {
+                    "requirement_id": "R1",
+                    "need": "Find the funding award.",
+                    "status": "supported",
+                    "support_fact_ids": ["A1S1D1F1"],
+                    "contradictions": [],
+                },
+                {
+                    "requirement_id": "R2",
+                    "need": "Find the publication year.",
+                    "status": "missing",
+                    "support_fact_ids": [],
+                    "contradictions": [],
+                },
+            ],
+            "assignment": {
+                "assignment_id": "A2",
+                "parent_need_ids": ["R2"],
+                "need": "Find direct evidence of the publication year.",
+                "initial_query": "beta evidence publication year",
+            },
+            "rationale": "The year is the next missing need.",
         },
         {
             "facts": [
@@ -1499,7 +1575,7 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
         },
         {
             "status": "supported",
-            "relevant_fact_ids": ["W1A2S1D1F1"],
+            "relevant_fact_ids": ["A2S1D1F1"],
             "candidate_updates": ["The publication year is supported."],
             "contradictions": [],
             "remaining_gap": "",
@@ -1508,7 +1584,7 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
         },
         {
             "status": "supported",
-            "accepted_fact_ids": ["W1A2S1D1F1"],
+            "accepted_fact_ids": ["A2S1D1F1"],
             "candidate_updates": ["The publication year is supported."],
             "candidate_rejections": [],
             "contradictions": [],
@@ -1518,19 +1594,33 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
         {
             "answer": "2020",
             "evidence_status": "supported",
-            "cited_fact_ids": ["W1A2S1D1F1"],
+            "cited_fact_ids": ["A2S1D1F1"],
             "unresolved": [],
         },
         {
             "decision": "finalize",
-            "assignments": [],
+            "requirements": [
+                {
+                    "requirement_id": "R1",
+                    "need": "Find the funding award.",
+                    "status": "supported",
+                    "support_fact_ids": ["A1S1D1F1"],
+                    "contradictions": [],
+                },
+                {
+                    "requirement_id": "R2",
+                    "need": "Find the publication year.",
+                    "status": "supported",
+                    "support_fact_ids": ["A2S1D1F1"],
+                    "contradictions": [],
+                },
+            ],
+            "assignment": None,
             "rationale": "Both delegated needs now have grounded evidence.",
         },
         {
             "answer": "The paper was funded by the Moon Award in 2020.",
-            "evidence_status": "supported",
-            "cited_fact_ids": ["W1A1S1D1F1", "W1A2S1D1F1"],
-            "unresolved": [],
+            "cited_fact_ids": ["A1S1D1F1", "A2S1D1F1"],
         },
     ]
     provider = _OrderedProvider(payloads)
@@ -1545,38 +1635,45 @@ def test_coordinator_runs_two_atomic_workers_and_merges_packets(
     )
 
     assert result.answer.evidence_status == "supported"
-    assert result.answer.cited_fact_ids == ("W1A1S1D1F1", "W1A2S1D1F1")
-    assert result.waves == 2
+    assert result.answer.cited_fact_ids == ("A1S1D1F1", "A2S1D1F1")
+    assert result.coordinator_steps == 3
     assert result.subresearchers == 2
     assert result.usage.searches == 2
     assert result.usage.documents == 2
-    assert result.usage.provider_calls == 11
+    assert result.usage.provider_calls == 12
     assert len(result.accepted_facts) == 2
     assert [row.status for row in result.requirement_ledger] == [
         "supported",
         "supported",
     ]
     assert (
-        tmp_path / "run/wave-01/requirement-ledger-worker-02.json"
+        tmp_path / "run/step-02/requirement-ledger-after-worker.json"
     ).is_file()
     assert {
         packet.assignment_id for packet in result.packets
-    } == {"W1A1", "W1A2"}
-    assert len(list((tmp_path / "run").glob("wave-*/plan.json"))) == 2
+    } == {"A1", "A2"}
+    assert len(list((tmp_path / "run").glob("step-*/plan.json"))) == 3
 
 
-def test_zero_progress_wave_cannot_unlock_second_wave(tmp_path: Path) -> None:
+def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None:
     payloads: list[dict[str, object]] = [
         {
             "decision": "delegate",
-            "assignments": [
+            "requirements": [
                 {
-                    "assignment_id": "W1A1",
-                    "parent_need_ids": ["R1"],
-                    "need": "Find direct evidence naming the funding award.",
-                    "initial_query": "alpha proof funding award",
+                    "requirement_id": "R1",
+                    "need": "Find the funding award.",
+                    "status": "missing",
+                    "support_fact_ids": [],
+                    "contradictions": [],
                 }
             ],
+            "assignment": {
+                "assignment_id": "A1",
+                "parent_need_ids": ["R1"],
+                "need": "Find direct evidence naming the funding award.",
+                "initial_query": "alpha proof funding award",
+            },
             "rationale": "The missing award is the strongest atomic need.",
         },
         _extraction(None),
@@ -1596,83 +1693,22 @@ def test_zero_progress_wave_cannot_unlock_second_wave(tmp_path: Path) -> None:
             "unresolved": ["The award remains unsupported."],
         },
         {
-            "answer": "Moon Award",
-            "cited_fact_ids": [],
-        },
-    ]
-    provider = _OrderedProvider(payloads)
-
-    result = run_coordinated_qid(
-        _runtime_pool(),
-        run_dir=tmp_path / "run",
-        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
-        provider_call=provider,
-        cost_budget=CostBudget(0.10),
-        local_limits=SubresearcherLimits(1, 1, 1),
-    )
-
-    coordinator_calls = [
-        request
-        for request in provider.requests
-        if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
-        == "coordinator_plan"
-    ]
-    assert len(coordinator_calls) == 1
-    assert result.waves == 1
-    assert result.subresearchers == 1
-    assert result.accepted_facts == ()
-    assert result.answer.evidence_status == "best_effort"
-    assert result.answer.cited_fact_ids == ()
-    assert result.answer.unresolved == ("R1: Find the funding award.",)
-    assert all(
-        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
-        != "evidence_packet"
-        for request in provider.requests
-    )
-
-
-def test_semantic_progress_unlocks_a_second_coordinator_wave(
-    tmp_path: Path,
-) -> None:
-    payloads: list[dict[str, object]] = [
-        {
-            "decision": "delegate",
-            "assignments": [
+            "decision": "finalize",
+            "requirements": [
                 {
-                    "assignment_id": "W1A1",
-                    "parent_need_ids": ["R1"],
-                    "need": "Resolve conflicting evidence for the award.",
-                    "initial_query": "candidate award conflicting evidence",
+                    "requirement_id": "R1",
+                    "need": "Find the funding award.",
+                    "status": "missing",
+                    "support_fact_ids": [],
+                    "contradictions": [],
                 }
             ],
-            "rationale": "The contradiction may reveal a better search anchor.",
-        },
-        _extraction(None),
-        {
-            "status": "contradicted",
-            "relevant_fact_ids": [],
-            "candidate_updates": [],
-            "contradictions": ["The source names two different awards."],
-            "remaining_gap": "The correct award remains unresolved.",
-            "next_query": None,
-            "closing_search_justification": None,
+            "assignment": None,
+            "rationale": "The bounded attempt found no grounded evidence.",
         },
         {
             "answer": "Moon Award",
-            "evidence_status": "best_effort",
             "cited_fact_ids": [],
-            "unresolved": ["The correct award remains unresolved."],
-        },
-        {
-            "decision": "finalize",
-            "assignments": [],
-            "rationale": "The contradiction is now explicit in the ledger.",
-        },
-        {
-            "answer": "Moon Award",
-            "evidence_status": "best_effort",
-            "cited_fact_ids": [],
-            "unresolved": ["The correct award remains unresolved."],
         },
     ]
     provider = _OrderedProvider(payloads)
@@ -1693,11 +1729,107 @@ def test_semantic_progress_unlocks_a_second_coordinator_wave(
         == "coordinator_plan"
     ]
     assert len(coordinator_calls) == 2
-    assert result.waves == 2
-    assert result.requirement_ledger[0].status == "contradicted"
-    assert result.requirement_ledger[0].contradictions == (
-        "The source names two different awards.",
+    assert result.coordinator_steps == 2
+    assert result.subresearchers == 1
+    assert result.accepted_facts == ()
+    assert result.answer.evidence_status == "best_effort"
+    assert result.answer.cited_fact_ids == ()
+    assert result.answer.unresolved == ("R1: Find the funding award.",)
+    assert all(
+        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        != "evidence_packet"
+        for request in provider.requests
     )
+
+
+def test_coordinator_can_revise_an_over_specified_requirement_before_search(
+    tmp_path: Path,
+) -> None:
+    pool = replace(
+        _runtime_pool(),
+        original_requirements=(
+            OriginalRequirement(
+                "R1",
+                "Establish that AF wrote sections 1-3 and AP wrote 4-5.",
+                "partial",
+                ("D0F1",),
+            ),
+        ),
+    )
+    payloads: list[dict[str, object]] = [
+        {
+            "decision": "finalize",
+            "requirements": [
+                {
+                    "requirement_id": "R1",
+                    "need": (
+                        "Establish that AF and AP divided sections 1-3 and 4-5 "
+                        "without assuming which initials map to each range."
+                    ),
+                    "status": "supported",
+                    "support_fact_ids": ["D0F1"],
+                    "contradictions": [],
+                }
+            ],
+            "assignment": None,
+            "rationale": "The prior requirement invented a mapping.",
+        },
+        {
+            "answer": "The authors divided the two section ranges.",
+            "cited_fact_ids": ["D0F1"],
+        },
+    ]
+    provider = _OrderedProvider(payloads)
+
+    result = run_coordinated_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+    )
+
+    assert result.coordinator_steps == 1
+    assert result.subresearchers == 0
+    assert result.usage.searches == 0
+    assert result.requirement_ledger[0].status == "supported"
+    assert result.requirement_ledger[0].need == (
+        "Establish that AF and AP divided sections 1-3 and 4-5 without "
+        "assuming which initials map to each range."
+    )
+
+
+def test_coordinator_cannot_reassign_an_already_researched_need() -> None:
+    pool = _runtime_pool()
+    plan = RUNNER.CoordinatorPlan(
+        decision="delegate",
+        requirements=(
+            RUNNER.RequirementAssessmentPayload(
+                requirement_id="R1",
+                need="Find the funding award.",
+                status="missing",
+                support_fact_ids=(),
+                contradictions=(),
+            ),
+        ),
+        assignment=RUNNER.AssignmentPlan(
+            assignment_id="A2",
+            parent_need_ids=("R1",),
+            need="Try the same missing need again.",
+            initial_query="different funding award search",
+        ),
+        rationale="Try again.",
+    )
+
+    with pytest.raises(ValueError, match="already researched"):
+        RUNNER._validate_coordinator_plan(
+            plan,
+            pool=pool,
+            current_ledger=RUNNER._initial_requirement_ledger(pool),
+            attempted_queries=set(),
+            used_assignment_ids={"A1"},
+            researched_requirement_ids={"R1"},
+        )
 
 
 def test_coordinator_rejects_prior_state_that_exhausted_global_budget(
