@@ -42,5 +42,8 @@ additional cases.
     sufficient reasons for a third worker search.
 13. [x] Treat a grounded contradiction as a final reportable result rather than
     assigning a worker to search for the opposite premise.
-14. [ ] Run the full verification suite and replay `en-149` as the bounded
+14. [x] Run the full verification suite and replay `en-149` as the bounded
     decision check before any additional English query.
+
+The retained replay is recorded in
+`reports/experiments/mast-fixed500-sequential-recovery-v4/notes.md`.
