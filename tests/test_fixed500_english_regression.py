@@ -4,11 +4,12 @@ import hashlib
 import importlib.util
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from mast_retrieval.types import Passage, ScoredPassage
+from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
 RUNNER_PATH = (
     Path(__file__).parents[1] / "scripts/run_fixed500_english_regression.py"
@@ -293,3 +294,38 @@ def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
     restored = RUNNER._pool_from_payload(RUNNER._pool_payload(pool))
     assert restored == pool
     assert restored.passages == ()
+
+
+@dataclass(frozen=True)
+class _RuntimeChoice:
+    device: str
+
+
+def test_full_corpus_runtime_uses_cuda_for_dense_ranking(monkeypatch) -> None:
+    runtime = object.__new__(RUNNER.LocalFullCorpusRuntime)
+    runtime.runtime = _RuntimeChoice("cuda")
+    runtime.dense_device = "cuda"
+    runtime.dense_seconds = 0.0
+    runtime._query_vector = lambda _query: np.ones((1, 2), dtype=np.float32)
+    runtime._load_shards = lambda: ()
+    seen: dict[str, object] = {}
+
+    def rank(*_args, **kwargs):
+        seen.update(kwargs)
+        return (
+            tuple(
+                    RankedDocument(
+                    docid=f"D{index}",
+                    score=float(index),
+                    passages=(ScoredPassage(_passage(index), float(index)),),
+                )
+                for index in range(500)
+            ),
+        )
+
+    monkeypatch.setattr(RUNNER, "rank_exact_manifests", rank)
+
+    candidates = runtime.dense_candidates("focused query")
+
+    assert len(candidates) == 500
+    assert seen["device"] == "cuda"

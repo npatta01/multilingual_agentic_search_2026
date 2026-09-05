@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -348,6 +348,9 @@ class LocalFullCorpusRuntime:
             raise ValueError("full index must contain exactly seven shards")
         self.raw_shards = tuple(raw_shards)
         self.runtime = resolve_reranker_runtime(device)
+        self.dense_device: Literal["cpu", "cuda"] = (
+            "cuda" if self.runtime.device == "cuda" else "cpu"
+        )
         self.store = artifact_store or ArtifactStore.from_env()
         self.embedding_cache = QueryEmbeddingCache(
             self.store,
@@ -455,7 +458,7 @@ class LocalFullCorpusRuntime:
             self._load_shards(),
             top_documents=500,
             passages_per_document=8,
-            device="cpu",
+            device=self.dense_device,
             query_batch_size=1,
             normalized=True,
         )
@@ -509,6 +512,7 @@ class LocalFullCorpusRuntime:
         return {
             "backend": self.runtime.backend,
             "device": self.runtime.device,
+            "dense_device": self.dense_device,
             "embedding_cache_hits": self.embedding_cache_hits,
             "embedding_cache_misses": self.embedding_cache_misses,
             "dense_seconds": self.dense_seconds,
