@@ -921,7 +921,7 @@ def _structured_call[T](
             payload = msgspec.json.decode(
                 _provider_content(raw), type=response_type
             )
-        except (msgspec.DecodeError, msgspec.ValidationError) as exc:
+        except (msgspec.DecodeError, msgspec.ValidationError, ValueError) as exc:
             if attempt_index < MAX_STRUCTURED_ATTEMPTS:
                 warnings.warn(
                     "provider returned invalid structured content; retrying once "

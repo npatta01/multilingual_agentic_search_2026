@@ -1131,6 +1131,52 @@ def test_schema_fallback_is_validated_after_two_truncated_responses() -> None:
     assert len(store.objects) == 1
 
 
+def test_non_text_structured_content_uses_bounded_retry() -> None:
+    store = _MemoryStore()
+    requests: list[object] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        requests.append(body)
+        content: object = None
+        if len(requests) == 2:
+            content = json.dumps(
+                {
+                    "answer": "Candidate",
+                    "evidence_status": "best_effort",
+                    "cited_fact_ids": [],
+                    "unresolved": ["Evidence remains incomplete."],
+                }
+            )
+        return (
+            {
+                "model": RUNNER.MODEL_ID,
+                "provider": "OpenAI",
+                "usage": {
+                    "prompt_tokens": 100,
+                    "completion_tokens": 20,
+                    "cost": 0.001,
+                },
+                "choices": [{"message": {"content": content}}],
+            },
+            0.01,
+        )
+
+    result = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=LLMResponseCache(store, namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+    )
+
+    assert result.payload.evidence_status == "best_effort"
+    assert result.provider_calls == 2
+    assert len(store.objects) == 1
+
+
 def test_assignment_query_length_is_an_llm_choice() -> None:
     pool = _runtime_pool()
     query = " ".join(f"anchor{index}" for index in range(40))
