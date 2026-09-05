@@ -186,6 +186,7 @@ class Fixed500DocumentSearch:
         qid: str,
         query_sha256: str,
         seen_sha256: str,
+        seen_docids: set[str],
         limit: int,
     ) -> tuple[CachedDocument, ...] | None:
         if not path.exists():
@@ -202,7 +203,10 @@ class Fixed500DocumentSearch:
         ):
             raise RuntimeError("fixed-500 document checkpoint does not match inputs")
         raw_documents = value.get("documents")
-        if not isinstance(raw_documents, list):
+        raw_candidates = value.get("ranked_candidates")
+        if not isinstance(raw_documents, list) or not isinstance(
+            raw_candidates, list
+        ):
             raise ValueError("checkpoint documents are invalid")
         documents: list[CachedDocument] = []
         for raw in raw_documents:
@@ -236,6 +240,107 @@ class Fixed500DocumentSearch:
                     extraction_scope="fixed500_full_document",
                 )
             )
+        selected_ids_in_order = tuple(row.docid for row in documents)
+        if (
+            len(documents) > limit
+            or len(selected_ids_in_order) != len(set(selected_ids_in_order))
+            or set(selected_ids_in_order).intersection(seen_docids)
+        ):
+            raise ValueError("checkpoint selected documents exceed the hard budget")
+        expected_fields = {
+            "passage_id",
+            "docid",
+            "dense_rank",
+            "dense_score",
+            "reranker_rank",
+            "reranker_score",
+            "seen_document",
+            "selected_document",
+        }
+        if (
+            len(raw_candidates) != FIXED_RERANK_PASSAGES
+            or any(
+                not isinstance(row, Mapping) or set(row) != expected_fields
+                for row in raw_candidates
+            )
+        ):
+            raise ValueError("checkpoint ranked candidates are invalid")
+        passage_ids: set[str] = set()
+        dense_ranks: set[int] = set()
+        reranker_ranks: set[int] = set()
+        selected_docids = {row.docid for row in documents}
+        for row in raw_candidates:
+            assert isinstance(row, Mapping)
+            passage_id = row.get("passage_id")
+            candidate_docid = row.get("docid")
+            dense_rank = row.get("dense_rank")
+            reranker_rank = row.get("reranker_rank")
+            dense_score = row.get("dense_score")
+            reranker_score = row.get("reranker_score")
+            if (
+                not isinstance(passage_id, str)
+                or not passage_id
+                or not isinstance(candidate_docid, str)
+                or not candidate_docid
+                or type(dense_rank) is not int
+                or type(reranker_rank) is not int
+                or isinstance(dense_score, bool)
+                or not isinstance(dense_score, (int, float))
+                or not math.isfinite(float(dense_score))
+                or isinstance(reranker_score, bool)
+                or not isinstance(reranker_score, (int, float))
+                or not math.isfinite(float(reranker_score))
+                or type(row.get("seen_document")) is not bool
+                or type(row.get("selected_document")) is not bool
+                or row["seen_document"] != (candidate_docid in seen_docids)
+                or row["selected_document"]
+                != (candidate_docid in selected_docids)
+            ):
+                raise ValueError("checkpoint ranked candidate provenance is invalid")
+            passage_ids.add(passage_id)
+            dense_ranks.add(dense_rank)
+            reranker_ranks.add(reranker_rank)
+        expected_ranks = set(range(1, FIXED_RERANK_PASSAGES + 1))
+        if (
+            len(passage_ids) != FIXED_RERANK_PASSAGES
+            or dense_ranks != expected_ranks
+            or reranker_ranks != expected_ranks
+        ):
+            raise ValueError("checkpoint ranked candidate ranks are invalid")
+        ranked_rows = sorted(
+            raw_candidates, key=lambda value: value["reranker_rank"]
+        )
+        best_candidate_by_docid: dict[str, Mapping[str, Any]] = {}
+        for row in ranked_rows:
+            candidate_docid = str(row["docid"])
+            best_candidate_by_docid.setdefault(candidate_docid, row)
+        for document in documents:
+            best = best_candidate_by_docid.get(document.docid)
+            if (
+                best is None
+                or document.best_passage_id != best["passage_id"]
+                or not math.isclose(
+                    document.score,
+                    float(best["reranker_score"]),
+                    rel_tol=1e-12,
+                    abs_tol=1e-12,
+                )
+            ):
+                raise ValueError(
+                    "checkpoint best passage does not match reranked candidates"
+                )
+        expected_documents: list[str] = []
+        unavailable = set(seen_docids)
+        for row in ranked_rows:
+            candidate_docid = str(row["docid"])
+            if candidate_docid in unavailable:
+                continue
+            unavailable.add(candidate_docid)
+            expected_documents.append(candidate_docid)
+            if len(expected_documents) == limit:
+                break
+        if selected_ids_in_order != tuple(expected_documents):
+            raise ValueError("checkpoint documents are not the reranked top unseen")
         return tuple(documents)
 
     def __call__(
@@ -254,6 +359,7 @@ class Fixed500DocumentSearch:
             qid=pool.qid,
             query_sha256=query_sha256,
             seen_sha256=seen_sha256,
+            seen_docids=seen_docids,
             limit=limit,
         )
         if cached is not None:
@@ -261,14 +367,38 @@ class Fixed500DocumentSearch:
             return cached
 
         started = time.monotonic()
+        dense_candidates = tuple(self.dense_candidates(query))
         result = rerank_fixed_passages(
             query,
-            self.dense_candidates(query),
+            dense_candidates,
             self.reranker,
             seen_docids=seen_docids,
             document_limit=limit,
         )
         selected_docids = {row.docid for row in result.selected_documents}
+        dense_rank_by_passage = {
+            row.passage.passage_id: (rank, row.score)
+            for rank, row in enumerate(
+                dense_candidates[:FIXED_RERANK_PASSAGES], start=1
+            )
+        }
+        ranked_candidates = []
+        for reranker_rank, row in enumerate(result.ranked_passages, start=1):
+            dense_rank, dense_score = dense_rank_by_passage[
+                row.passage.passage_id
+            ]
+            ranked_candidates.append(
+                {
+                    "passage_id": row.passage.passage_id,
+                    "docid": row.passage.docid,
+                    "dense_rank": dense_rank,
+                    "dense_score": dense_score,
+                    "reranker_rank": reranker_rank,
+                    "reranker_score": row.score,
+                    "seen_document": row.passage.docid in seen_docids,
+                    "selected_document": row.passage.docid in selected_docids,
+                }
+            )
         passage_map = self.document_passages(selected_docids)
         if set(passage_map) != selected_docids:
             raise ValueError(
@@ -314,6 +444,7 @@ class Fixed500DocumentSearch:
                 "seen_docids_sha256": seen_sha256,
                 "candidate_count": result.candidate_count,
                 "document_limit": limit,
+                "ranked_candidates": ranked_candidates,
                 "documents": payload_documents,
             },
         )
@@ -587,6 +718,9 @@ def _incremental_pool_from_state(
     documents: list[str] = []
     facts: list[OriginalFact] = []
     fact_ids: set[str] = set()
+    legacy_fact_ids: dict[str, list[str]] = {}
+    fact_requirement_links: dict[str, set[str]] = {}
+    invalid_support_count = base.prior_invalid_support_count
     for raw_document in raw_documents:
         if not isinstance(raw_document, Mapping):
             raise ValueError("prior state document is invalid")
@@ -642,11 +776,89 @@ def _incremental_pool_from_state(
                 )
             )
             fact_ids.add(fact_id)
+            fact_requirement_links[fact_id] = set(links)
+            legacy_fact_ids.setdefault(f"D{document_rank}{local_id}", []).append(
+                fact_id
+            )
+    requirements = base.original_requirements
+    reflection = state_item.get("reflection")
+    if reflection is not None:
+        if not isinstance(reflection, Mapping):
+            raise ValueError("prior state reflection is invalid")
+        raw_evidence = reflection.get("requirements")
+        if not isinstance(raw_evidence, list):
+            raise ValueError("prior state requirement evidence is invalid")
+        evidence_by_id: dict[str, Mapping[str, Any]] = {}
+        for row in raw_evidence:
+            if not isinstance(row, Mapping):
+                raise ValueError("prior state requirement evidence row is invalid")
+            requirement_id = row.get("id")
+            if (
+                not isinstance(requirement_id, str)
+                or not requirement_id
+                or requirement_id in evidence_by_id
+            ):
+                raise ValueError("prior state requirement evidence ID is invalid")
+            evidence_by_id[requirement_id] = row
+        if not set(evidence_by_id) <= allowed_requirements:
+            raise ValueError("prior state requirement evidence has an unknown ID")
+        restored: list[OriginalRequirement] = []
+        for requirement in requirements:
+            row = evidence_by_id.get(requirement.requirement_id)
+            if row is None:
+                restored.append(requirement)
+                continue
+            status = row.get("status")
+            raw_support = row.get("support_fact_ids")
+            if (
+                status
+                not in {"supported", "partial", "missing", "contradicted"}
+                or not isinstance(raw_support, list)
+                or any(
+                    not isinstance(fact_id, str) or not fact_id
+                    for fact_id in raw_support
+                )
+            ):
+                raise ValueError("prior state requirement evidence is invalid")
+            normalized_support: list[str] = []
+            for raw_fact_id in raw_support:
+                if raw_fact_id in fact_ids:
+                    normalized_support.append(raw_fact_id)
+                    continue
+                matches = legacy_fact_ids.get(raw_fact_id, [])
+                if len(matches) != 1:
+                    raise ValueError("prior state requirement support is invalid")
+                normalized_support.append(matches[0])
+            support = tuple(dict.fromkeys(normalized_support))
+            if len(support) != len(raw_support):
+                raise ValueError("prior state requirement support is invalid")
+            linked_support = tuple(
+                fact_id
+                for fact_id in support
+                if requirement.requirement_id in fact_requirement_links[fact_id]
+            )
+            rejected_count = len(support) - len(linked_support)
+            invalid_support_count += rejected_count
+            normalized_status = status
+            if normalized_status in {"supported", "partial"} and not linked_support:
+                normalized_status = "missing"
+            elif normalized_status == "supported" and rejected_count:
+                normalized_status = "partial"
+            restored.append(
+                replace(
+                    requirement,
+                    status=normalized_status,
+                    support_fact_ids=linked_support,
+                )
+            )
+        requirements = tuple(restored)
     return replace(
         base,
         original_fact_ids=tuple(fact.fact_id for fact in facts),
         original_documents=tuple(documents),
         original_facts=tuple(facts),
+        original_requirements=requirements,
+        prior_invalid_support_count=invalid_support_count,
         prior_searches=(
             int(state_item["search_count"])
             if type(state_item.get("search_count")) is int
@@ -722,11 +934,14 @@ def _pool_payload(pool: CachedPassagePool) -> dict[str, Any]:
         "question_sha256": pool.question_sha256,
         "original_query_verified": pool.original_query_verified,
         "prior_searches": pool.prior_searches,
+        "prior_invalid_support_count": pool.prior_invalid_support_count,
         "original_documents": list(pool.original_documents),
         "original_requirements": [
             {
                 "requirement_id": row.requirement_id,
                 "need": row.need,
+                "status": row.status,
+                "support_fact_ids": list(row.support_fact_ids),
             }
             for row in pool.original_requirements
         ],
@@ -757,7 +972,10 @@ def _pool_from_payload(value: object) -> CachedPassagePool:
         raise ValueError("starting pool collections are invalid")
     requirements = tuple(
         BUDGET.OriginalRequirement(
-            str(row["requirement_id"]), str(row["need"])
+            str(row["requirement_id"]),
+            str(row["need"]),
+            str(row.get("status", "missing")),
+            tuple(str(item) for item in row.get("support_fact_ids", [])),
         )
         for row in requirements_raw
         if isinstance(row, Mapping)
@@ -785,6 +1003,9 @@ def _pool_from_payload(value: object) -> CachedPassagePool:
         original_facts=facts,
         original_requirements=requirements,
         prior_searches=int(value.get("prior_searches", 0)),
+        prior_invalid_support_count=int(
+            value.get("prior_invalid_support_count", 0)
+        ),
     )
     if (
         not pool.qid.startswith("en-")
@@ -792,6 +1013,7 @@ def _pool_from_payload(value: object) -> CachedPassagePool:
         or pool.question_sha256 != _sha256_text(pool.question)
         or not pool.original_query_verified
         or pool.prior_searches <= 0
+        or pool.prior_invalid_support_count < 0
         or not pool.original_requirements
         or len(requirements) != len(requirements_raw)
         or len(facts) != len(facts_raw)
@@ -995,6 +1217,9 @@ def build_freeze_manifest(
                 Path(rerank_fixed_passages.__code__.co_filename)
             ),
             "subresearcher_runner": _sha256_file(Path(BUDGET.__file__)),
+            "subresearch_contract": _sha256_file(
+                Path(BUDGET.next_assignment_action.__code__.co_filename)
+            ),
         },
         "prompt_sha256": {
             "coordinator": _sha256_text(BUDGET._COORDINATOR_SYSTEM),
@@ -1002,7 +1227,17 @@ def build_freeze_manifest(
             "extraction": _sha256_text(BUDGET._EXTRACTION_SYSTEM),
             "reflection": _sha256_text(BUDGET._REFLECTION_SYSTEM),
             "packet": _sha256_text(BUDGET._PACKET_SYSTEM),
-            "final": _sha256_text(BUDGET._FINAL_SYSTEM),
+            "final": _sha256_text(BUDGET._COORDINATED_FINAL_SYSTEM),
+        },
+        "response_schema_sha256": {
+            "coordinated_final_answer_v2": _sha256_bytes(
+                _canonical_json(
+                    BUDGET._response_format(
+                        "coordinated_final_answer_v2",
+                        BUDGET.CoordinatedAnswerPayload,
+                    )["json_schema"]["schema"]
+                )
+            )
         },
         "structured_response_repair": {
             "maximum_attempts": BUDGET.MAX_STRUCTURED_ATTEMPTS,

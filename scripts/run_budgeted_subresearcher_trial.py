@@ -30,10 +30,15 @@ from mast_retrieval.subresearch import (
     AssignmentState,
     EvidencePacket,
     GlobalResearchLimits,
+    NeedStatus,
+    RequirementEvidence,
     ResearchAnswer,
     ResearchUsage,
     SearchOutcome,
     SubresearcherLimits,
+    can_unlock_second_wave,
+    classify_requirement_evidence,
+    merge_requirement_evidence,
     next_assignment_action,
     validate_evidence_packet,
     validate_research_answer,
@@ -64,6 +69,27 @@ STRUCTURED_RETRY_TOKEN_MULTIPLIER = 2
 class OriginalRequirement:
     requirement_id: str
     need: str
+    status: NeedStatus = "missing"
+    support_fact_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.requirement_id, str) or not self.requirement_id.strip():
+            raise ValueError("requirement_id must be non-empty text")
+        if not isinstance(self.need, str) or not self.need.strip():
+            raise ValueError("requirement need must be non-empty text")
+        if self.status not in {"supported", "partial", "missing", "contradicted"}:
+            raise ValueError("requirement status is invalid")
+        if (
+            not isinstance(self.support_fact_ids, tuple)
+            or any(
+                not isinstance(fact_id, str) or not fact_id
+                for fact_id in self.support_fact_ids
+            )
+            or len(self.support_fact_ids) != len(set(self.support_fact_ids))
+        ):
+            raise ValueError("requirement support fact IDs are invalid")
+        if self.status == "supported" and not self.support_fact_ids:
+            raise ValueError("supported requirement requires a support fact")
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +113,7 @@ class CachedPassagePool:
     original_facts: tuple[OriginalFact, ...]
     original_requirements: tuple[OriginalRequirement, ...]
     prior_searches: int = 1
+    prior_invalid_support_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +200,11 @@ class FinalAnswerPayload(msgspec.Struct, frozen=True):
     unresolved: tuple[str, ...]
 
 
+class CoordinatedAnswerPayload(msgspec.Struct, frozen=True):
+    answer: str
+    cited_fact_ids: tuple[str, ...]
+
+
 class StructuredCallRecord(msgspec.Struct, frozen=True):
     response_name: str
     model_requested: str
@@ -254,6 +286,7 @@ class CoordinatedTrialResult:
     waves: int
     subresearchers: int
     accepted_facts: tuple[dict[str, Any], ...]
+    requirement_ledger: tuple[RequirementEvidence, ...]
     answer_evidence_sha256: str
     packet_evidence_sha256: str
 
@@ -1054,6 +1087,14 @@ honestly; supported and partial answers require cited fact IDs. A best-effort
 answer without citations must state the unresolved evidence gap. Raw documents
 are intentionally absent. Return only the requested JSON schema."""
 
+_COORDINATED_FINAL_SYSTEM = """You are the main researcher producing the best
+concise answer for every successfully processed question. Use only the compact
+validated facts, evidence packets, and requirement ledger. The orchestrator
+owns the final evidence indicator and unresolved-requirement list. You supply
+only answer wording and the validated fact IDs directly supporting that answer.
+Do not infer support from document selection. Raw documents are intentionally
+absent. Return only the requested JSON schema."""
+
 
 def _fact_rows(facts: Sequence[OriginalFact | Mapping[str, Any]]) -> list[object]:
     rows: list[object] = []
@@ -1093,6 +1134,7 @@ def _coordinator_prompt(
     remaining_searches: int,
     remaining_documents: int,
     max_assignments: int,
+    requirement_ledger: Sequence[RequirementEvidence],
 ) -> str:
     packet_rows: list[dict[str, Any]] = []
     for packet in packets:
@@ -1107,6 +1149,9 @@ def _coordinator_prompt(
             ),
             "wave": wave,
             "requirements": [asdict(row) for row in pool.original_requirements],
+            "requirement_evidence_ledger": [
+                asdict(row) for row in requirement_ledger
+            ],
             "validated_original_facts": _fact_rows(pool.original_facts),
             "accepted_subresearcher_facts": [dict(row) for row in accepted_facts],
             "prior_evidence_packets": packet_rows,
@@ -1266,7 +1311,12 @@ def _validate_reflection_payload(
     if reflection.status != "supported":
         _require_text(reflection.remaining_gap, "remaining gap")
     if reflection.status == "supported":
-        if not relevant or reflection.next_query is not None:
+        if (
+            not relevant
+            or reflection.next_query is not None
+            or reflection.remaining_gap.strip()
+            or reflection.contradictions
+        ):
             raise ValueError("supported worker reflection is inconsistent")
     next_query = reflection.next_query
     if next_query is not None:
@@ -1332,15 +1382,28 @@ def _repair_worker_reflection(
         )
 
     contradictions = clean(reflection.contradictions)
-    if reflection.status == "supported" and relevant:
+    raw_gap = reflection.remaining_gap.strip()
+    if (
+        reflection.status == "supported"
+        and relevant
+        and not contradictions
+        and not raw_gap
+    ):
         status: Literal["supported", "partial", "missing", "contradicted"] = (
             "supported"
         )
         remaining_gap = ""
+    elif relevant:
+        status = "contradicted" if contradictions else "partial"
+        remaining_gap = raw_gap or (
+            "Conflicting evidence remains unresolved."
+            if contradictions
+            else "The assigned evidence need remains partially unresolved."
+        )
     else:
         status = "contradicted" if contradictions else "missing"
         remaining_gap = (
-            reflection.remaining_gap.strip()
+            raw_gap
             or "The assigned evidence need remains unresolved."
         )
     return WorkerReflection(
@@ -1453,6 +1516,7 @@ def _coordinated_final_prompt(
     pool: CachedPassagePool,
     packets: Sequence[EvidencePacket],
     accepted_facts: Sequence[Mapping[str, Any]],
+    requirement_ledger: Sequence[RequirementEvidence],
 ) -> str:
     packet_rows: list[dict[str, Any]] = []
     for packet in packets:
@@ -1465,8 +1529,34 @@ def _coordinated_final_prompt(
             "validated_original_facts": _fact_rows(pool.original_facts),
             "subresearcher_evidence_packets": packet_rows,
             "accepted_new_fact_details": [dict(row) for row in accepted_facts],
+            "requirement_evidence_ledger": [
+                asdict(row) for row in requirement_ledger
+            ],
         }
     ).decode("utf-8")
+
+
+def _validate_coordinated_answer_payload(
+    payload: CoordinatedAnswerPayload,
+    *,
+    allowed_fact_ids: set[str],
+    ledger_support_ids: set[str],
+    citation_required: bool,
+) -> CoordinatedAnswerPayload:
+    answer = _require_text(payload.answer, "answer")
+    cited = tuple(
+        _require_text(fact_id, "cited fact ID")
+        for fact_id in payload.cited_fact_ids
+    )
+    if len(cited) != len(set(cited)):
+        raise ValueError("coordinated answer citations are duplicated")
+    if not set(cited) <= allowed_fact_ids:
+        raise ValueError("coordinated answer cites an unknown fact ID")
+    if not set(cited) <= ledger_support_ids:
+        raise ValueError("coordinated answer cites a fact outside the ledger")
+    if citation_required and not cited:
+        raise ValueError("coordinated answer requires a ledger-supported citation")
+    return CoordinatedAnswerPayload(answer=answer, cited_fact_ids=cited)
 
 
 def _checkpoint(path: Path, value: object) -> None:
@@ -1524,6 +1614,8 @@ def _validate_packet_synthesis(
         raise ValueError(f"{synthesis.status} packet requires an accepted fact")
     if synthesis.status == "supported" and synthesis.remaining_gap is not None:
         raise ValueError("supported packet cannot retain a remaining gap")
+    if synthesis.status == "supported" and synthesis.contradictions:
+        raise ValueError("supported packet cannot retain contradictions")
     if (
         synthesis.status in {"partial", "missing", "contradicted"}
         and synthesis.remaining_gap is None
@@ -1554,7 +1646,12 @@ def _repair_packet_synthesis(
     contradictions = clean(synthesis.contradictions)
     raw_gap = synthesis.remaining_gap
     gap = raw_gap.strip() if raw_gap is not None else ""
-    if accepted and synthesis.status == "supported" and not gap:
+    if (
+        accepted
+        and synthesis.status == "supported"
+        and not gap
+        and not contradictions
+    ):
         status: Literal["supported", "partial", "missing", "contradicted"] = (
             "supported"
         )
@@ -1583,7 +1680,10 @@ def _repair_packet_synthesis(
 
 def _fallback_packet_synthesis(
     reflections: Sequence[WorkerReflection],
+    *,
+    attempted_queries: Sequence[str] = (),
 ) -> PacketSynthesis:
+    attempted = {query.strip().casefold() for query in attempted_queries}
     contradictions = tuple(
         dict.fromkeys(
             contradiction
@@ -1621,6 +1721,9 @@ def _fallback_packet_synthesis(
                     for reflection in reversed(reflections)
                     if reflection.next_query is not None
                     and reflection.next_query.strip()
+                    and reflection.closing_search_justification is not None
+                    and reflection.closing_search_justification.strip()
+                    and reflection.next_query.strip().casefold() not in attempted
                 ),
                 None,
             )
@@ -1958,6 +2061,12 @@ def run_qid(
                 if fact_id in support_eligible
             ),
             assignment_resolved=reflection.status == "supported",
+            candidate_changed=bool(reflection.candidate_updates),
+            contradiction_found=bool(reflection.contradictions),
+            new_strategy_proposed=(
+                reflection.next_query is not None
+                and reflection.closing_search_justification is not None
+            ),
         )
         state = AssignmentState(
             assignment_id=state.assignment_id,
@@ -1980,6 +2089,8 @@ def run_qid(
             break
         if (
             len(state.outcomes) == 2
+            and not reflection.candidate_updates
+            and not reflection.contradictions
             and reflection.closing_search_justification is None
         ):
             break
@@ -2015,13 +2126,20 @@ def run_qid(
                 _repair_packet_synthesis,
                 relevant_fact_ids=relevant_fact_ids,
             ),
-            schema_fallback=partial(_fallback_packet_synthesis, reflections),
+            schema_fallback=partial(
+                _fallback_packet_synthesis,
+                reflections,
+                attempted_queries=attempted_queries,
+            ),
         )
         total_usage.add(packet_call)
         worker_usage.add(packet_call)
         synthesis = packet_call.payload
     else:
-        synthesis = _fallback_packet_synthesis(reflections)
+        synthesis = _fallback_packet_synthesis(
+            reflections,
+            attempted_queries=attempted_queries,
+        )
     _validate_packet_synthesis(
         synthesis,
         relevant_fact_ids=relevant_fact_ids,
@@ -2079,6 +2197,18 @@ def run_qid(
             "remaining_gap": synthesis.remaining_gap,
             "suggested_next_investigation": (
                 synthesis.suggested_next_investigation
+            ),
+            "suggested_strategy_justified": bool(
+                synthesis.suggested_next_investigation
+                and synthesis.suggested_next_investigation.strip().casefold()
+                not in {query.strip().casefold() for query in attempted_queries}
+                and any(
+                    reflection.next_query is not None
+                    and reflection.closing_search_justification is not None
+                    and reflection.next_query.strip().casefold()
+                    == synthesis.suggested_next_investigation.strip().casefold()
+                    for reflection in reflections
+                )
             ),
             "usage": asdict(worker_snapshot),
         },
@@ -2173,6 +2303,44 @@ def _accepted_as_original(
     )
 
 
+def _initial_requirement_ledger(
+    pool: CachedPassagePool,
+) -> tuple[RequirementEvidence, ...]:
+    if not pool.original_requirements:
+        raise ValueError("coordinated research requires at least one requirement")
+    allowed_fact_ids = set(pool.original_fact_ids)
+    ledger = tuple(
+        RequirementEvidence(
+            requirement_id=row.requirement_id,
+            need=row.need,
+            status=row.status,
+            support_fact_ids=row.support_fact_ids,
+        )
+        for row in pool.original_requirements
+    )
+    if any(
+        not set(row.support_fact_ids) <= allowed_fact_ids for row in ledger
+    ):
+        raise ValueError("requirement ledger cites an unknown original fact")
+    if len({row.requirement_id for row in ledger}) != len(ledger):
+        raise ValueError("requirement ledger IDs are duplicated")
+    return ledger
+
+
+def _requirements_from_ledger(
+    ledger: Sequence[RequirementEvidence],
+) -> tuple[OriginalRequirement, ...]:
+    return tuple(
+        OriginalRequirement(
+            requirement_id=row.requirement_id,
+            need=row.need,
+            status=row.status,
+            support_fact_ids=row.support_fact_ids,
+        )
+        for row in ledger
+    )
+
+
 def _coordinated_packet_hash(packets: Sequence[EvidencePacket]) -> str:
     rows: list[dict[str, Any]] = []
     for packet in packets:
@@ -2187,6 +2355,10 @@ def summarize_coordinated_trial(
 ) -> dict[str, Any]:
     """Return a tracked-safe coordinator summary without semantic text."""
 
+    requirement_status_counts = {
+        status: sum(row.status == status for row in result.requirement_ledger)
+        for status in ("supported", "partial", "missing", "contradicted")
+    }
     return {
         "schema": SCHEMA,
         "status": "completed",
@@ -2213,6 +2385,7 @@ def summarize_coordinated_trial(
             for document in packet.documents
         ),
         "accepted_fact_count": len(result.accepted_facts),
+        "requirement_status_counts": requirement_status_counts,
         "unresolved_count": len(result.answer.unresolved),
         "answer_evidence_sha256": result.answer_evidence_sha256,
         "packet_evidence_sha256": result.packet_evidence_sha256,
@@ -2254,6 +2427,7 @@ def run_coordinated_qid(
     new_searches = 0
     new_documents = 0
     waves = 0
+    requirement_ledger = _initial_requirement_ledger(pool)
 
     for wave in (1, 2):
         remaining_searches = (
@@ -2266,7 +2440,11 @@ def run_coordinated_qid(
         )
         if remaining_searches <= 0 or remaining_documents <= 0:
             break
-        if wave == 2 and not any(packet.accepted_fact_ids for packet in packets):
+        if wave == 2 and not can_unlock_second_wave(
+            packets,
+            completed_waves=1,
+            limits=global_limits,
+        ):
             break
         max_assignments = min(2, remaining_searches, remaining_documents)
         planning_pool = replace(
@@ -2280,6 +2458,7 @@ def run_coordinated_qid(
                 *pool.original_facts,
                 *_accepted_as_original(accepted_facts),
             ),
+            original_requirements=_requirements_from_ledger(requirement_ledger),
         )
         plan_call = _structured_call(
             response_name="coordinator_plan",
@@ -2294,6 +2473,7 @@ def run_coordinated_qid(
                 remaining_searches=remaining_searches,
                 remaining_documents=remaining_documents,
                 max_assignments=max_assignments,
+                requirement_ledger=requirement_ledger,
             ),
             max_tokens=1_400,
             cache=cache,
@@ -2328,7 +2508,6 @@ def run_coordinated_qid(
         if plan.decision == "finalize":
             break
 
-        wave_fact_count = len(accepted_facts)
         for worker_number, assignment in enumerate(plan.assignments, start=1):
             remaining_searches = (
                 global_limits.max_searches - pool.prior_searches - new_searches
@@ -2396,38 +2575,66 @@ def run_coordinated_qid(
             )
             new_searches += worker.usage.searches
             new_documents += worker.usage.documents
-        if len(accepted_facts) == wave_fact_count:
-            break
+            parent_id = assignment.parent_need_ids[0]
+            ledger_rows = list(requirement_ledger)
+            parent_indexes = [
+                index
+                for index, row in enumerate(ledger_rows)
+                if row.requirement_id == parent_id
+            ]
+            if len(parent_indexes) != 1:
+                raise ValueError("worker packet has no unique ledger parent")
+            parent_index = parent_indexes[0]
+            ledger_rows[parent_index] = merge_requirement_evidence(
+                ledger_rows[parent_index],
+                assignment_id=assignment.assignment_id,
+                packet=worker.packet,
+            )
+            requirement_ledger = tuple(ledger_rows)
+            _checkpoint(
+                run_dir
+                / f"wave-{wave:02d}"
+                / f"requirement-ledger-worker-{worker_number:02d}.json",
+                {
+                    "schema": SCHEMA,
+                    "qid": pool.qid,
+                    "wave": wave,
+                    "worker": worker_number,
+                    "requirements": [
+                        asdict(row) for row in requirement_ledger
+                    ],
+                },
+            )
 
     allowed_fact_ids = {
         *pool.original_fact_ids,
         *(str(fact["fact_id"]) for fact in accepted_facts),
     }
+    evidence_status = classify_requirement_evidence(requirement_ledger)
+    ledger_support_ids = {
+        fact_id
+        for row in requirement_ledger
+        for fact_id in row.support_fact_ids
+    }
     final_call = _structured_call(
-        response_name="coordinated_final_answer",
-        response_type=FinalAnswerPayload,
-        system_prompt=_FINAL_SYSTEM,
+        response_name="coordinated_final_answer_v2",
+        response_type=CoordinatedAnswerPayload,
+        system_prompt=_COORDINATED_FINAL_SYSTEM,
         user_prompt=_coordinated_final_prompt(
             pool=pool,
             packets=packets,
             accepted_facts=accepted_facts,
+            requirement_ledger=requirement_ledger,
         ),
         max_tokens=2_000,
         cache=cache,
         provider_call=provider_call,
         cost_budget=cost_budget,
         payload_validator=partial(
-            _validate_final_payload,
+            _validate_coordinated_answer_payload,
             allowed_fact_ids=allowed_fact_ids,
-        ),
-        domain_fallback=partial(
-            _repair_final_payload,
-            allowed_fact_ids=allowed_fact_ids,
-        ),
-        schema_fallback=partial(
-            _repair_final_payload,
-            None,
-            allowed_fact_ids=allowed_fact_ids,
+            ledger_support_ids=ledger_support_ids,
+            citation_required=evidence_status in {"supported", "partial"},
         ),
         reasoning_effort="low",
     )
@@ -2437,12 +2644,17 @@ def run_coordinated_qid(
         searches=new_searches,
         documents=new_documents,
     )
+    unresolved = tuple(
+        f"{row.requirement_id}: {row.need}"
+        for row in requirement_ledger
+        if row.status != "supported"
+    )
     answer = validate_research_answer(
         {
             "answer": answer_payload.answer,
-            "evidence_status": answer_payload.evidence_status,
+            "evidence_status": evidence_status,
             "cited_fact_ids": list(answer_payload.cited_fact_ids),
-            "unresolved": list(answer_payload.unresolved),
+            "unresolved": list(unresolved),
             "usage": asdict(usage),
         },
         allowed_fact_ids=allowed_fact_ids,
@@ -2455,6 +2667,7 @@ def run_coordinated_qid(
         waves=waves,
         subresearchers=len(packets),
         accepted_facts=tuple(dict(fact) for fact in accepted_facts),
+        requirement_ledger=requirement_ledger,
         answer_evidence_sha256=_answer_evidence_hash(answer),
         packet_evidence_sha256=_coordinated_packet_hash(packets),
     )
@@ -2661,7 +2874,7 @@ def preflight_cached_trial(
 
 
 def verify_private_cache(store: ArtifactStore) -> bool:
-    """Verify a private L2 write/read canary before any provider call."""
+    """Verify L1 bytes and report whether the best-effort L2 write succeeded."""
 
     payload = _canonical_json(
         {"schema": SCHEMA, "purpose": "private-cache-preflight"}
@@ -2670,11 +2883,10 @@ def verify_private_cache(store: ArtifactStore) -> bool:
         f"{store.namespace}/preflight/{SCHEMA}/"
         f"{_sha256_bytes(payload)}.json"
     )
-    if not store.write(key, payload):
-        raise RuntimeError("private L2 cache preflight write failed")
+    remote_published = store.write(key, payload)
     if store.read(key) != payload:
-        raise RuntimeError("private L2 cache preflight read failed")
-    return True
+        raise RuntimeError("private cache preflight read failed")
+    return remote_published
 
 
 def _openrouter(body: Mapping[str, Any]) -> tuple[dict[str, Any], float]:

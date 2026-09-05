@@ -6,10 +6,13 @@ from mast_retrieval.subresearch import (
     AssignmentState,
     EvidencePacket,
     GlobalResearchLimits,
+    RequirementEvidence,
     ResearchUsage,
     SearchOutcome,
     SubresearcherLimits,
     can_unlock_second_wave,
+    classify_requirement_evidence,
+    merge_requirement_evidence,
     next_assignment_action,
     validate_evidence_packet,
     validate_research_answer,
@@ -53,6 +56,7 @@ def _packet_payload(**changes: object) -> dict[str, object]:
         "contradictions": [],
         "remaining_gap": None,
         "suggested_next_investigation": None,
+        "suggested_strategy_justified": False,
         "usage": {
             "searches": 1,
             "documents": 1,
@@ -98,7 +102,7 @@ def test_subresearcher_limits_must_be_positive(field: str, value: int) -> None:
         SubresearcherLimits(**values)
 
 
-def test_third_search_requires_prior_assignment_support() -> None:
+def test_third_search_stops_without_grounded_or_semantic_progress() -> None:
     state = _state(
         outcomes=(
             SearchOutcome("q1", ("D1",), (), False),
@@ -114,6 +118,33 @@ def test_third_search_is_allowed_after_grounded_progress() -> None:
         outcomes=(
             SearchOutcome("q1", ("D1",), ("F1",), False),
             SearchOutcome("q2", ("D2",), (), False),
+        )
+    )
+
+    assert next_assignment_action(state, SubresearcherLimits()) == "search"
+
+
+@pytest.mark.parametrize(
+    "semantic_signal",
+    (
+        {"candidate_changed": True},
+        {"contradiction_found": True},
+        {"new_strategy_proposed": True},
+    ),
+)
+def test_third_search_is_allowed_after_semantic_progress(
+    semantic_signal: dict[str, bool],
+) -> None:
+    state = _state(
+        outcomes=(
+            SearchOutcome("q1", ("D1",), (), False),
+            SearchOutcome(
+                "q2",
+                ("D2",),
+                (),
+                False,
+                **semantic_signal,
+            ),
         )
     )
 
@@ -179,6 +210,162 @@ def test_second_wave_unlocks_after_grounded_support() -> None:
     assert can_unlock_second_wave(
         (packet,), completed_waves=1, limits=GlobalResearchLimits()
     )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    (
+        {"candidate_updates": ["A new candidate is plausible."]},
+        {"candidate_rejections": ["The prior candidate is ruled out."]},
+        {"contradictions": ["Two sources disagree on the target fact."]},
+        {
+            "suggested_next_investigation": "Search the exact identifier.",
+            "suggested_strategy_justified": True,
+        },
+    ),
+)
+def test_second_wave_unlocks_after_semantic_progress(
+    changes: dict[str, object],
+) -> None:
+    missing = {
+        "status": "missing",
+        "accepted_fact_ids": [],
+        "candidate_updates": [],
+        "remaining_gap": "Direct answer evidence remains missing.",
+        **changes,
+    }
+    packet = validate_evidence_packet(
+        _packet_payload(**missing),
+        allowed_fact_ids=set(),
+        limits=SubresearcherLimits(),
+    )
+
+    assert can_unlock_second_wave(
+        (packet,), completed_waves=1, limits=GlobalResearchLimits()
+    )
+
+
+def test_second_wave_does_not_unlock_an_unjustified_strategy() -> None:
+    packet = validate_evidence_packet(
+        _packet_payload(
+            status="missing",
+            accepted_fact_ids=[],
+            candidate_updates=[],
+            remaining_gap="Direct answer evidence remains missing.",
+            suggested_next_investigation="Search the exact identifier.",
+            suggested_strategy_justified=False,
+        ),
+        allowed_fact_ids=set(),
+        limits=SubresearcherLimits(),
+    )
+
+    assert not can_unlock_second_wave(
+        (packet,), completed_waves=1, limits=GlobalResearchLimits()
+    )
+
+
+def test_requirement_ledger_keeps_prior_support_after_missing_packet() -> None:
+    prior = RequirementEvidence(
+        requirement_id="R1",
+        need="Find the funding award.",
+        status="partial",
+        support_fact_ids=("F0",),
+    )
+    packet = validate_evidence_packet(
+        _packet_payload(
+            status="missing",
+            accepted_fact_ids=[],
+            candidate_updates=[],
+            remaining_gap="The exact award is still missing.",
+        ),
+        allowed_fact_ids=set(),
+        limits=SubresearcherLimits(),
+    )
+
+    updated = merge_requirement_evidence(
+        prior,
+        assignment_id="A1",
+        packet=packet,
+    )
+
+    assert updated.status == "partial"
+    assert updated.support_fact_ids == ("F0",)
+    assert updated.assignment_ids == ("A1",)
+
+
+def test_supported_packet_resolves_a_prior_contradiction() -> None:
+    prior = RequirementEvidence(
+        requirement_id="R1",
+        need="Find the funding award.",
+        status="contradicted",
+        contradictions=("Earlier sources disagreed.",),
+    )
+    packet = validate_evidence_packet(
+        _packet_payload(
+            candidate_updates=[],
+            contradictions=[],
+        ),
+        allowed_fact_ids={"F1"},
+        limits=SubresearcherLimits(),
+    )
+
+    updated = merge_requirement_evidence(
+        prior,
+        assignment_id="A1",
+        packet=packet,
+    )
+
+    assert updated.status == "supported"
+    assert updated.support_fact_ids == ("F1",)
+    assert updated.contradictions == ()
+
+
+@pytest.mark.parametrize("status", ("missing", "contradicted"))
+def test_non_support_packet_facts_do_not_become_requirement_support(
+    status: str,
+) -> None:
+    packet = validate_evidence_packet(
+        _packet_payload(
+            status=status,
+            accepted_fact_ids=["F1"],
+            candidate_updates=[],
+            contradictions=(
+                ["The fact contradicts the candidate."]
+                if status == "contradicted"
+                else []
+            ),
+            remaining_gap="Direct support remains missing.",
+        ),
+        allowed_fact_ids={"F1"},
+        limits=SubresearcherLimits(),
+    )
+
+    updated = merge_requirement_evidence(
+        RequirementEvidence("R1", "Find the award."),
+        assignment_id="A1",
+        packet=packet,
+    )
+
+    assert updated.support_fact_ids == ()
+    assert updated.status == status
+
+
+def test_requirement_ledger_derives_question_evidence_status() -> None:
+    supported = RequirementEvidence(
+        "R1", "Find the entity.", "supported", ("F1",)
+    )
+    partial = RequirementEvidence(
+        "R2", "Find the award.", "partial", ("F2",)
+    )
+    missing = RequirementEvidence("R3", "Find the year.", "missing")
+
+    assert classify_requirement_evidence((supported,)) == "supported"
+    assert classify_requirement_evidence((supported, partial)) == "partial"
+    assert (
+        classify_requirement_evidence((supported, partial, missing))
+        == "partial"
+    )
+    assert classify_requirement_evidence((missing,)) == "best_effort"
 
 
 def test_third_wave_is_never_unlocked() -> None:

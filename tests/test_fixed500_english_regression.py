@@ -4,10 +4,11 @@ import hashlib
 import importlib.util
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
@@ -113,8 +114,116 @@ def test_document_search_reranks_500_and_checkpoints_private_documents(
     assert checkpoint["query_sha256"] == hashlib.sha256(
         b"focused query"
     ).hexdigest()
+    assert len(checkpoint["ranked_candidates"]) == 500
+    assert [
+        row["reranker_rank"] for row in checkpoint["ranked_candidates"]
+    ] == list(range(1, 501))
+    assert {
+        row["passage_id"] for row in checkpoint["ranked_candidates"]
+    } == {f"P{index:04d}" for index in range(500)}
+    selected_docids = {row.docid for row in documents}
+    assert {
+        row["docid"]
+        for row in checkpoint["ranked_candidates"]
+        if row["selected_document"]
+    } == selected_docids
+    assert all(
+        row["seen_document"] == (row["docid"] == "D0000")
+        for row in checkpoint["ranked_candidates"]
+    )
+    assert all(
+        set(row)
+        == {
+            "passage_id",
+            "docid",
+            "dense_rank",
+            "dense_score",
+            "reranker_rank",
+            "reranker_score",
+            "seen_document",
+            "selected_document",
+        }
+        for row in checkpoint["ranked_candidates"]
+    )
     assert "focused query" not in json.dumps(checkpoint)
     assert "private original question" not in json.dumps(checkpoint)
+
+
+def test_checkpoint_rejects_documents_outside_reranked_top_unseen_order(
+    tmp_path: Path,
+) -> None:
+    candidates = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index))
+        for index in range(501)
+    )
+    checkpoint_dir = tmp_path / "private-run"
+
+    def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
+        return {
+            docid: (_passage(int(docid.removeprefix("D")), docid),)
+            for docid in docids
+        }
+
+    search = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: candidates,
+        reranker=RecordingReranker(),
+        document_passages=load_documents,
+    )
+    search(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
+    path = checkpoint_dir / "en-1/search-01/documents.json"
+    payload = json.loads(path.read_text())
+    payload["documents"] = list(reversed(payload["documents"]))
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    resumed = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: candidates,
+        reranker=RecordingReranker(),
+        document_passages=load_documents,
+    )
+
+    with pytest.raises(ValueError, match="top unseen"):
+        resumed(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
+
+
+def test_checkpoint_rejects_non_best_passage_for_selected_document(
+    tmp_path: Path,
+) -> None:
+    candidates = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index))
+        for index in range(501)
+    )
+    checkpoint_dir = tmp_path / "private-run"
+
+    def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
+        return {
+            docid: (_passage(int(docid.removeprefix("D")), docid),)
+            for docid in docids
+        }
+
+    search = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: candidates,
+        reranker=RecordingReranker(),
+        document_passages=load_documents,
+    )
+    search(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
+    path = checkpoint_dir / "en-1/search-01/documents.json"
+    payload = json.loads(path.read_text())
+    selected = payload["documents"][0]
+    extra = _passage(9_999, selected["docid"])
+    selected["passages"].append(RUNNER._passage_payload(extra))
+    selected["best_passage_id"] = extra.passage_id
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    resumed = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: candidates,
+        reranker=RecordingReranker(),
+        document_passages=load_documents,
+    )
+
+    with pytest.raises(ValueError, match="best passage"):
+        resumed(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
 
 
 def _write_preflight_inputs(root: Path) -> tuple[Path, Path, Path]:
@@ -233,6 +342,13 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
     assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
         RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()
     ).hexdigest()
+    assert manifest["prompt_sha256"]["final"] == hashlib.sha256(
+        RUNNER.BUDGET._COORDINATED_FINAL_SYSTEM.encode()
+    ).hexdigest()
+    assert "subresearch_contract" in manifest["code_sha256"]
+    assert set(manifest["response_schema_sha256"]) == {
+        "coordinated_final_answer_v2"
+    }
     encoded = json.dumps(manifest)
     assert "private question" not in encoded
     assert manifest["scope"] == "incremental_recovery_from_verified_original_search"
@@ -308,6 +424,90 @@ def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
     restored = RUNNER._pool_from_payload(RUNNER._pool_payload(pool))
     assert restored == pool
     assert restored.passages == ()
+
+
+def test_incremental_pool_preserves_requirement_evidence_state() -> None:
+    base = _pool()
+    item = {
+        "qid": "en-1",
+        "documents": [
+            {
+                "round": 1,
+                "doc_rank": 1,
+                "docid": "D0000",
+                "facts": [
+                    {
+                        "fact_id": "F1",
+                        "claim": "A partially useful grounded claim.",
+                        "exact_quote": "A partially useful grounded claim.",
+                        "passage_id": "P1",
+                        "requirement_ids": ["R1"],
+                    }
+                ],
+            }
+        ],
+        "reflection": {
+            "requirements": [
+                {
+                    "id": "R1",
+                    "need": "Find the missing fact.",
+                    "status": "partial",
+                    "support_fact_ids": ["D1F1"],
+                }
+            ]
+        },
+    }
+
+    pool = RUNNER._incremental_pool_from_state(base, item)
+
+    assert pool.original_requirements[0].status == "partial"
+    assert pool.original_requirements[0].support_fact_ids == ("R1D1F1",)
+    assert RUNNER._pool_from_payload(RUNNER._pool_payload(pool)) == pool
+
+
+def test_incremental_pool_drops_support_linked_to_another_requirement() -> None:
+    base = replace(
+        _pool(),
+        original_requirements=(
+            RUNNER.BUDGET.OriginalRequirement("R1", "Find the missing fact."),
+            RUNNER.BUDGET.OriginalRequirement("R2", "Identify the source."),
+        ),
+    )
+    item = {
+        "qid": "en-1",
+        "documents": [
+            {
+                "round": 1,
+                "doc_rank": 1,
+                "docid": "D0000",
+                "facts": [
+                    {
+                        "fact_id": "F1",
+                        "claim": "This fact supports only the source identity.",
+                        "exact_quote": "This fact supports only the source identity.",
+                        "passage_id": "P1",
+                        "requirement_ids": ["R2"],
+                    }
+                ],
+            }
+        ],
+        "reflection": {
+            "requirements": [
+                {
+                    "id": "R1",
+                    "need": "Find the missing fact.",
+                    "status": "supported",
+                    "support_fact_ids": ["D1F1"],
+                }
+            ]
+        },
+    }
+
+    pool = RUNNER._incremental_pool_from_state(base, item)
+
+    assert pool.original_requirements[0].status == "missing"
+    assert pool.original_requirements[0].support_fact_ids == ()
+    assert pool.prior_invalid_support_count == 1
 
 
 @dataclass(frozen=True)

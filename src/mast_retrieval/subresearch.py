@@ -81,6 +81,9 @@ class SearchOutcome:
     document_ids: tuple[str, ...]
     new_support_fact_ids: tuple[str, ...]
     assignment_resolved: bool
+    candidate_changed: bool = False
+    contradiction_found: bool = False
+    new_strategy_proposed: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "query", _require_text(self.query, "query"))
@@ -98,6 +101,13 @@ class SearchOutcome:
         )
         if type(self.assignment_resolved) is not bool:
             raise ValueError("assignment_resolved must be a boolean")
+        for field in (
+            "candidate_changed",
+            "contradiction_found",
+            "new_strategy_proposed",
+        ):
+            if type(getattr(self, field)) is not bool:
+                raise ValueError(f"{field} must be a boolean")
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +193,38 @@ class EvidencePacket:
     contradictions: tuple[str, ...]
     remaining_gap: str | None
     suggested_next_investigation: str | None
+    suggested_strategy_justified: bool
     usage: ResearchUsage
+
+
+@dataclass(frozen=True, slots=True)
+class RequirementEvidence:
+    """Orchestrator-owned evidence state for one question requirement."""
+
+    requirement_id: str
+    need: str
+    status: NeedStatus = "missing"
+    support_fact_ids: tuple[str, ...] = ()
+    contradictions: tuple[str, ...] = ()
+    assignment_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "requirement_id",
+            _require_text(self.requirement_id, "requirement_id"),
+        )
+        object.__setattr__(self, "need", _require_text(self.need, "need"))
+        if self.status not in _NEED_STATUSES:
+            raise ValueError("requirement status is invalid")
+        for field in ("support_fact_ids", "contradictions", "assignment_ids"):
+            object.__setattr__(
+                self,
+                field,
+                _require_text_tuple(getattr(self, field), field),
+            )
+        if self.status == "supported" and not self.support_fact_ids:
+            raise ValueError("supported requirement requires a support fact")
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,11 +275,32 @@ def next_assignment_action(
         return "return"
     if len(outcomes) < 2:
         return "search"
-    if len(outcomes) == 2 and any(
-        outcome.new_support_fact_ids for outcome in outcomes
-    ):
-        return "search"
+    if len(outcomes) == 2:
+        latest = outcomes[-1]
+        if any(outcome.new_support_fact_ids for outcome in outcomes) or any(
+            (
+                latest.candidate_changed,
+                latest.contradiction_found,
+                latest.new_strategy_proposed,
+            )
+        ):
+            return "search"
     return "return"
+
+
+def packet_has_semantic_progress(packet: EvidencePacket) -> bool:
+    """Return whether a packet justifies another bounded research wave."""
+
+    return bool(
+        packet.accepted_fact_ids
+        or packet.candidate_updates
+        or packet.candidate_rejections
+        or packet.contradictions
+        or (
+            packet.suggested_next_investigation
+            and packet.suggested_strategy_justified
+        )
+    )
 
 
 def can_unlock_second_wave(
@@ -255,7 +317,69 @@ def can_unlock_second_wave(
         raise ValueError("packet count exceeds max_workers_per_wave")
     if completed_waves != 1 or completed_waves >= limits.max_waves:
         return False
-    return bool(packets) and any(packet.accepted_fact_ids for packet in packets)
+    return bool(packets) and any(packet_has_semantic_progress(row) for row in packets)
+
+
+def merge_requirement_evidence(
+    current: RequirementEvidence,
+    *,
+    assignment_id: str,
+    packet: EvidencePacket,
+) -> RequirementEvidence:
+    """Merge one atomic worker packet without erasing prior support."""
+
+    assignment_id = _require_text(assignment_id, "assignment_id")
+    if packet.assignment_id != assignment_id:
+        raise ValueError("packet assignment does not match ledger update")
+    new_support = (
+        packet.accepted_fact_ids
+        if packet.status in {"supported", "partial"}
+        else ()
+    )
+    support = tuple(dict.fromkeys((*current.support_fact_ids, *new_support)))
+    contradictions = tuple(
+        dict.fromkeys((*current.contradictions, *packet.contradictions))
+    )
+    assignment_ids = tuple(
+        dict.fromkeys((*current.assignment_ids, assignment_id))
+    )
+
+    status = current.status
+    if packet.status == "supported":
+        status = "supported"
+        contradictions = ()
+    elif packet.status == "partial":
+        status = "partial"
+    elif packet.status == "contradicted":
+        status = "partial" if support else "contradicted"
+    elif status == "missing":
+        status = "missing"
+
+    return RequirementEvidence(
+        requirement_id=current.requirement_id,
+        need=current.need,
+        status=status,
+        support_fact_ids=support,
+        contradictions=contradictions,
+        assignment_ids=assignment_ids,
+    )
+
+
+def classify_requirement_evidence(
+    requirements: Sequence[RequirementEvidence],
+) -> EvidenceStatus:
+    """Derive the question-level evidence indicator from explicit coverage."""
+
+    if not requirements:
+        raise ValueError("requirement ledger must not be empty")
+    if all(row.status == "supported" for row in requirements):
+        return "supported"
+    if any(
+        row.status in {"supported", "partial"} or row.support_fact_ids
+        for row in requirements
+    ):
+        return "partial"
+    return "best_effort"
 
 
 def _parse_usage(value: object) -> ResearchUsage:
@@ -368,6 +492,11 @@ def validate_evidence_packet(
         value.get("suggested_next_investigation"),
         "suggested_next_investigation",
     )
+    strategy_justified = value.get("suggested_strategy_justified")
+    if type(strategy_justified) is not bool:
+        raise ValueError("suggested_strategy_justified must be a boolean")
+    if strategy_justified and suggested is None:
+        raise ValueError("justified strategy requires a suggested investigation")
     usage = _parse_usage(value.get("usage"))
 
     if len(attempted) > limits.max_searches:
@@ -382,6 +511,8 @@ def validate_evidence_packet(
         raise ValueError(f"{status} packet requires an accepted fact")
     if status == "supported" and remaining_gap is not None:
         raise ValueError("supported packet cannot retain a remaining gap")
+    if status == "supported" and contradictions:
+        raise ValueError("supported packet cannot retain contradictions")
     if status in {"partial", "missing", "contradicted"} and remaining_gap is None:
         raise ValueError(f"{status} packet requires a remaining gap")
 
@@ -397,6 +528,7 @@ def validate_evidence_packet(
         contradictions=contradictions,
         remaining_gap=remaining_gap,
         suggested_next_investigation=suggested,
+        suggested_strategy_justified=strategy_justified,
         usage=usage,
     )
 
@@ -444,10 +576,14 @@ __all__ = [
     "QueryAttempt",
     "ResearchAnswer",
     "ResearchUsage",
+    "RequirementEvidence",
     "SearchOutcome",
     "SubresearcherLimits",
     "can_unlock_second_wave",
+    "classify_requirement_evidence",
+    "merge_requirement_evidence",
     "next_assignment_action",
+    "packet_has_semantic_progress",
     "validate_evidence_packet",
     "validate_research_answer",
 ]
