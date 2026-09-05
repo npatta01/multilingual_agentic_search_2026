@@ -565,15 +565,6 @@ def _zero_progress_payloads() -> list[dict[str, object]]:
             "closing_search_justification": "Try one final query.",
         },
         {
-            "status": "missing",
-            "accepted_fact_ids": [],
-            "candidate_updates": [],
-            "candidate_rejections": [],
-            "contradictions": [],
-            "remaining_gap": "The award name remains unsupported.",
-            "suggested_next_investigation": "Search the full corpus.",
-        },
-        {
             "answer": "Moon Award",
             "evidence_status": "best_effort",
             "cited_fact_ids": [],
@@ -732,7 +723,12 @@ def test_two_zero_progress_searches_stop_before_search_three(tmp_path: Path) -> 
     assert result.answer.answer == "Moon Award"
     assert result.answer.evidence_status == "best_effort"
     assert result.answer.cited_fact_ids == ()
-    assert len(provider.requests) == 7
+    assert len(provider.requests) == 6
+    assert all(
+        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        != "evidence_packet"
+        for request in provider.requests
+    )
 
 
 def test_cached_replay_makes_zero_provider_calls(tmp_path: Path) -> None:
@@ -1188,15 +1184,6 @@ def test_zero_progress_wave_cannot_unlock_second_wave(tmp_path: Path) -> None:
             "closing_search_justification": None,
         },
         {
-            "status": "missing",
-            "accepted_fact_ids": [],
-            "candidate_updates": [],
-            "candidate_rejections": [],
-            "contradictions": [],
-            "remaining_gap": "The award remains unsupported.",
-            "suggested_next_investigation": "Try a different source anchor.",
-        },
-        {
             "answer": "Moon Award",
             "evidence_status": "best_effort",
             "cited_fact_ids": [],
@@ -1231,6 +1218,11 @@ def test_zero_progress_wave_cannot_unlock_second_wave(tmp_path: Path) -> None:
     assert result.subresearchers == 1
     assert result.accepted_facts == ()
     assert result.answer.evidence_status == "best_effort"
+    assert all(
+        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        != "evidence_packet"
+        for request in provider.requests
+    )
 
 
 def test_coordinator_rejects_prior_state_that_exhausted_global_budget(

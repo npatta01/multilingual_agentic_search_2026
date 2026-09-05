@@ -1722,34 +1722,68 @@ def run_qid(
         query = reflection.next_query
 
     relevant_fact_ids = {
-        fact_id
-        for outcome in state.outcomes
-        for fact_id in outcome.new_support_fact_ids
+        str(fact["fact_id"])
+        for fact in all_facts
+        if fact.get("requirement_ids")
     }
-    packet_call = _structured_call(
-        response_name="evidence_packet",
-        response_type=PacketSynthesis,
-        system_prompt=_PACKET_SYSTEM,
-        user_prompt=_packet_prompt(
-            pool=pool,
-            assignment=assignment,
-            queries=attempted_queries,
-            documents=read_documents,
-            facts=all_facts,
-            reflections=reflections,
-        ),
-        max_tokens=3_200,
-        cache=cache,
-        provider_call=provider_call,
-        cost_budget=cost_budget,
-        payload_validator=partial(
-            _validate_packet_synthesis,
-            relevant_fact_ids=relevant_fact_ids,
-        ),
-    )
-    total_usage.add(packet_call)
-    worker_usage.add(packet_call)
-    synthesis = packet_call.payload
+    if relevant_fact_ids:
+        packet_call = _structured_call(
+            response_name="evidence_packet",
+            response_type=PacketSynthesis,
+            system_prompt=_PACKET_SYSTEM,
+            user_prompt=_packet_prompt(
+                pool=pool,
+                assignment=assignment,
+                queries=attempted_queries,
+                documents=read_documents,
+                facts=all_facts,
+                reflections=reflections,
+            ),
+            max_tokens=3_200,
+            cache=cache,
+            provider_call=provider_call,
+            cost_budget=cost_budget,
+            payload_validator=partial(
+                _validate_packet_synthesis,
+                relevant_fact_ids=relevant_fact_ids,
+            ),
+        )
+        total_usage.add(packet_call)
+        worker_usage.add(packet_call)
+        synthesis = packet_call.payload
+    else:
+        contradictions = tuple(
+            dict.fromkeys(
+                contradiction
+                for reflection in reflections
+                for contradiction in reflection.contradictions
+            )
+        )
+        remaining_gap = next(
+            (
+                reflection.remaining_gap
+                for reflection in reversed(reflections)
+                if reflection.remaining_gap.strip()
+            ),
+            "No new grounded evidence was recovered for this assignment.",
+        )
+        synthesis = PacketSynthesis(
+            status="contradicted" if contradictions else "missing",
+            accepted_fact_ids=(),
+            candidate_updates=tuple(
+                dict.fromkeys(
+                    update
+                    for reflection in reflections
+                    for update in reflection.candidate_updates
+                )
+            ),
+            candidate_rejections=(),
+            contradictions=contradictions,
+            remaining_gap=remaining_gap,
+            suggested_next_investigation=(
+                reflections[-1].next_query if reflections else None
+            ),
+        )
     _validate_packet_synthesis(
         synthesis,
         relevant_fact_ids=relevant_fact_ids,
