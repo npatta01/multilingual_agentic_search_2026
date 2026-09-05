@@ -43,6 +43,13 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The fixed-500 coordinated English regression is complete on the 18 cases
+  that the raw-query control did not mark answer-ready. Atomic subresearchers
+  recovered new grounded facts for 10 cases and moved 2 to internally
+  supported, but 16 remained partial and only 39 of 465 read documents yielded
+  accepted evidence. Retain it as a bounded recovery path, not an always-on
+  replacement. See
+  [`reports/experiments/mast-fixed500-agentic-english-regression-v2/notes.md`](reports/experiments/mast-fixed500-agentic-english-regression-v2/notes.md).
 - The generic evidence-obligation contract spike passed seven heterogeneous
   synthetic question shapes and a real zero-provider non-entity CLI smoke. It
   retains immutable intent, versioned needs with acceptance conditions,
@@ -70,10 +77,10 @@ estimate. The final holdout remains unopened.
   See [`reports/experiments/mast-agentic-doc-english-stress-v1/notes.md`](reports/experiments/mast-agentic-doc-english-stress-v1/notes.md).
 - Issue #13's reusable raw-query RAG implementation remains open and is not
   included in this documentation-only Issue #14 closure.
-- No holistic iterative-retrieval implementation is active. The retained
-  coverage-controller idea would need a separately authorized experiment with
-  source-language query realization, retrieval execution, stopping rules, and
-  end-to-end answer evaluation.
+- A bounded English iterative-retrieval implementation now exists, with fixed
+  candidate depth, isolated document extraction, compact worker packets, and
+  hard per-case budgets. It has not been promoted for multilingual use or as
+  the default English answer path.
 - All released English queries have now been consumed for exploratory
   development. The final holdout remains unopened.
 
@@ -90,19 +97,22 @@ estimate. The final holdout remains unopened.
   with a confidence interval crossing zero. Multilingual failures were often
   caused by candidate-depth and per-document passage caps rather than a proven
   global embedding failure. Nuggetization compressed evidence but did not
-  improve the observed answers over raw top-100.
+  improve the observed answers over raw top-100. Bounded subresearchers can
+  recover new evidence without placing raw documents in main context, but the
+  fixed-500 treatment's 8.4% useful-document yield is too low for default use.
 - **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
   translation as the primary query path. Do not promote the one-shot planner or
   nuggetization from the current evidence.
 - **Retained:** Qwen 8B with 2,048/256 passages as the single reversible
   retrieval baseline; Qwen 0.6B reranking; raw top-100 cited RAG as the answer
-  default; and evidence-coverage checking only as a future design candidate.
-  KaLM remains a saved challenger rather than a second production index.
+  default; and the fixed-500 subresearcher implementation only as an optional
+  bounded recovery path. KaLM remains a saved challenger rather than a second
+  production index.
 
 ## Next action
 
-Close Issue #14 after this documentation-only record merges. Handle Issue #13's
-raw-query RAG implementation separately. Do not start agentic retrieval from
-this closure: a future experiment must first freeze source-language follow-up
-queries, coverage and stopping rules, retrieval-recovery metrics, answer-quality
-metrics, call bounds, and cost caps.
+On fresh English questions, compare the retained focused-dense fixed-500 path
+with a stronger candidate-generation or ranking alternative. Promotion requires
+an end-to-end gain in valid-citation answer accuracy, with recovery, indicators,
+calls, latency, and total cost reported. Keep multilingual adaptation out of
+scope until the English retrieval and stopping policy is positive and frozen.
