@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import sys
+from types import ModuleType
+
 import numpy as np
 import pytest
 
+import mast_retrieval.models.qwen_reranker as reranker_module
 from mast_retrieval.models.qwen_reranker import (
     OFFICIAL_PREFIX,
     OFFICIAL_SUFFIX,
@@ -100,7 +104,48 @@ class SliceOnlyModel(FakeModel):
     def __call__(self, **inputs: object) -> object:
         self.calls += 1
         assert "input_ids" in inputs
+        assert inputs["logits_to_keep"] == 1
         return type("Output", (), {"logits": SliceOnlyLogits()})()
+
+
+class LengthScoreModel(FakeModel):
+    def __init__(self) -> None:
+        super().__init__()
+        self.batch_widths: list[int] = []
+
+    def __call__(self, **inputs: object) -> object:
+        self.calls += 1
+        ids = np.asarray(inputs["input_ids"])
+        mask = np.asarray(inputs["attention_mask"])
+        self.batch_widths.append(int(ids.shape[1]))
+        logits = np.zeros((len(ids), ids.shape[1], 3), dtype=np.float32)
+        logits[:, -1, 2] = mask.sum(axis=1) / 10.0
+        return type("Output", (), {"logits": logits})()
+
+
+class AvailableDevice:
+    def __init__(self, available: bool) -> None:
+        self.available = available
+
+    def is_available(self) -> bool:
+        return self.available
+
+
+class FakeTorchRuntime:
+    float16 = "float16"
+    float32 = "float32"
+
+    def __init__(
+        self,
+        *,
+        cuda_available: bool,
+        mps_available: bool,
+        hip_version: str | None = None,
+        cuda_version: str | None = None,
+    ) -> None:
+        self.cuda = AvailableDevice(cuda_available)
+        self.backends = type("Backends", (), {"mps": AvailableDevice(mps_available)})()
+        self.version = type("Version", (), {"hip": hip_version, "cuda": cuda_version})()
 
 
 def test_registry_contains_both_immutable_qwen3_reranker_pins() -> None:
@@ -194,6 +239,162 @@ def test_only_final_yes_no_logits_are_transferred_from_the_model() -> None:
 
     assert scores == pytest.approx([0.880797])
     assert model.calls == 1
+
+
+@pytest.mark.parametrize(
+    (
+        "torch_runtime",
+        "expected_device",
+        "expected_backend",
+        "expected_dtype",
+        "expected_batch",
+    ),
+    [
+        (
+            FakeTorchRuntime(
+                cuda_available=True, mps_available=False, hip_version="7.2"
+            ),
+            "cuda",
+            "rocm",
+            "float16",
+            4,
+        ),
+        (
+            FakeTorchRuntime(
+                cuda_available=True, mps_available=False, cuda_version="12.8"
+            ),
+            "cuda",
+            "cuda",
+            "float16",
+            4,
+        ),
+        (
+            FakeTorchRuntime(cuda_available=False, mps_available=True),
+            "mps",
+            "mps",
+            "float16",
+            4,
+        ),
+        (
+            FakeTorchRuntime(cuda_available=False, mps_available=False),
+            "cpu",
+            "cpu",
+            "float32",
+            1,
+        ),
+    ],
+)
+def test_auto_runtime_selects_a_portable_backend(
+    torch_runtime: FakeTorchRuntime,
+    expected_device: str,
+    expected_backend: str,
+    expected_dtype: str,
+    expected_batch: int,
+) -> None:
+    runtime = reranker_module.resolve_reranker_runtime(
+        "auto", torch_module=torch_runtime
+    )
+
+    assert runtime.device == expected_device
+    assert runtime.backend == expected_backend
+    assert runtime.dtype == expected_dtype
+    assert runtime.default_batch_size == expected_batch
+
+
+def test_explicit_unavailable_accelerator_is_rejected() -> None:
+    torch_runtime = FakeTorchRuntime(cuda_available=False, mps_available=False)
+
+    with pytest.raises(RuntimeError, match="requested reranker device cuda"):
+        reranker_module.resolve_reranker_runtime("cuda", torch_module=torch_runtime)
+
+
+def test_pretrained_loader_uses_resolved_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    torch_runtime = FakeTorchRuntime(
+        cuda_available=True,
+        mps_available=False,
+        hip_version="7.2",
+    )
+    torch_module = ModuleType("torch")
+    torch_module.float16 = torch_runtime.float16  # type: ignore[attr-defined]
+    torch_module.float32 = torch_runtime.float32  # type: ignore[attr-defined]
+    torch_module.cuda = torch_runtime.cuda  # type: ignore[attr-defined]
+    torch_module.backends = torch_runtime.backends  # type: ignore[attr-defined]
+    torch_module.version = torch_runtime.version  # type: ignore[attr-defined]
+    loader_kwargs: dict[str, object] = {}
+
+    class LoadedModel(FakeModel):
+        def __init__(self) -> None:
+            super().__init__()
+            self.moved_to: list[str] = []
+
+        def to(self, device: str) -> LoadedModel:
+            self.moved_to.append(device)
+            return self
+
+    loaded_model = LoadedModel()
+
+    class AutoTokenizer:
+        @classmethod
+        def from_pretrained(cls, *_: object, **__: object) -> FakeTokenizer:
+            return FakeTokenizer()
+
+    class AutoModelForCausalLM:
+        @classmethod
+        def from_pretrained(cls, *_: object, **kwargs: object) -> LoadedModel:
+            loader_kwargs.update(kwargs)
+            return loaded_model
+
+    transformers_module = ModuleType("transformers")
+    transformers_module.AutoTokenizer = AutoTokenizer  # type: ignore[attr-defined]
+    transformers_module.AutoModelForCausalLM = AutoModelForCausalLM  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "torch", torch_module)
+    monkeypatch.setitem(sys.modules, "transformers", transformers_module)
+
+    reranker = QwenReranker.from_pretrained(
+        reranker_module.RerankerSpec(
+            name="test",
+            model_id="fake/reranker",
+            revision="a" * 40,
+            max_input_tokens=64,
+        ),
+        device="auto",
+    )
+
+    assert reranker.device == "cuda"
+    assert reranker.batch_size == 4
+    assert reranker.length_bucketed
+    assert loaded_model.moved_to == ["cuda"]
+    assert loader_kwargs["dtype"] == "float16"
+    assert loader_kwargs["attn_implementation"] == "sdpa"
+
+
+def test_length_bucketing_reduces_padding_and_restores_input_score_order() -> None:
+    model = LengthScoreModel()
+    reranker = QwenReranker(
+        model_id="fake/reranker",
+        revision="a" * 40,
+        tokenizer=FakeTokenizer(),
+        model=model,
+        max_input_tokens=64,
+        batch_size=2,
+        length_bucketed=True,
+    )
+
+    scores = reranker.score_pairs(
+        "query",
+        [
+            "short",
+            "one two three four five six seven eight",
+            "one two three",
+            "one two three four five",
+        ],
+    )
+
+    assert model.batch_widths[0] < model.batch_widths[1]
+    assert scores[0] < scores[2] < scores[3] < scores[1]
+    assert reranker.last_stats.input_tokens[0] < reranker.last_stats.input_tokens[2]
 
 
 def test_mutable_revision_is_rejected_before_model_loading() -> None:

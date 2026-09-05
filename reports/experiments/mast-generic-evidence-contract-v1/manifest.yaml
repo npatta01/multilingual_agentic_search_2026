@@ -1,0 +1,89 @@
+experiment:
+  id: mast-generic-evidence-contract-v1
+  run_date: 2026-09-04
+  status: contract_spike_passed_adversarial_review_cache_retention_gap
+  phase: experiment
+  language_scope: English only
+  hypothesis: A generic evidence-obligation state can support heterogeneous question forms without candidate-specific core state or raw-document controller context.
+
+contract:
+  schema: generic-evidence-obligation-v1
+  original_query_first: true
+  global_maximum_searches: 8
+  global_maximum_documents: 40
+  documents_per_batch: 5
+  hard_search_limit_per_obligation: null
+  zero_evidence_batches_before_strategy_change: 2
+  immutable_original_intent: true
+  versioned_obligations: true
+  obligation_acceptance_conditions: true
+  evidence_relations: [support, contradict, qualify]
+  evidence_relations_persisted_in_state: true
+  evidence_provenance_bound_to_selected_documents: true
+  contradiction_cannot_settle_as_supported: true
+  checkpoint_json_round_trip: true
+  checkpoint_budget_snapshot: true
+  hard_safety_ceilings: true
+  grounded_derivations: true
+  candidate_specific_core_state: false
+  raw_documents_in_controller: false
+  terminal_evidence_statuses: [supported, partial, best_effort]
+
+inputs:
+  benchmark_queries_consumed: 0
+  provider_calls: 0
+  retrieval_calls: 0
+  synthetic_tabletop_cases: 7
+  stored_calibration_qid: en-1174
+  stored_calibration_documents: 5
+  stored_calibration_facts: 10
+
+verification:
+  focused_and_compatibility_tests_passed: 81
+  generic_contract_test_functions: 27
+  adversarial_contract_review_findings_repaired: true
+  independent_review_critical_findings: 0
+  independent_review_important_findings: 0
+  full_suite_tests_passed: 390
+  full_suite_tests_skipped: 1
+  non_entity_cli_smoke: passed
+  non_entity_cli_smoke_evidence_items: 2
+  non_entity_cli_smoke_grounded_derivations: 1
+  tabletop_cases_passed: 7
+  stored_calibration_facts_revalidated: 10
+  stored_calibration_validator_rejections: 0
+  historical_answer_hash_matches: true
+  historical_packet_hash_matches: true
+  credential_free_llm_replay: blocked_cache_miss
+  credential_free_replay_provider_calls: 0
+  cache_gap_diagnosis: The historical replay recorded nine cache hits, but the current exact assignment identities are absent from both the available L1 and private L2; the old local cache and unrecorded request details prevent stronger attribution.
+
+cost:
+  provider_usd: 0.0
+  retrieval_usd: 0.0
+  total_usd: 0.0
+
+decision:
+  outcome: retain_contract_and_run_bounded_model_operated_gate
+  retain:
+    - immutable intent plus versioned evidence obligations
+    - acceptance conditions and evidence relations
+    - optional grounded derivations
+    - complete attempt ledger and global budget
+    - optional entity-specific strategy
+  do_not_claim:
+    - LLM policy reliability
+    - retrieval improvement
+    - benchmark accuracy improvement
+    - successful durable cache replay
+  implementation_slice_ready: true
+
+privacy:
+  plaintext_benchmark_queries_committed: false
+  raw_documents_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+
+artifacts:
+  private_tabletop: artifacts/private/generic-evidence-loop-prototype/
+  stored_calibration: artifacts/private/focused-dense-subresearcher-failures-v1/en-1174/

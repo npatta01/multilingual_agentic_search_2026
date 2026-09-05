@@ -619,6 +619,50 @@ def test_run_qid_reflects_each_round_and_unlocks_grounded_third_search(
     assert len(list((tmp_path / "run").glob("search-*/reflection.json"))) == 3
 
 
+def test_run_qid_uses_injected_searcher_for_each_reflected_query(
+    tmp_path: Path,
+) -> None:
+    pool = _runtime_pool()
+    calls: list[tuple[str, set[str], int]] = []
+
+    def search(
+        value: object,
+        query: str,
+        *,
+        seen_docids: set[str],
+        limit: int,
+    ) -> tuple[object, ...]:
+        assert value is pool
+        calls.append((query, set(seen_docids), limit))
+        return RUNNER.select_cached_documents(
+            pool,
+            query,
+            seen_docids=seen_docids,
+            limit=limit,
+        )
+
+    result = run_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=_OrderedProvider(_progress_payloads()),
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+        document_search=search,
+    )
+
+    assert result.packet.usage.searches == 3
+    assert [query for query, _seen, _limit in calls] == [
+        "alpha proof funding award",
+        "beta evidence award",
+        "gamma proof Moon Award",
+    ]
+    assert [limit for _query, _seen, limit in calls] == [1, 1, 1]
+    assert calls[0][1] == {"D0"}
+    assert calls[1][1] == {"D0", "D1"}
+    assert calls[2][1] == {"D0", "D1", "D2"}
+
+
 def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -> None:
     provider = _OrderedProvider(_progress_payloads())
     cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")

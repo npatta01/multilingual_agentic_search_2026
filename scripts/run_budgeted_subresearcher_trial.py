@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import httpx
 import msgspec
@@ -91,6 +91,19 @@ class CachedDocument:
     passage_ids: tuple[str, ...]
     passages: tuple[Passage, ...]
     extraction_scope: str = "cached_passage_bundle"
+
+
+class DocumentSearch(Protocol):
+    """Resolve one focused query into a bounded set of unseen documents."""
+
+    def __call__(
+        self,
+        pool: CachedPassagePool,
+        query: str,
+        *,
+        seen_docids: set[str],
+        limit: int,
+    ) -> tuple[CachedDocument, ...]: ...
 
 
 class AssignmentPlan(msgspec.Struct, frozen=True):
@@ -1290,6 +1303,7 @@ def run_qid(
     provider_call: ProviderCall,
     cost_budget: CostBudget,
     limits: SubresearcherLimits = DEFAULT_SUBRESEARCHER_LIMITS,
+    document_search: DocumentSearch | None = None,
 ) -> TrialResult:
     """Run one main-researcher assignment and its bounded internal loop."""
 
@@ -1335,6 +1349,7 @@ def run_qid(
     reflections: list[WorkerReflection] = []
     seen_docids = set(pool.original_documents)
     query = assignment.initial_query
+    search_documents = document_search or select_cached_documents
 
     while next_assignment_action(state, limits) == "search":
         search_number = len(state.outcomes) + 1
@@ -1342,7 +1357,7 @@ def run_qid(
         document_limit = min(limits.documents_per_search, remaining_documents)
         if document_limit <= 0:
             break
-        selected = select_cached_documents(
+        selected = search_documents(
             pool,
             query,
             seen_docids=seen_docids,

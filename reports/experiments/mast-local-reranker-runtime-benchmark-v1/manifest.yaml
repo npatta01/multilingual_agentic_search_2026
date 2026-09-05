@@ -1,0 +1,162 @@
+experiment:
+  id: mast-local-reranker-runtime-benchmark-v1
+  run_date: 2026-09-04
+  status: completed_negative_vllm_gate
+  track: english_agentic_retrieval
+  languages: [en]
+  hypothesis: A supported ROCm vLLM pooling runtime will reduce local Qwen3 reranking latency without materially changing the selected evidence.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 1
+  query_ids: [en-174]
+  query_selection: consumed English calibration case with a saved focused-retrieval candidate set
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  candidate_counts_tested: [64, 500]
+  evaluation_is_unbiased: false
+  organizer_gold_used: false
+
+system:
+  code_revision: c48c29dbbf78bbfcda605aa09eea9065c87af20c
+  benchmark_runner_sha256: ac5f88998340191a73ad523b75f5af389baa9382cb49a7e52ad78cf55d71d587
+  host: npatta01-framework
+  accelerator: AMD Ryzen AI MAX+ 395 Radeon 8060S
+  accelerator_architecture: gfx1151
+  model: Qwen/Qwen3-Reranker-0.6B
+  model_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  maximum_input_tokens: 4096
+  reference_runtime: RTX A6000 Transformers reranker output
+  transformers_runtime:
+    image: localhost/mast-issue7-rocm:20260823
+    image_digest: sha256:d5b76bb0ea6ddbea254ead8250b0f867561bcdf44bcadbd7746a365410a5bfdc
+    torch: 2.10.0+rocm7.2.4
+    attention: pytorch_sdpa
+    dtype: float16
+    aotriton_experimental: true
+    length_bucketed: true
+  vllm_runtime:
+    image: docker.io/vllm/vllm-openai-rocm:latest
+    image_digest: sha256:3832d79d9e514ce2e072580689da078726454596d833c8ab803f29f3cea5ea28
+    vllm: 0.24.0
+    torch: 2.11.0
+    rocm: 7.2
+    dtype: float16
+    official_qwen3_reranker_template_passed_per_score_call: true
+    custom_rocm_paged_attention_available: false
+    attention_fallback: triton
+  controls:
+    network_disabled: true
+    hugging_face_offline: true
+    cached_model_reused: true
+    one_warmup_excluded_from_timing: true
+    identical_candidate_identity_verified: true
+    raw_text_recorded_in_benchmark_output: false
+  portable_runtime_policy:
+    engine: transformers
+    device_selection: auto
+    nvidia: pytorch_cuda
+    amd: pytorch_cuda_over_rocm
+    apple_silicon: pytorch_mps
+    fallback: pytorch_cpu
+    accelerator_dtype: float16
+    cpu_dtype: float32
+    accelerator_default_batch_size: 4
+    cpu_default_batch_size: 1
+    vendor_specific_environment_settings_in_application_code: false
+
+results:
+  batch_size_screen_64_passages:
+    transformers_batch_4:
+      warm_seconds: 11.5755
+      pairs_per_second: 5.5289
+      model_load_seconds: 1.2871
+      peak_gpu_memory_gb: 2.5428
+      reference_top_50_overlap: 50
+    transformers_batch_8:
+      warm_seconds: 11.8851
+      pairs_per_second: 5.3849
+      model_load_seconds: 1.0115
+      peak_gpu_memory_gb: 3.8103
+      reference_top_50_overlap: 50
+    transformers_batch_16:
+      warm_seconds: 12.6106
+      pairs_per_second: 5.0751
+      model_load_seconds: 0.9982
+      peak_gpu_memory_gb: 6.3465
+      reference_top_50_overlap: 50
+    selected_batch_size: 4
+  confirmation_500_passages:
+    candidate_identity_sha256: d1a90fcf7195867b542d5f335211e6e205b3a61762cacf4ade370c810588f551
+    transformers_batch_4:
+      warm_seconds: 96.0394
+      startup_plus_warm_seconds: 97.3828
+      pairs_per_second: 5.2062
+      peak_gpu_memory_gb: 2.5423
+      maximum_absolute_score_difference: 0.0035567
+      mean_absolute_score_difference: 0.0000254
+      reference_top_5_overlap: 5
+      reference_top_10_overlap: 10
+      reference_top_20_overlap: 20
+      reference_top_50_overlap: 50
+    vllm:
+      warm_seconds: 79.4335
+      startup_plus_warm_seconds: 120.1861
+      pairs_per_second: 6.2946
+      model_load_seconds: 40.7526
+      maximum_absolute_score_difference: 0.1004462
+      mean_absolute_score_difference: 0.0007659
+      reference_top_5_overlap: 5
+      reference_top_10_overlap: 10
+      reference_top_20_overlap: 18
+      reference_top_50_overlap: 39
+    vllm_warm_speedup_percent: 17.29
+    transformers_end_to_end_speedup_percent: 18.97
+  integrated_rocm_smoke:
+    status: passed
+    candidate_count: 8
+    resolved_backend: rocm
+    resolved_device: cuda
+    batch_size: 4
+    length_bucketed: true
+    maximum_absolute_score_difference: 0.0003508
+    reference_top_5_overlap: 5
+    raw_text_recorded: false
+
+cost:
+  provider_calls: 0
+  model_usd: 0.0
+  cloud_compute_usd: 0.0
+  local_compute_usd: 0.0
+
+artifacts:
+  private_local: artifacts/private/local-reranker-runtime-benchmark-v1
+  transformers_64_batch_4_sha256: c7d3d2be94d056162ae02d44831d38106a6d81880ae407047b7fe6a948bc5925
+  transformers_64_batch_8_sha256: 58a6c1433d74bd58244a07be3816e06fff9cfa98a8eb126906159480e9e312e4
+  transformers_64_batch_16_sha256: ca6f70f66cd925d895f31b5f9c1b0597d25e03ef6f4b75936c28fd2a812b86c6
+  transformers_500_batch_4_sha256: 7048333adffef6e4744e7e2d689b4642e72985df929e25eae865f9d7950bdc62
+  vllm_64_sha256: 9ab1e2ed52d6fa8a2e58173bac5f194f9da4e29087f9fa39ce904cf412aefc80
+  vllm_500_sha256: 7c89f3db721567193478289783694ac1311dbfa16985aff11f6da9118628dd61
+
+decision:
+  outcome: retain_transformers_batch_4_as_local_default
+  use_vllm_as_canonical_reranker: false
+  reason: vLLM improved warm throughput but was slower from process start and changed eleven members of the reference top 50.
+  current_candidate_cap: 500
+  portable_transformers_policy_implemented: true
+  revisit_vllm_when: score parity is understood and the engine can remain resident across searches
+
+limitations:
+  single_query_candidate_distribution: true
+  consumed_calibration_case: true
+  vllm_compile_cache_cold: true
+  vllm_resident_multi_query_throughput_not_measured: true
+  answer_quality_delta_not_measured: true
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  extracted_facts_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

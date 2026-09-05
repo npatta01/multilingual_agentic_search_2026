@@ -1,0 +1,1054 @@
+#!/usr/bin/env python3
+"""Run fixed-500 full-corpus recovery on unresolved English questions."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import math
+import sys
+import time
+import warnings
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from mast_retrieval.agentic_search import (
+    FIXED_RERANK_PASSAGES,
+    rerank_fixed_passages,
+)
+from mast_retrieval.artifact_store import ArtifactStore, ArtifactStoreRemoteError
+from mast_retrieval.embedding import load_validated_passages
+from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.models.hf_embedding import (
+    load_embedding_model,
+    load_model_registry,
+)
+from mast_retrieval.models.qwen_reranker import (
+    QwenReranker,
+    resolve_reranker_runtime,
+)
+from mast_retrieval.query_embedding_cache import (
+    QueryEmbeddingCache,
+    QueryEmbeddingIdentity,
+)
+from mast_retrieval.quick_screen import rank_exact_manifests
+from mast_retrieval.rag import CostBudget
+from mast_retrieval.reranking import Reranker
+from mast_retrieval.subresearch import SubresearcherLimits
+from mast_retrieval.types import Passage, ScoredPassage
+
+if TYPE_CHECKING:
+    from scripts.run_budgeted_subresearcher_trial import (
+        CachedDocument,
+        CachedPassagePool,
+        OriginalFact,
+    )
+
+
+def _load_budget_runner() -> Any:
+    path = Path(__file__).with_name("run_budgeted_subresearcher_trial.py")
+    spec = importlib.util.spec_from_file_location("fixed500_budget_runner", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("could not load the budgeted subresearcher runner")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+BUDGET = _load_budget_runner()
+
+SCHEMA = "mast-fixed500-agentic-english-regression-v1"
+EXPECTED_ENGLISH_QUERIES = 50
+EXPECTED_INDEX_SHARDS = 7
+DEFAULT_MAX_COST_USD = 2.0
+
+DenseCandidates = Callable[[str], Sequence[ScoredPassage]]
+DocumentPassages = Callable[[set[str]], Mapping[str, Sequence[Passage]]]
+
+
+def _canonical_json(value: object) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def _sha256_bytes(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def _sha256_text(value: str) -> str:
+    return _sha256_bytes(value.encode("utf-8"))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_object(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid JSON object: {path}") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"expected JSON object: {path}")
+    return value
+
+
+def _passage_payload(passage: Passage) -> dict[str, Any]:
+    return {
+        "passage_id": passage.passage_id,
+        "docid": passage.docid,
+        "ordinal": passage.ordinal,
+        "start_char": passage.start_char,
+        "end_char": passage.end_char,
+        "text": passage.text,
+        "text_sha256": passage.text_sha256,
+    }
+
+
+def _passage_from_payload(value: object) -> Passage:
+    if not isinstance(value, Mapping):
+        raise ValueError("checkpoint passage is invalid")
+    passage = Passage(
+        passage_id=str(value.get("passage_id", "")),
+        docid=str(value.get("docid", "")),
+        ordinal=int(value.get("ordinal", -1)),
+        start_char=int(value.get("start_char", -1)),
+        end_char=int(value.get("end_char", -1)),
+        text=str(value.get("text", "")),
+        text_sha256=str(value.get("text_sha256", "")),
+    )
+    if (
+        not passage.passage_id
+        or not passage.docid
+        or passage.ordinal < 0
+        or passage.start_char < 0
+        or passage.end_char < passage.start_char
+        or not passage.text
+        or _sha256_text(passage.text) != passage.text_sha256
+    ):
+        raise ValueError("checkpoint passage provenance is invalid")
+    return passage
+
+
+class Fixed500DocumentSearch:
+    """Adapt fixed passage reranking to the subresearcher's document callback."""
+
+    def __init__(
+        self,
+        *,
+        run_dir: Path,
+        dense_candidates: DenseCandidates,
+        reranker: Reranker,
+        document_passages: DocumentPassages,
+    ) -> None:
+        self.run_dir = Path(run_dir)
+        BUDGET.ensure_ignored_path(self.run_dir)
+        self.dense_candidates = dense_candidates
+        self.reranker = reranker
+        self.document_passages = document_passages
+        self._search_counts: dict[str, int] = {}
+        self.searches_executed = 0
+        self.checkpoint_hits = 0
+        self.reranker_pairs = 0
+        self.search_seconds = 0.0
+
+    def _next_path(self, qid: str) -> Path:
+        number = self._search_counts.get(qid, 0) + 1
+        self._search_counts[qid] = number
+        return self.run_dir / qid / f"search-{number:02d}" / "documents.json"
+
+    @staticmethod
+    def _seen_sha256(seen_docids: set[str]) -> str:
+        return _sha256_bytes(_canonical_json(sorted(seen_docids)))
+
+    def _load_checkpoint(
+        self,
+        path: Path,
+        *,
+        qid: str,
+        query_sha256: str,
+        seen_sha256: str,
+        limit: int,
+    ) -> tuple[CachedDocument, ...] | None:
+        if not path.exists():
+            return None
+        value = _read_object(path)
+        if (
+            value.get("schema") != SCHEMA
+            or value.get("status") != "documents_prepared"
+            or value.get("qid") != qid
+            or value.get("query_sha256") != query_sha256
+            or value.get("seen_docids_sha256") != seen_sha256
+            or value.get("candidate_count") != FIXED_RERANK_PASSAGES
+            or value.get("document_limit") != limit
+        ):
+            raise RuntimeError("fixed-500 document checkpoint does not match inputs")
+        raw_documents = value.get("documents")
+        if not isinstance(raw_documents, list):
+            raise ValueError("checkpoint documents are invalid")
+        documents: list[CachedDocument] = []
+        for raw in raw_documents:
+            if not isinstance(raw, Mapping):
+                raise ValueError("checkpoint document is invalid")
+            passages_raw = raw.get("passages")
+            if not isinstance(passages_raw, list) or not passages_raw:
+                raise ValueError("checkpoint document passages are invalid")
+            passages = tuple(_passage_from_payload(row) for row in passages_raw)
+            docid = str(raw.get("docid", ""))
+            if not docid or any(row.docid != docid for row in passages):
+                raise ValueError("checkpoint document provenance is invalid")
+            best_passage_id = str(raw.get("best_passage_id", ""))
+            if best_passage_id not in {row.passage_id for row in passages}:
+                raise ValueError("checkpoint best passage is unavailable")
+            raw_score = raw.get("score")
+            if (
+                isinstance(raw_score, bool)
+                or not isinstance(raw_score, (int, float))
+                or not math.isfinite(float(raw_score))
+            ):
+                raise ValueError("checkpoint document score is invalid")
+            documents.append(
+                BUDGET.CachedDocument(
+                    docid=docid,
+                    source_locator=str(raw.get("source_locator", docid)),
+                    score=float(raw_score),
+                    best_passage_id=best_passage_id,
+                    passage_ids=tuple(row.passage_id for row in passages),
+                    passages=passages,
+                    extraction_scope="fixed500_full_document",
+                )
+            )
+        return tuple(documents)
+
+    def __call__(
+        self,
+        pool: CachedPassagePool,
+        query: str,
+        *,
+        seen_docids: set[str],
+        limit: int,
+    ) -> tuple[CachedDocument, ...]:
+        path = self._next_path(pool.qid)
+        query_sha256 = _sha256_text(query)
+        seen_sha256 = self._seen_sha256(seen_docids)
+        cached = self._load_checkpoint(
+            path,
+            qid=pool.qid,
+            query_sha256=query_sha256,
+            seen_sha256=seen_sha256,
+            limit=limit,
+        )
+        if cached is not None:
+            self.checkpoint_hits += 1
+            return cached
+
+        started = time.monotonic()
+        result = rerank_fixed_passages(
+            query,
+            self.dense_candidates(query),
+            self.reranker,
+            seen_docids=seen_docids,
+            document_limit=limit,
+        )
+        selected_docids = {row.docid for row in result.selected_documents}
+        passage_map = self.document_passages(selected_docids)
+        if set(passage_map) != selected_docids:
+            raise ValueError(
+                "document loader did not return exactly selected documents"
+            )
+
+        documents: list[CachedDocument] = []
+        payload_documents: list[dict[str, Any]] = []
+        for selected in result.selected_documents:
+            passages = tuple(passage_map[selected.docid])
+            if not passages or any(row.docid != selected.docid for row in passages):
+                raise ValueError("loaded document passages are invalid")
+            if selected.best_passage.passage_id not in {
+                row.passage_id for row in passages
+            }:
+                raise ValueError("best reranked passage is absent from full document")
+            document = BUDGET.CachedDocument(
+                docid=selected.docid,
+                source_locator=selected.docid,
+                score=selected.reranker_score,
+                best_passage_id=selected.best_passage.passage_id,
+                passage_ids=tuple(row.passage_id for row in passages),
+                passages=passages,
+                extraction_scope="fixed500_full_document",
+            )
+            documents.append(document)
+            payload_documents.append(
+                {
+                    "docid": document.docid,
+                    "source_locator": document.source_locator,
+                    "score": document.score,
+                    "best_passage_id": document.best_passage_id,
+                    "passages": [_passage_payload(row) for row in passages],
+                }
+            )
+        BUDGET._checkpoint(
+            path,
+            {
+                "schema": SCHEMA,
+                "status": "documents_prepared",
+                "qid": pool.qid,
+                "query_sha256": query_sha256,
+                "seen_docids_sha256": seen_sha256,
+                "candidate_count": result.candidate_count,
+                "document_limit": limit,
+                "documents": payload_documents,
+            },
+        )
+        self.searches_executed += 1
+        self.reranker_pairs += result.candidate_count
+        self.search_seconds += time.monotonic() - started
+        return tuple(documents)
+
+    def sanitized_metrics(self) -> dict[str, int | float]:
+        return {
+            "searches_executed": self.searches_executed,
+            "checkpoint_hits": self.checkpoint_hits,
+            "reranker_pairs": self.reranker_pairs,
+            "search_seconds": self.search_seconds,
+        }
+
+
+class LocalFullCorpusRuntime:
+    """Lazy, cache-aware dense retrieval and portable Transformers reranking."""
+
+    def __init__(
+        self,
+        *,
+        index_inputs_path: Path,
+        device: str = "auto",
+        artifact_store: ArtifactStore | None = None,
+    ) -> None:
+        self.index_inputs_path = Path(index_inputs_path)
+        self.index = _read_object(self.index_inputs_path)
+        raw_shards = self.index.get("shards")
+        if not isinstance(raw_shards, list) or len(raw_shards) != 7:
+            raise ValueError("full index must contain exactly seven shards")
+        self.raw_shards = tuple(raw_shards)
+        self.runtime = resolve_reranker_runtime(device)
+        self.store = artifact_store or ArtifactStore.from_env()
+        self.embedding_cache = QueryEmbeddingCache(
+            self.store,
+            namespace=self.store.namespace,
+        )
+        self._shards: tuple[tuple[Path, tuple[Passage, ...]], ...] | None = None
+        self._documents: dict[str, tuple[Passage, ...]] | None = None
+        self._embedding_model: Any | None = None
+        self._reranker: QwenReranker | None = None
+        self.embedding_cache_hits = 0
+        self.embedding_cache_misses = 0
+        self.dense_seconds = 0.0
+
+    @property
+    def reranker(self) -> QwenReranker:
+        if self._reranker is None:
+            self._reranker = QwenReranker.from_registry(
+                "qwen3_0_6b",
+                max_input_tokens=4096,
+                device=self.runtime.device,
+            )
+        return self._reranker
+
+    def _load_shards(self) -> tuple[tuple[Path, tuple[Passage, ...]], ...]:
+        if self._shards is not None:
+            return self._shards
+        loaded: list[tuple[Path, tuple[Passage, ...]]] = []
+        for raw in self.raw_shards:
+            if not isinstance(raw, Mapping):
+                raise ValueError("full-index shard record is invalid")
+            manifest = Path(str(raw.get("embedding_manifest_path", "")))
+            passage_path = Path(str(raw.get("passage_path", "")))
+            if not manifest.is_file() or not passage_path.is_file():
+                raise ValueError("full-index shard artifact is unavailable")
+            loaded.append(
+                (manifest, tuple(load_validated_passages(passage_path)))
+            )
+        self._shards = tuple(loaded)
+        return self._shards
+
+    def _embedding_identity(self, query: str) -> QueryEmbeddingIdentity:
+        spec = load_model_registry()["qwen3_8b"]
+        dtype = "float16" if self.runtime.device != "cpu" else "float32"
+        if spec.dimension is None:
+            raise ValueError("Qwen embedding dimension is missing from registry")
+        return QueryEmbeddingIdentity(
+            model_id=spec.model_id,
+            model_revision=spec.revision,
+            tokenizer_revision=spec.tokenizer_revision or spec.revision,
+            query_instruction=spec.query_instruction,
+            query_template=spec.query_template
+            or "Instruct: {instruction}\nQuery: {text}",
+            normalize=spec.normalize,
+            inference_dtype=dtype,
+            model_batch_size=spec.batch_size,
+            dimension=spec.dimension,
+            output_dtype="float32",
+            text_sha256=(_sha256_text(query),),
+        )
+
+    def _query_vector(self, query: str) -> np.ndarray:
+        identity = self._embedding_identity(query)
+        try:
+            cached = self.embedding_cache.read(identity)
+        except ArtifactStoreRemoteError:
+            cached = None
+            warnings.warn(
+                "remote query-embedding cache unavailable; continuing with L1/model",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        if cached is not None:
+            self.embedding_cache_hits += 1
+            return cached
+        self.embedding_cache_misses += 1
+        if self._embedding_model is None:
+            import torch  # type: ignore[import-not-found]
+
+            dtype = (
+                torch.float16
+                if self.runtime.device != "cpu"
+                else torch.float32
+            )
+            inference_dtype = (
+                "float16" if self.runtime.device != "cpu" else "float32"
+            )
+            self._embedding_model = load_embedding_model(
+                "qwen3_8b",
+                device=self.runtime.device,
+                dtype=dtype,
+                inference_dtype=inference_dtype,
+                batch_size=4,
+            )
+        vectors = np.asarray(
+            self._embedding_model.embed_queries([query]),
+            dtype=np.float32,
+        )
+        self.embedding_cache.write(identity, vectors)
+        return vectors
+
+    def dense_candidates(self, query: str) -> tuple[ScoredPassage, ...]:
+        started = time.monotonic()
+        rankings = rank_exact_manifests(
+            self._query_vector(query),
+            self._load_shards(),
+            top_documents=500,
+            passages_per_document=8,
+            device="cpu",
+            query_batch_size=1,
+            normalized=True,
+        )
+        if len(rankings) != 1:
+            raise ValueError("dense retrieval did not return one query ranking")
+        candidates = [
+            passage
+            for document in rankings[0]
+            for passage in document.passages
+        ]
+        candidates.sort(
+            key=lambda row: (-row.score, row.passage.passage_id)
+        )
+        self.dense_seconds += time.monotonic() - started
+        if len(candidates) < FIXED_RERANK_PASSAGES:
+            raise ValueError("dense retrieval returned fewer than 500 passages")
+        return tuple(candidates)
+
+    def document_passages(
+        self, docids: set[str]
+    ) -> dict[str, tuple[Passage, ...]]:
+        if self._documents is None:
+            rows: dict[str, list[Passage]] = {}
+            for _manifest, passages in self._load_shards():
+                for passage in passages:
+                    rows.setdefault(passage.docid, []).append(passage)
+            self._documents = {
+                docid: tuple(
+                    sorted(
+                        passages,
+                        key=lambda row: (
+                            row.ordinal,
+                            row.start_char,
+                            row.passage_id,
+                        ),
+                    )
+                )
+                for docid, passages in rows.items()
+            }
+        missing = docids.difference(self._documents)
+        if missing:
+            raise ValueError("selected document is absent from corpus passages")
+        return {docid: self._documents[docid] for docid in docids}
+
+    def sanitized_metrics(self) -> dict[str, Any]:
+        reranker_stats = (
+            self._reranker.last_stats.as_dict()
+            if self._reranker is not None
+            else None
+        )
+        return {
+            "backend": self.runtime.backend,
+            "device": self.runtime.device,
+            "embedding_cache_hits": self.embedding_cache_hits,
+            "embedding_cache_misses": self.embedding_cache_misses,
+            "dense_seconds": self.dense_seconds,
+            "latest_reranker_stats": reranker_stats,
+        }
+
+def _query_rows(path: Path) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict):
+            raise ValueError("English query row must be an object")
+        qid = value.get("qid")
+        query = value.get("query")
+        if (
+            not isinstance(qid, str)
+            or not qid.startswith("en-")
+            or not isinstance(query, str)
+            or not query.strip()
+        ):
+            raise ValueError("English query row is invalid")
+        rows.append({"qid": qid, "query": query})
+    if len(rows) != EXPECTED_ENGLISH_QUERIES:
+        raise ValueError("regression requires exactly 50 English queries")
+    if len({row["qid"] for row in rows}) != len(rows):
+        raise ValueError("English query IDs must be unique")
+    return rows
+
+
+def _query_rows_from_state(state: Mapping[str, Any]) -> list[dict[str, str]]:
+    items = state.get("items")
+    if not isinstance(items, list):
+        raise ValueError("prior state items are invalid")
+    rows: list[dict[str, str]] = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            raise ValueError("prior state item is invalid")
+        qid = item.get("qid")
+        query = item.get("question")
+        if (
+            not isinstance(qid, str)
+            or not qid.startswith("en-")
+            or not isinstance(query, str)
+            or not query.strip()
+            or item.get("question_sha256") != _sha256_text(query)
+        ):
+            raise ValueError("prior state English query is invalid")
+        rows.append({"qid": qid, "query": query})
+    if len(rows) != EXPECTED_ENGLISH_QUERIES:
+        raise ValueError("regression requires exactly 50 English queries")
+    if len({row["qid"] for row in rows}) != len(rows):
+        raise ValueError("English query IDs must be unique")
+    return rows
+
+
+def _incremental_pool_from_state(
+    base: CachedPassagePool,
+    state_item: Mapping[str, Any],
+) -> CachedPassagePool:
+    """Carry prior grounded facts and the full read-document ledger forward."""
+
+    if state_item.get("qid") != base.qid:
+        raise ValueError("prior state item does not match cached pool")
+    raw_documents = state_item.get("documents")
+    if not isinstance(raw_documents, list):
+        raise ValueError("prior state documents are invalid")
+    allowed_requirements = {
+        row.requirement_id for row in base.original_requirements
+    }
+    documents: list[str] = []
+    facts: list[OriginalFact] = []
+    fact_ids: set[str] = set()
+    for raw_document in raw_documents:
+        if not isinstance(raw_document, Mapping):
+            raise ValueError("prior state document is invalid")
+        round_number = raw_document.get("round")
+        document_rank = raw_document.get("doc_rank")
+        docid = raw_document.get("docid")
+        if (
+            type(round_number) is not int
+            or round_number <= 0
+            or type(document_rank) is not int
+            or document_rank <= 0
+            or not isinstance(docid, str)
+            or not docid
+        ):
+            raise ValueError("prior state document provenance is invalid")
+        if docid not in documents:
+            documents.append(docid)
+        raw_facts = raw_document.get("facts", [])
+        if not isinstance(raw_facts, list):
+            raise ValueError("prior state facts are invalid")
+        for raw_fact in raw_facts:
+            if not isinstance(raw_fact, Mapping):
+                raise ValueError("prior state fact is invalid")
+            local_id = raw_fact.get("fact_id")
+            claim = raw_fact.get("claim")
+            quote = raw_fact.get("exact_quote")
+            passage_id = raw_fact.get("passage_id")
+            links = raw_fact.get("requirement_ids")
+            if (
+                not isinstance(local_id, str)
+                or not local_id
+                or not isinstance(claim, str)
+                or not claim.strip()
+                or not isinstance(quote, str)
+                or not quote.strip()
+                or not isinstance(passage_id, str)
+                or not passage_id
+                or not isinstance(links, list)
+                or any(not isinstance(link, str) or not link for link in links)
+                or not set(links) <= allowed_requirements
+            ):
+                raise ValueError("prior state fact provenance is invalid")
+            fact_id = f"R{round_number}D{document_rank}{local_id}"
+            if fact_id in fact_ids:
+                raise ValueError("prior state fact IDs are duplicated")
+            facts.append(
+                BUDGET.OriginalFact(
+                    fact_id=fact_id,
+                    claim=claim.strip(),
+                    exact_quote=quote.strip(),
+                    passage_id=passage_id,
+                    requirement_ids=tuple(links),
+                )
+            )
+            fact_ids.add(fact_id)
+    return replace(
+        base,
+        original_fact_ids=tuple(fact.fact_id for fact in facts),
+        original_documents=tuple(documents),
+        original_facts=tuple(facts),
+    )
+
+
+def load_incremental_pool(
+    prior_run: Path, qid: str
+) -> CachedPassagePool:
+    """Load one unresolved case with every prior grounded fact and read doc."""
+
+    base = BUDGET.load_cached_passage_pool(prior_run, qid)
+    state = _read_object(prior_run / "state.json")
+    items = state.get("items")
+    if not isinstance(items, list):
+        raise ValueError("prior state items are invalid")
+    matches = [
+        item
+        for item in items
+        if isinstance(item, Mapping) and item.get("qid") == qid
+    ]
+    if len(matches) != 1:
+        raise ValueError("prior state must contain one matching qid")
+    return _incremental_pool_from_state(base, matches[0])
+
+
+def _treatment_qids(
+    state: Mapping[str, Any], query_qids: Sequence[str]
+) -> tuple[str, ...]:
+    items = state.get("items")
+    if not isinstance(items, list) or any(not isinstance(row, dict) for row in items):
+        raise ValueError("prior state items are invalid")
+    by_qid = {str(row.get("qid")): row for row in items}
+    if len(by_qid) != len(items) or set(by_qid) != set(query_qids):
+        raise ValueError("prior state does not match English query IDs")
+    return tuple(
+        qid for qid in query_qids if by_qid[qid].get("decision") != "answer_ready"
+    )
+
+
+def build_freeze_manifest(
+    *,
+    queries_path: Path | None,
+    index_inputs_path: Path,
+    prior_run: Path,
+    run_dir: Path,
+    max_cost_usd: float = DEFAULT_MAX_COST_USD,
+    selected_qids: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Freeze a plaintext-free worst-case card for incremental recovery."""
+
+    BUDGET.ensure_ignored_path(run_dir)
+    if (
+        isinstance(max_cost_usd, bool)
+        or not isinstance(max_cost_usd, (int, float))
+        or not math.isfinite(float(max_cost_usd))
+        or max_cost_usd <= 0
+    ):
+        raise ValueError("max_cost_usd must be positive and finite")
+    state_path = prior_run / "state.json"
+    state = _read_object(state_path)
+    if state.get("schema") != "mast-agentic-doc-english-full-state-v1":
+        raise ValueError("prior English state schema is invalid")
+    queries = (
+        _query_rows(queries_path)
+        if queries_path is not None
+        else _query_rows_from_state(state)
+    )
+    qids = tuple(row["qid"] for row in queries)
+    query_hashes = {row["qid"]: _sha256_text(row["query"]) for row in queries}
+    index = _read_object(index_inputs_path)
+    shards = index.get("shards")
+    if not isinstance(shards, list) or len(shards) != EXPECTED_INDEX_SHARDS:
+        raise ValueError("full index must contain exactly seven shards")
+    all_treatment_qids = _treatment_qids(state, qids)
+    if selected_qids is None:
+        treatment_qids = all_treatment_qids
+    else:
+        if not selected_qids or len(set(selected_qids)) != len(selected_qids):
+            raise ValueError("selected_qids must be unique and non-empty")
+        unknown = set(selected_qids).difference(all_treatment_qids)
+        if unknown:
+            raise ValueError("selected qid is not an unresolved English case")
+        selected = set(selected_qids)
+        treatment_qids = tuple(
+            qid for qid in all_treatment_qids if qid in selected
+        )
+
+    retrieval_path = prior_run / "round-01" / "retrieval.json"
+    retrieval = _read_object(retrieval_path)
+    retrieval_items = retrieval.get("items")
+    if (
+        retrieval.get("status") != "retrieved"
+        or not isinstance(retrieval_items, list)
+    ):
+        raise ValueError("prior original-query retrieval is incomplete")
+    retrieved_hashes = {
+        str(row.get("qid")): row.get("query_sha256")
+        for row in retrieval_items
+        if isinstance(row, Mapping)
+    }
+    if retrieved_hashes != query_hashes:
+        raise ValueError("untouched original-query provenance mismatch")
+
+    limits = SubresearcherLimits()
+    treatment_count = len(treatment_qids)
+    maximum_searches = treatment_count * limits.max_searches
+    carried_forward = len(qids) - len(all_treatment_qids)
+    return {
+        "schema": SCHEMA,
+        "status": "frozen_before_execution",
+        "scope": "incremental_recovery_from_verified_original_search",
+        "english_queries": len(qids),
+        "carried_forward_answer_ready": carried_forward,
+        "treatment_queries": treatment_count,
+        "treatment_qids": list(treatment_qids),
+        "unselected_treatment_queries": (
+            len(all_treatment_qids) - treatment_count
+        ),
+        "query_source": (
+            "separate_plaintext_file"
+            if queries_path is not None
+            else "verified_prior_state"
+        ),
+        "query_file_sha256": (
+            _sha256_file(queries_path) if queries_path is not None else None
+        ),
+        "query_sha256": query_hashes,
+        "prior_state_sha256": _sha256_file(state_path),
+        "prior_original_retrieval_sha256": _sha256_file(retrieval_path),
+        "index_inputs_sha256": _sha256_file(index_inputs_path),
+        "models": {
+            "embedding": {
+                "id": "Qwen/Qwen3-Embedding-8B",
+                "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+            },
+            "reranker": {
+                "id": "Qwen/Qwen3-Reranker-0.6B",
+                "revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+                "runtime": "optimized_transformers_auto",
+            },
+            "researcher": BUDGET.MODEL_REVISION,
+        },
+        "code_sha256": {
+            "runner": _sha256_file(Path(__file__)),
+            "fixed500_search": _sha256_file(
+                Path(rerank_fixed_passages.__code__.co_filename)
+            ),
+            "subresearcher_runner": _sha256_file(Path(BUDGET.__file__)),
+        },
+        "prompt_sha256": {
+            "assignment": _sha256_text(BUDGET._ASSIGNMENT_SYSTEM),
+            "extraction": _sha256_text(BUDGET._EXTRACTION_SYSTEM),
+            "reflection": _sha256_text(BUDGET._REFLECTION_SYSTEM),
+            "packet": _sha256_text(BUDGET._PACKET_SYSTEM),
+            "final": _sha256_text(BUDGET._FINAL_SYSTEM),
+        },
+        "limits": {
+            "reranker_passages_per_search": FIXED_RERANK_PASSAGES,
+            "max_searches_per_subresearcher": limits.max_searches,
+            "documents_per_search": limits.documents_per_search,
+            "max_documents_per_subresearcher": limits.max_documents,
+        },
+        "ceilings": {
+            "searches": maximum_searches,
+            "reranker_pairs": maximum_searches * FIXED_RERANK_PASSAGES,
+            "document_extractions": treatment_count * limits.max_documents,
+            "logical_llm_calls": treatment_count * BUDGET.CALLS_PER_QID,
+            "prompt_tokens": treatment_count
+            * BUDGET.PROMPT_TOKEN_CEILING_PER_QID,
+            "completion_tokens": treatment_count
+            * BUDGET.COMPLETION_TOKEN_CEILING_PER_QID,
+        },
+        "max_cost_usd": float(max_cost_usd),
+        "original_query_already_searched_unchanged": True,
+        "reflection_after_every_search": True,
+        "raw_documents_in_main_context": False,
+        "privacy": {
+            "plaintext_queries_committed": False,
+            "raw_documents_committed": False,
+            "provider_responses_committed": False,
+            "private_run_dir": str(run_dir.resolve()),
+        },
+    }
+
+
+def _expected_manifest(args: argparse.Namespace) -> dict[str, Any]:
+    return build_freeze_manifest(
+        queries_path=args.queries,
+        index_inputs_path=args.index_inputs,
+        prior_run=args.prior_run,
+        run_dir=args.run_dir,
+        max_cost_usd=args.max_cost_usd,
+        selected_qids=args.qid,
+    )
+
+
+def preflight(args: argparse.Namespace) -> dict[str, Any]:
+    manifest = _expected_manifest(args)
+    BUDGET.write_frozen_manifest(args.run_dir / "frozen.json", manifest)
+    store = ArtifactStore.from_env()
+    cache_verified = BUDGET.verify_private_cache(store)
+    summary = {
+        key: value
+        for key, value in manifest.items()
+        if key not in {"query_sha256", "treatment_qids"}
+    }
+    summary["private_cache_connectivity_verified"] = cache_verified
+    BUDGET._checkpoint(args.run_dir / "preflight-summary.json", summary)
+    return summary
+
+
+def _completed_summary(path: Path, qid: str) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    value = _read_object(path)
+    if (
+        value.get("schema") != SCHEMA
+        or value.get("status") != "completed"
+        or value.get("qid") != qid
+    ):
+        raise ValueError("completed qid summary has invalid provenance")
+    return value
+
+
+def _aggregate_progress(
+    *,
+    manifest: Mapping[str, Any],
+    case_summaries: Sequence[Mapping[str, Any]],
+    runtime: LocalFullCorpusRuntime | None = None,
+    searcher: Fixed500DocumentSearch | None = None,
+) -> dict[str, Any]:
+    evidence = Counter(str(row.get("evidence_status")) for row in case_summaries)
+    selected = manifest.get("treatment_qids")
+    if not isinstance(selected, list):
+        raise ValueError("frozen treatment qids are invalid")
+    summary: dict[str, Any] = {
+        "schema": SCHEMA,
+        "status": (
+            "completed" if len(case_summaries) == len(selected) else "in_progress"
+        ),
+        "scope": manifest["scope"],
+        "english_queries": manifest["english_queries"],
+        "carried_forward_answer_ready": manifest[
+            "carried_forward_answer_ready"
+        ],
+        "selected_treatment_queries": len(selected),
+        "completed_treatment_queries": len(case_summaries),
+        "unselected_treatment_queries": manifest[
+            "unselected_treatment_queries"
+        ],
+        "new_evidence_status_counts": dict(sorted(evidence.items())),
+        "searches": sum(int(row.get("searches", 0)) for row in case_summaries),
+        "documents": sum(int(row.get("documents", 0)) for row in case_summaries),
+        "provider_calls": sum(
+            int(row.get("provider_calls", 0)) for row in case_summaries
+        ),
+        "cache_hits": sum(
+            int(row.get("cache_hits", 0)) for row in case_summaries
+        ),
+        "prompt_tokens": sum(
+            int(row.get("prompt_tokens", 0)) for row in case_summaries
+        ),
+        "completion_tokens": sum(
+            int(row.get("completion_tokens", 0)) for row in case_summaries
+        ),
+        "llm_latency_ms": sum(
+            int(row.get("latency_ms", 0)) for row in case_summaries
+        ),
+        "cost_usd": sum(
+            float(row.get("cost_usd", 0.0)) for row in case_summaries
+        ),
+        "cases": [dict(row) for row in case_summaries],
+    }
+    if runtime is not None:
+        summary["retrieval_runtime"] = runtime.sanitized_metrics()
+    if searcher is not None:
+        summary["fixed500_search"] = searcher.sanitized_metrics()
+    return summary
+
+
+def run_regression(args: argparse.Namespace) -> dict[str, Any]:
+    """Run or resume the frozen treatment subset under one shared cost cap."""
+
+    manifest = _expected_manifest(args)
+    frozen_path = args.run_dir / "frozen.json"
+    expected = _canonical_json(manifest) + b"\n"
+    if not frozen_path.exists() or frozen_path.read_bytes() != expected:
+        raise RuntimeError("a matching immutable preflight is required")
+    raw_qids = manifest.get("treatment_qids")
+    if not isinstance(raw_qids, list) or any(
+        not isinstance(qid, str) for qid in raw_qids
+    ):
+        raise ValueError("frozen treatment qids are invalid")
+    qids = tuple(raw_qids)
+
+    store = ArtifactStore.from_env()
+    BUDGET.verify_private_cache(store)
+    cache = LLMResponseCache(store, namespace=store.namespace)
+    completed: list[dict[str, Any]] = []
+    for qid in qids:
+        summary = _completed_summary(
+            args.run_dir / "results" / qid / "result-summary.json", qid
+        )
+        if summary is not None:
+            completed.append(summary)
+    spent = sum(float(row["cost_usd"]) for row in completed)
+    if spent >= args.max_cost_usd:
+        raise RuntimeError("completed work already exhausts the frozen cost cap")
+    cost_budget = CostBudget(args.max_cost_usd, spent_usd=spent)
+    runtime = LocalFullCorpusRuntime(
+        index_inputs_path=args.index_inputs,
+        device=args.device,
+        artifact_store=store,
+    )
+    searcher = Fixed500DocumentSearch(
+        run_dir=args.run_dir / "retrieval",
+        dense_candidates=runtime.dense_candidates,
+        reranker=runtime.reranker,
+        document_passages=runtime.document_passages,
+    )
+
+    completed_by_qid = {str(row["qid"]): row for row in completed}
+    for qid in qids:
+        if qid in completed_by_qid:
+            continue
+        started = time.monotonic()
+        pool = load_incremental_pool(args.prior_run, qid)
+        result = BUDGET.run_qid(
+            pool,
+            run_dir=args.run_dir / "results" / qid,
+            cache=cache,
+            provider_call=BUDGET._openrouter,
+            cost_budget=cost_budget,
+            limits=SubresearcherLimits(),
+            document_search=searcher,
+        )
+        summary = BUDGET.summarize_trial(result)
+        summary.update(
+            {
+                "schema": SCHEMA,
+                "scope": manifest["scope"],
+                "wall_seconds": time.monotonic() - started,
+            }
+        )
+        BUDGET._checkpoint(
+            args.run_dir / "results" / qid / "result-summary.json", summary
+        )
+        completed_by_qid[qid] = summary
+        ordered = [completed_by_qid[item] for item in qids if item in completed_by_qid]
+        BUDGET._checkpoint(
+            args.run_dir / "progress-summary.json",
+            _aggregate_progress(
+                manifest=manifest,
+                case_summaries=ordered,
+                runtime=runtime,
+                searcher=searcher,
+            ),
+        )
+    result = _aggregate_progress(
+        manifest=manifest,
+        case_summaries=[completed_by_qid[qid] for qid in qids],
+        runtime=runtime,
+        searcher=searcher,
+    )
+    BUDGET._checkpoint(args.run_dir / "summary.json", result)
+    return result
+
+
+def summarize_run(args: argparse.Namespace) -> dict[str, Any]:
+    manifest = _read_object(args.run_dir / "frozen.json")
+    raw_qids = manifest.get("treatment_qids")
+    if not isinstance(raw_qids, list) or any(
+        not isinstance(qid, str) for qid in raw_qids
+    ):
+        raise ValueError("frozen treatment qids are invalid")
+    summaries = [
+        summary
+        for qid in raw_qids
+        if (
+            summary := _completed_summary(
+                args.run_dir / "results" / qid / "result-summary.json", qid
+            )
+        )
+        is not None
+    ]
+    return _aggregate_progress(manifest=manifest, case_summaries=summaries)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("stage", choices=("preflight", "run", "summary"))
+    parser.add_argument("--queries", type=Path)
+    parser.add_argument("--index-inputs", type=Path, required=True)
+    parser.add_argument("--prior-run", type=Path, required=True)
+    parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--qid", action="append")
+    parser.add_argument(
+        "--device", choices=("auto", "cpu", "cuda", "mps"), default="auto"
+    )
+    parser.add_argument("--max-cost-usd", type=float, default=DEFAULT_MAX_COST_USD)
+    args = parser.parse_args()
+    if args.stage == "preflight":
+        result = preflight(args)
+    elif args.stage == "run":
+        result = run_regression(args)
+    else:
+        result = summarize_run(args)
+    print(_canonical_json(result).decode("utf-8"))
+
+
+if __name__ == "__main__":
+    main()

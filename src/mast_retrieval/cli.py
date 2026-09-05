@@ -2034,12 +2034,33 @@ def rerank_command(
     config: Annotated[Path, _CONFIG_OPTION],
     run_id: Annotated[str, typer.Option(..., "--run-id")],
     model: Annotated[str, typer.Option(..., "--model")],
+    device: Annotated[
+        str,
+        typer.Option(
+            "--device",
+            help="Inference device: auto, cpu, cuda (NVIDIA/ROCm), or mps.",
+        ),
+    ] = "auto",
+    batch_size: Annotated[
+        int | None,
+        typer.Option(
+            "--batch-size",
+            min=1,
+            help="Override the portable runtime default batch size.",
+        ),
+    ] = None,
 ) -> None:
     """Rerank exactly the fixed candidate set from one private retrieval run."""
 
     loaded = load_config(config)
     candidates = _load_rerank_run(loaded, run_id)
-    reranker = QwenReranker.from_registry(model)
+    runtime_options: dict[str, Any] = {
+        "device": device,
+        "length_bucketed": True,
+    }
+    if batch_size is not None:
+        runtime_options["batch_size"] = batch_size
+    reranker = QwenReranker.from_registry(model, **runtime_options)
     reranked_rows: list[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]]] = []
     stats: list[dict[str, Any]] = []
     for qid, query, documents in candidates:

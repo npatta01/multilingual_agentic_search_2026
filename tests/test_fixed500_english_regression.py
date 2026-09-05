@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from mast_retrieval.types import Passage, ScoredPassage
+
+RUNNER_PATH = (
+    Path(__file__).parents[1] / "scripts/run_fixed500_english_regression.py"
+)
+SPEC = importlib.util.spec_from_file_location("fixed500_english_runner", RUNNER_PATH)
+assert SPEC is not None and SPEC.loader is not None
+RUNNER = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = RUNNER
+SPEC.loader.exec_module(RUNNER)
+
+
+class RecordingReranker:
+    model_id = "test/reranker"
+    model_revision = "1" * 40
+    tokenizer_revision = "2" * 40
+
+    def __init__(self) -> None:
+        self.passages: list[tuple[Passage, ...]] = []
+
+    def score_pairs(
+        self, _query: str, passages: tuple[Passage, ...]
+    ) -> np.ndarray:
+        self.passages.append(passages)
+        return np.arange(len(passages), dtype=np.float32)
+
+
+def _passage(index: int, docid: str | None = None) -> Passage:
+    text = f"private passage {index}"
+    return Passage(
+        passage_id=f"P{index:04d}",
+        docid=docid or f"D{index:04d}",
+        ordinal=0,
+        start_char=0,
+        end_char=len(text),
+        text=text,
+        text_sha256=hashlib.sha256(text.encode()).hexdigest(),
+    )
+
+
+def _pool() -> object:
+    return RUNNER.BUDGET.CachedPassagePool(
+        qid="en-1",
+        question="private original question",
+        question_sha256=hashlib.sha256(b"private original question").hexdigest(),
+        original_query_verified=True,
+        passages=(),
+        original_fact_ids=(),
+        original_documents=("D0000",),
+        original_facts=(),
+        original_requirements=(
+            RUNNER.BUDGET.OriginalRequirement("R1", "Find the missing fact."),
+        ),
+    )
+
+
+def test_document_search_reranks_500_and_checkpoints_private_documents(
+    tmp_path: Path,
+) -> None:
+    candidates = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index))
+        for index in range(501)
+    )
+    reranker = RecordingReranker()
+    requested_docids: list[set[str]] = []
+
+    def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
+        requested_docids.append(set(docids))
+        return {
+            docid: (_passage(int(docid.removeprefix("D")), docid),)
+            for docid in docids
+        }
+
+    search = RUNNER.Fixed500DocumentSearch(
+        run_dir=tmp_path / "private-run",
+        dense_candidates=lambda _query: candidates,
+        reranker=reranker,
+        document_passages=load_documents,
+    )
+
+    documents = search(
+        _pool(),
+        "focused query",
+        seen_docids={"D0000"},
+        limit=5,
+    )
+
+    assert len(reranker.passages) == 1
+    assert len(reranker.passages[0]) == 500
+    assert [row.docid for row in documents] == [
+        "D0499",
+        "D0498",
+        "D0497",
+        "D0496",
+        "D0495",
+    ]
+    assert requested_docids == [{row.docid for row in documents}]
+    checkpoint = json.loads(
+        (tmp_path / "private-run/en-1/search-01/documents.json").read_text()
+    )
+    assert checkpoint["candidate_count"] == 500
+    assert checkpoint["query_sha256"] == hashlib.sha256(
+        b"focused query"
+    ).hexdigest()
+    assert "focused query" not in json.dumps(checkpoint)
+    assert "private original question" not in json.dumps(checkpoint)
+
+
+def _write_preflight_inputs(root: Path) -> tuple[Path, Path, Path]:
+    queries = root / "queries.jsonl"
+    rows = [
+        {"qid": f"en-{index}", "query": f"private question {index}"}
+        for index in range(50)
+    ]
+    queries.write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+    index = root / "inputs.json"
+    index.write_text(
+        json.dumps(
+            {
+                "shards": [
+                    {
+                        "embedding_manifest_path": f"e{index}.json",
+                        "passage_path": f"p{index}.parquet",
+                    }
+                    for index in range(7)
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    prior = root / "prior"
+    prior.mkdir()
+    state_items = [
+        {
+            "qid": row["qid"],
+            "question": row["query"],
+            "question_sha256": hashlib.sha256(row["query"].encode()).hexdigest(),
+            "decision": "answer_ready" if number < 32 else "follow_up",
+            "documents": [],
+            "requirements": [],
+            "reflection": None,
+        }
+        for number, row in enumerate(rows)
+    ]
+    (prior / "state.json").write_text(
+        json.dumps(
+            {
+                "schema": "mast-agentic-doc-english-full-state-v1",
+                "items": state_items,
+            }
+        ),
+        encoding="utf-8",
+    )
+    round_one = prior / "round-01"
+    round_one.mkdir()
+    (round_one / "retrieval.json").write_text(
+        json.dumps(
+            {
+                "status": "retrieved",
+                "items": [
+                    {
+                        "qid": row["qid"],
+                        "query_sha256": hashlib.sha256(
+                            row["query"].encode()
+                        ).hexdigest(),
+                    }
+                    for row in rows
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    return queries, index, prior
+
+
+def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
+    tmp_path: Path,
+) -> None:
+    queries, index, prior = _write_preflight_inputs(tmp_path)
+
+    manifest = RUNNER.build_freeze_manifest(
+        queries_path=queries,
+        index_inputs_path=index,
+        prior_run=prior,
+        run_dir=tmp_path / "private-run",
+        max_cost_usd=2.0,
+    )
+
+    assert manifest["english_queries"] == 50
+    assert manifest["carried_forward_answer_ready"] == 32
+    assert manifest["treatment_queries"] == 18
+    assert manifest["limits"] == {
+        "reranker_passages_per_search": 500,
+        "max_searches_per_subresearcher": 3,
+        "documents_per_search": 5,
+        "max_documents_per_subresearcher": 15,
+    }
+    assert manifest["ceilings"]["searches"] == 54
+    assert manifest["ceilings"]["reranker_pairs"] == 27_000
+    assert manifest["ceilings"]["document_extractions"] == 270
+    assert manifest["ceilings"]["logical_llm_calls"] == 378
+    encoded = json.dumps(manifest)
+    assert "private question" not in encoded
+    assert manifest["scope"] == "incremental_recovery_from_verified_original_search"
+
+
+def test_preflight_can_freeze_one_treatment_case_for_gate(tmp_path: Path) -> None:
+    queries, index, prior = _write_preflight_inputs(tmp_path)
+
+    manifest = RUNNER.build_freeze_manifest(
+        queries_path=queries,
+        index_inputs_path=index,
+        prior_run=prior,
+        run_dir=tmp_path / "private-run",
+        max_cost_usd=0.1,
+        selected_qids=("en-32",),
+    )
+
+    assert manifest["treatment_queries"] == 1
+    assert manifest["treatment_qids"] == ["en-32"]
+    assert manifest["unselected_treatment_queries"] == 17
+    assert manifest["ceilings"]["searches"] == 3
+    assert manifest["ceilings"]["reranker_pairs"] == 1_500
+    assert manifest["ceilings"]["document_extractions"] == 15
+    assert manifest["ceilings"]["logical_llm_calls"] == 21
+
+
+def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
+    base = _pool()
+    item = {
+        "qid": "en-1",
+        "documents": [
+            {
+                "round": 1,
+                "doc_rank": 1,
+                "docid": "D0000",
+                "facts": [
+                    {
+                        "fact_id": "F1",
+                        "claim": "First grounded claim.",
+                        "exact_quote": "First exact quote.",
+                        "passage_id": "P1",
+                        "requirement_ids": ["R1"],
+                    }
+                ],
+            },
+            {
+                "round": 2,
+                "doc_rank": 1,
+                "docid": "D0002",
+                "facts": [
+                    {
+                        "fact_id": "F1",
+                        "claim": "Second grounded claim.",
+                        "exact_quote": "Second exact quote.",
+                        "passage_id": "P2",
+                        "requirement_ids": ["R1"],
+                    }
+                ],
+            },
+        ],
+    }
+
+    pool = RUNNER._incremental_pool_from_state(base, item)
+
+    assert pool.original_documents == ("D0000", "D0002")
+    assert pool.original_fact_ids == ("R1D1F1", "R2D1F1")
+    assert [fact.claim for fact in pool.original_facts] == [
+        "First grounded claim.",
+        "Second grounded claim.",
+    ]

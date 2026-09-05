@@ -1,0 +1,112 @@
+experiment:
+  id: mast-focused-dense-subresearcher-en174-v1
+  run_date: 2026-09-03
+  status: completed_positive_mechanics_gate
+  track: multilingual
+  languages: [en]
+  hypothesis: A subresearcher assigned one missing need can use fresh focused dense retrieval, read five documents, and return new grounded evidence without raw-document pollution of the main context.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 1
+  query_ids: [en-174]
+  query_selection: consumed English calibration failure
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+  evaluation_is_unbiased: false
+  organizer_gold_used: false
+
+system:
+  code_revision: c48c29dbbf78bbfcda605aa09eea9065c87af20c
+  runner_sha256: 16e78b59f55ddc30dff4a6ca8ef13f10b6942cac924374c1296cfa464f7b9099
+  original_query_provenance_verified: true
+  original_query_searches_in_prior_control: 1
+  focused_query_generated_by_llm: true
+  focused_retrieval:
+    type: exact_streaming_dense_full_corpus
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    top_documents: 500
+    maximum_passages_per_document: 8
+    candidate_passages: 2309
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    candidate_passages: 2309
+    final_raw_passages: 100
+  subresearcher:
+    searches_executed: 1
+    documents_per_search: 5
+    documents_read: 5
+    reflection_after_search: true
+    one_document_per_extraction_call: true
+    exact_quote_grounding_required: true
+    main_researcher_receives_raw_documents: false
+    main_handoff_complete: true
+
+results:
+  focused_dense_retrieval_seconds: 20.75335597200319
+  reranker_inference_seconds: 192.38346611103043
+  selected_document_characters: 22199
+  relevant_documents: 3
+  irrelevant_documents: 2
+  accepted_new_facts: 9
+  assigned_target_recovered: true
+  packet_status: partial
+  main_answer_status: partial
+  repeated_queries: 0
+
+cost:
+  assignment_provider_cost_usd: 0.0004506
+  extraction_reflection_packet_answer_cost_usd: 0.00865695
+  total_llm_cost_usd: 0.00910755
+  successful_gpu_cost_usd: 0.0665
+  measured_external_total_usd: 0.07560755
+  successful_gpu_price_per_hour_usd: 0.53
+  successful_gpu: NVIDIA RTX A6000
+  aborted_local_rerank_provider_cost_usd: 0.0
+
+replay:
+  credential_free_provider_path: true
+  cache_hits: 9
+  provider_calls: 0
+  cost_usd: 0.0
+  answer_evidence_sha256: 77568921093ff6ac3fe16fba76d0babd31547a24bf0ecbf28bcf434a52055c0e
+  packet_evidence_sha256: 52705e953e903444e3ec099c8cc4176587568ce17ea0868dea67ad5378875952
+  normalized_evidence_hashes_match: true
+
+artifacts:
+  frozen_sha256: a92d320281df628509d87224348784b12507d6438b3257bf3f944123ff5d0994
+  retrieval_sha256: 8b96707a1bb88b1a4ac8ad725ddd19c7316ba7dc7c553500adcd91c8a03c7879
+  reranker_sha256: 05a005deeeced8588255c95083fca4bcf44b66cbadc617153eee23b97dd31cb4
+  documents_sha256: ead3265b53b810df7b96cc7dc663ec139d356bff646ccafb89a8c7a2b50fa090
+  result_summary_sha256: 7bf1ae735c4450188ae0800a0961b3e1e3cf8e9af5c11162714c4d6f51394cc9
+  replay_summary_sha256: fcc3e1baeb34b08df54d3d319fbd88d8e8634552a949cba7129b4f6c59d17e78
+  private_local: artifacts/private/focused-dense-subresearcher-en174-v1
+  private_remote_input: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-focused-dense-subresearcher-en174-v1/remote-input
+  private_remote_output: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-focused-dense-subresearcher-en174-v1/remote-output
+  dstack_run: mast-focused-dense-en174-rerank-v1
+
+decision:
+  outcome: retain_for_fresh_english_evaluation
+  promote_over_raw_rag_control: false
+  next_test: complete adaptive policy on fresh English questions with up to three searches and fifteen documents per subresearcher
+  run_multilingual_next: false
+
+limitations:
+  consumed_calibration_case: true
+  active_need_selected_manually_from_prior_packet: true
+  full_three_search_loop_executed: false
+  multiple_subresearchers_executed: false
+  treatment_vs_control_answer_delta_measured: false
+  stale_sops_hf_token: true
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  extracted_facts_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

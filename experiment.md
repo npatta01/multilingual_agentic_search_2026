@@ -43,6 +43,17 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The generic evidence-obligation contract spike passed seven heterogeneous
+  synthetic question shapes and a real zero-provider non-entity CLI smoke. It
+  retains immutable intent, versioned needs with acceptance conditions,
+  persistent grounded evidence relations, validated JSON-resumable state,
+  optional cited derivations, hard global 8/40 and five-document ceilings, and
+  optional entity strategies. Independent adversarial review findings were
+  repaired with regression coverage.
+  Stored `en-1174` evidence remained validator-compatible, but the old LLM
+  responses were missing from durable cache, so a current credential-free model
+  replay was not claimed. See
+  [`reports/experiments/mast-generic-evidence-contract-v1/notes.md`](reports/experiments/mast-generic-evidence-contract-v1/notes.md).
 - The budgeted subresearcher calibration is complete on four previously
   consumed English failures. It recovered answer-relevant identity/linkage
   evidence for one case and candidate-elimination evidence for one case; two
@@ -51,13 +62,20 @@ estimate. The final holdout remains unopened.
   indicators, but revise broad single-worker assignments into narrow delegated
   needs and test real full-corpus follow-up retrieval before promotion. See
   [`reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md`](reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md).
+- The all-English agentic document stress test is complete as a bounded
+  exploratory treatment. It produced 32 structurally cited answers from 50
+  queries and stopped after round six because searches five and six added only
+  one answer. The design is not promoted over raw RAG; token-aware document
+  windows, compact fact memory, and unresolved-query attribution come first.
+  See [`reports/experiments/mast-agentic-doc-english-stress-v1/notes.md`](reports/experiments/mast-agentic-doc-english-stress-v1/notes.md).
 - Issue #13's reusable raw-query RAG implementation remains open and is not
   included in this documentation-only Issue #14 closure.
 - No holistic iterative-retrieval implementation is active. The retained
   coverage-controller idea would need a separately authorized experiment with
   source-language query realization, retrieval execution, stopping rules, and
   end-to-end answer evaluation.
-- The final holdout remains unopened.
+- All released English queries have now been consumed for exploratory
+  development. The final holdout remains unopened.
 
 ## Tried, learned, rejected, retained
 

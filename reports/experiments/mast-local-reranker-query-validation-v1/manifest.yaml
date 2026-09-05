@@ -1,0 +1,125 @@
+experiment:
+  id: mast-local-reranker-query-validation-v1
+  run_date: 2026-09-05
+  status: completed_positive_runtime_conditional_cap
+  track: english_agentic_retrieval
+  languages: [en]
+  hypothesis: Optimized local Transformers preserves the retained cloud reranker ordering, and a 500-passage initial budget preserves answer-target evidence on the consumed English runs.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  local_inference_query_ids: [en-52, en-58, en-174, en-865]
+  cutoff_sweep_query_ids: [en-52, en-58, en-174, en-354, en-679, en-865, en-1174, en-1212]
+  evidence_replay_query_count: 50
+  evidence_replay_search_count: 166
+  query_selection: consumed English calibration and stress-test cases
+  evaluation_is_unbiased: false
+  organizer_gold_used: false
+
+system:
+  code_revision: c48c29dbbf78bbfcda605aa09eea9065c87af20c
+  working_tree_dirty: true
+  reranker_source_sha256: fbaf2e908a9271fc95cc155c2685cb13f200709885d96615bd7b85d48d364a19
+  model: Qwen/Qwen3-Reranker-0.6B
+  model_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  runtime: optimized_transformers
+  accelerator: AMD Ryzen AI MAX+ 395 Radeon 8060S
+  backend: rocm
+  pytorch_device: cuda
+  dtype: float16
+  batch_size: 4
+  length_bucketed: true
+  maximum_input_tokens: 4096
+  candidate_limit_per_search: 500
+  reference: saved exhaustive cloud Transformers scores
+  network_disabled_for_local_inference: true
+  cached_model_reused: true
+  raw_text_recorded_in_results: false
+
+results:
+  local_same_candidate_equivalence:
+    queries: 4
+    passages: 2000
+    model_load_seconds: 2.1159
+    inference_seconds: 447.5525
+    mean_pairs_per_second: 4.4770
+    maximum_absolute_score_difference: 0.0130194
+    mean_of_query_mean_absolute_score_difference: 0.0002164
+    top_5_overlap: 20
+    top_5_total: 20
+    top_10_overlap: 40
+    top_10_total: 40
+    top_20_overlap: 78
+    top_20_total: 80
+    top_50_overlap: 200
+    top_50_total: 200
+  exhaustive_document_comparison_local_cases:
+    top_5_document_overlap: 14
+    top_5_document_total: 20
+    cases:
+      en-52: 5
+      en-58: 5
+      en-174: 2
+      en-865: 2
+  saved_score_cutoff_sweep:
+    queries: 8
+    mean_exhaustive_top_5_document_overlap:
+      cap_500: 3.875
+      cap_750: 4.125
+      cap_1000: 4.25
+      cap_1250: 4.5
+      cap_1500: 4.625
+      cap_2000: 5.0
+    minimum_exhaustive_top_5_document_overlap:
+      cap_500: 2
+      cap_2000: 5
+  existing_evidence_replay:
+    searches: 166
+    fact_yielding_documents: 419
+    fact_yielding_documents_retained: 378
+    fact_yielding_document_retention_rate: 0.9021
+    prior_answer_ready_queries: 32
+    queries_with_any_target_fact_retained: 32
+    queries_with_all_target_facts_retained: 32
+    queries_with_required_identity_evidence_retained: 32
+
+cost:
+  provider_calls: 0
+  model_usd: 0.0
+  cloud_compute_usd: 0.0
+  local_compute_usd: 0.0
+
+artifacts:
+  private_local: artifacts/private/local-reranker-query-validation-v1
+  runner_sha256: e20ca4882418b4d7bd23ac90a725a260b827105bdf89c132808881b449538288
+  local_results_sha256: f274f6736abc6ffe80cd70d1b6eccfd0bc116b213c5d76b2df01d1df574bc0de
+  evidence_audit_sha256: 5445a2f72271ae6c57439ea81a18021e1a44725f0c936397cd63ecd0c766d9f3
+  source_round_one_retrieval_sha256: b7b97b5c7765121a8c139b6b1687a0e56f54a1ec62ae3feca6ca1b653d33c07f
+  source_round_one_reranker_sha256: ac430d58d8cca466cf4a1406ab70ea6074fd2f3ebca05d2251fcfeb2ffddd5d0
+
+decision:
+  outcome: retain_optimized_transformers_with_adaptive_candidate_expansion
+  retain_500_as_initial_budget: true
+  use_500_as_hard_ceiling: false
+  expansion_policy: When reflection still lacks a blocking answer-target or identity-link fact, score the next 500 saved candidates before issuing a fresh retrieval query.
+  maximum_candidate_budget_for_next_stress_test: 2000
+  reason: Local scoring preserved same-cap rankings, while the replay preserved target evidence but the exhaustive comparison exposed difficult cases where a fixed 500 cutoff displaced high-ranked documents.
+
+limitations:
+  consumed_queries: true
+  local_inference_query_count: 4
+  cutoff_sweep_uses_saved_cloud_scores: true
+  evidence_replay_is_counterfactual_not_end_to_end: true
+  newly_selected_documents_were_not_extracted: true
+  changed_reflections_and_followup_queries_not_replayed: true
+  gold_answer_accuracy_not_measured: true
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  extracted_facts_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
