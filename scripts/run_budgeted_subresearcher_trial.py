@@ -825,6 +825,7 @@ def _structured_call[T](
     provider_call: ProviderCall,
     cost_budget: CostBudget,
     payload_validator: Callable[[T], object] | None = None,
+    domain_fallback: Callable[[T], T] | None = None,
     reasoning_effort: Literal["low", "medium"] = "medium",
 ) -> StructuredCallResult[T]:
     initial_body = _build_structured_request(
@@ -941,7 +942,17 @@ def _structured_call[T](
                     stacklevel=2,
                 )
                 continue
-            raise
+            if domain_fallback is None:
+                raise
+            payload = domain_fallback(payload)
+            if payload_validator is not None:
+                payload_validator(payload)
+            warnings.warn(
+                "provider exhausted structured domain retries; using a "
+                "conservative validated fallback",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         record = StructuredCallRecord(
             response_name=response_name,
             model_requested=MODEL_ID,
@@ -1015,7 +1026,8 @@ researcher. The orchestrator records the query and document audit directly;
 you consolidate only the semantic evidence judgment. Judge support only from
 validated facts and reflections. Cite only supplied fact IDs. In
 accepted_fact_ids include only relevant facts newly
-recovered by this assignment, not facts supplied at the start. Supported or
+recovered by this assignment, not facts supplied at the start. Copy IDs only
+from accepted_new_fact_id_allowlist in the input. Supported or
 partial status requires at least one accepted_fact_id; otherwise use missing
 or contradicted. Supported requires no remaining gap; every other status needs
 a remaining gap. Do not include raw document text. Return only the requested
@@ -1316,6 +1328,11 @@ def _packet_prompt(
             ],
             "validated_original_facts": _fact_rows(pool.original_facts),
             "validated_facts": [dict(row) for row in facts],
+            "accepted_new_fact_id_allowlist": sorted(
+                str(fact["fact_id"])
+                for fact in facts
+                if fact.get("requirement_ids")
+            ),
             "reflections": [msgspec.to_builtins(row) for row in reflections],
         }
     ).decode("utf-8")
@@ -1420,6 +1437,56 @@ def _validate_packet_synthesis(
         and synthesis.remaining_gap is None
     ):
         raise ValueError(f"{synthesis.status} packet requires a remaining gap")
+
+
+def _repair_packet_synthesis(
+    synthesis: PacketSynthesis,
+    *,
+    relevant_fact_ids: set[str],
+) -> PacketSynthesis:
+    """Conservatively normalize a packet after both model attempts fail."""
+
+    accepted = tuple(
+        dict.fromkeys(
+            fact_id
+            for fact_id in synthesis.accepted_fact_ids
+            if fact_id in relevant_fact_ids
+        )
+    )
+
+    def clean(values: Sequence[str]) -> tuple[str, ...]:
+        return tuple(
+            dict.fromkeys(value.strip() for value in values if value.strip())
+        )
+
+    contradictions = clean(synthesis.contradictions)
+    raw_gap = synthesis.remaining_gap
+    gap = raw_gap.strip() if raw_gap is not None else ""
+    if accepted and synthesis.status == "supported" and not gap:
+        status: Literal["supported", "partial", "missing", "contradicted"] = (
+            "supported"
+        )
+        remaining_gap = None
+    elif accepted:
+        status = "partial"
+        remaining_gap = gap or "The assignment retains unresolved evidence."
+    else:
+        status = "contradicted" if contradictions else "missing"
+        remaining_gap = gap or (
+            "No grounded newly recovered fact supports this assignment."
+        )
+    suggested = synthesis.suggested_next_investigation
+    if suggested is not None:
+        suggested = suggested.strip() or None
+    return PacketSynthesis(
+        status=status,
+        accepted_fact_ids=accepted,
+        candidate_updates=clean(synthesis.candidate_updates),
+        candidate_rejections=clean(synthesis.candidate_rejections),
+        contradictions=contradictions,
+        remaining_gap=remaining_gap,
+        suggested_next_investigation=suggested,
+    )
 
 
 def _validate_final_payload(
@@ -1745,6 +1812,10 @@ def run_qid(
             cost_budget=cost_budget,
             payload_validator=partial(
                 _validate_packet_synthesis,
+                relevant_fact_ids=relevant_fact_ids,
+            ),
+            domain_fallback=partial(
+                _repair_packet_synthesis,
                 relevant_fact_ids=relevant_fact_ids,
             ),
         )

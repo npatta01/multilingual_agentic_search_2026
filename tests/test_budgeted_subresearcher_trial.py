@@ -829,6 +829,51 @@ def test_packet_synthesis_rejects_supported_status_without_new_fact() -> None:
         )
 
 
+def test_packet_fallback_keeps_only_grounded_new_fact_ids() -> None:
+    repaired = RUNNER._repair_packet_synthesis(
+        RUNNER.PacketSynthesis(
+            status="supported",
+            accepted_fact_ids=("R2D9F1", "A1S1D2F1"),
+            candidate_updates=("Candidate remains viable.",),
+            candidate_rejections=(),
+            contradictions=(),
+            remaining_gap=None,
+            suggested_next_investigation=None,
+        ),
+        relevant_fact_ids={"A1S1D2F1"},
+    )
+
+    assert repaired.status == "supported"
+    assert repaired.accepted_fact_ids == ("A1S1D2F1",)
+    RUNNER._validate_packet_synthesis(
+        repaired,
+        relevant_fact_ids={"A1S1D2F1"},
+    )
+
+
+def test_packet_fallback_downgrades_when_no_grounded_new_id_remains() -> None:
+    repaired = RUNNER._repair_packet_synthesis(
+        RUNNER.PacketSynthesis(
+            status="supported",
+            accepted_fact_ids=("R2D9F1",),
+            candidate_updates=(),
+            candidate_rejections=(),
+            contradictions=(),
+            remaining_gap=None,
+            suggested_next_investigation=None,
+        ),
+        relevant_fact_ids={"A1S1D2F1"},
+    )
+
+    assert repaired.status == "missing"
+    assert repaired.accepted_fact_ids == ()
+    assert repaired.remaining_gap
+    RUNNER._validate_packet_synthesis(
+        repaired,
+        relevant_fact_ids={"A1S1D2F1"},
+    )
+
+
 def test_luna_request_uses_requestable_alias_and_supported_controls() -> None:
     request = RUNNER._build_structured_request(
         response_name="assignment_plan",
@@ -916,6 +961,46 @@ def test_domain_invalid_structured_response_can_be_repaired() -> None:
         provider_call=provider,
         cost_budget=CostBudget(0.10),
         payload_validator=validate,
+    )
+
+    assert result.payload.evidence_status == "partial"
+    assert result.provider_calls == 2
+    assert len(store.objects) == 1
+
+
+def test_domain_fallback_is_validated_and_cached_after_retry_exhaustion() -> None:
+    store = _MemoryStore()
+    cache = LLMResponseCache(store, namespace="test-v1")
+    invalid = {
+        "answer": "Candidate",
+        "evidence_status": "supported",
+        "cited_fact_ids": ["F1"],
+        "unresolved": ["One link remains unresolved."],
+    }
+    provider = _OrderedProvider([invalid, invalid])
+
+    def validate(payload: RUNNER.FinalAnswerPayload) -> None:
+        RUNNER._validate_final_payload(payload, allowed_fact_ids={"F1"})
+
+    def fallback(payload: RUNNER.FinalAnswerPayload) -> RUNNER.FinalAnswerPayload:
+        return RUNNER.FinalAnswerPayload(
+            answer=payload.answer,
+            evidence_status="partial",
+            cited_fact_ids=payload.cited_fact_ids,
+            unresolved=payload.unresolved,
+        )
+
+    result = RUNNER._structured_call(
+        response_name="final_answer",
+        response_type=RUNNER.FinalAnswerPayload,
+        system_prompt="System prompt.",
+        user_prompt="User prompt.",
+        max_tokens=1_000,
+        cache=cache,
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        payload_validator=validate,
+        domain_fallback=fallback,
     )
 
     assert result.payload.evidence_status == "partial"
