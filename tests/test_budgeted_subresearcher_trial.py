@@ -1767,7 +1767,7 @@ def test_coordinator_can_revise_an_over_specified_requirement_before_search(
                         "without assuming which initials map to each range."
                     ),
                     "status": "supported",
-                    "support_fact_ids": ["D0F1"],
+                    "support_fact_ids": [],
                     "contradictions": [],
                 }
             ],
@@ -1793,6 +1793,7 @@ def test_coordinator_can_revise_an_over_specified_requirement_before_search(
     assert result.subresearchers == 0
     assert result.usage.searches == 0
     assert result.requirement_ledger[0].status == "supported"
+    assert result.requirement_ledger[0].support_fact_ids == ("D0F1",)
     assert result.requirement_ledger[0].need == (
         "Establish that AF and AP divided sections 1-3 and 4-5 without "
         "assuming which initials map to each range."

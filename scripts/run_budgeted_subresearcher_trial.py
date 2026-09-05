@@ -1284,20 +1284,21 @@ def _validate_requirement_assessments(
         need = _require_text(row.need, "assessed requirement need")
         if row.status not in {"supported", "partial", "missing", "contradicted"}:
             raise ValueError("assessed requirement status is invalid")
-        support = tuple(
+        proposed_support = tuple(
             _require_text(value, "assessed support fact ID")
             for value in row.support_fact_ids
+        )
+        support = tuple(
+            dict.fromkeys((*current.support_fact_ids, *proposed_support))
         )
         contradictions = tuple(
             _require_text(value, "assessed contradiction")
             for value in row.contradictions
         )
-        if len(support) != len(set(support)) or len(contradictions) != len(
-            set(contradictions)
-        ):
+        if len(proposed_support) != len(set(proposed_support)) or len(
+            contradictions
+        ) != len(set(contradictions)):
             raise ValueError("coordinator requirement evidence is duplicated")
-        if not set(current.support_fact_ids) <= set(support):
-            raise ValueError("coordinator cannot erase grounded support")
         if any(
             fact_id not in fact_links
             or requirement_id not in fact_links[fact_id]
