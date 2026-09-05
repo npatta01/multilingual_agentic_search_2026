@@ -46,6 +46,13 @@ Candidate names, restatements, or repeated contradictions alone do not extend
 the search. Hard per-worker limits and the global cap of four subresearchers,
 13 total searches including the original, and 65 total documents always win.
 
+The question-level coordinator stops further delegation after two consecutive
+subresearchers return no accepted facts and no documents linked to accepted
+facts. A productive packet resets this consecutive-zero-yield count. The main
+researcher still performs its next audit and produces the required answer with
+an evidence indicator; the rule does not convert missing evidence into support
+or reduce the ordinary budget for productive questions.
+
 ### Requirement evidence ledger
 
 The orchestrator maintains one record per requirement: current status,
@@ -87,6 +94,7 @@ reproducible bounded local experiment.
 ## Success check
 
 Focused unit tests must prove sequential reassessment, requirement revision,
-one invocation per need, conservative continuation, deterministic final status,
-and complete private ranking traces. Then a consumed English hard-case replay
-will test whether recovery becomes cheaper without losing grounded evidence.
+one invocation per need, the two-worker no-progress stop, conservative
+continuation, deterministic final status, and complete private ranking traces.
+Then a consumed English hard-case replay will test whether recovery becomes
+cheaper without losing grounded evidence.

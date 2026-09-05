@@ -318,6 +318,7 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "documents_per_search": 5,
         "max_documents_per_subresearcher": 15,
         "max_subresearchers": 4,
+        "max_consecutive_zero_yield_subresearchers": 2,
         "scheduling": "sequential_one_assignment_per_requirement",
         "global_searches_including_original": 13,
         "global_documents_including_original": 65,

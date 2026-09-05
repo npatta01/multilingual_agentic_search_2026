@@ -73,3 +73,7 @@ Run this frozen English-only policy across the unresolved English set and audit
 how often it finalizes from existing evidence, delegates useful recovery, or
 returns partial evidence. Evaluate fresh English questions only after the
 policy is frozen; multilingual adaptation remains out of scope.
+
+That run was attempted and stopped after its first completed case exposed a
+zero-yield and runtime problem. The diagnosis and bounded follow-up are in
+`../mast-fixed500-sequential-recovery-v5/notes.md`.

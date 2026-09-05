@@ -13,6 +13,7 @@ from mast_retrieval.subresearch import (
     classify_requirement_evidence,
     merge_requirement_evidence,
     next_assignment_action,
+    reached_zero_yield_stop,
     validate_evidence_packet,
     validate_research_answer,
 )
@@ -81,6 +82,7 @@ def test_default_budgets_match_approved_design() -> None:
         max_searches=13,
         max_documents=65,
         max_subresearchers=4,
+        max_consecutive_zero_yield_subresearchers=2,
     )
 
 
@@ -159,6 +161,42 @@ def test_candidate_restatement_does_not_unlock_third_search() -> None:
     )
 
     assert next_assignment_action(state, SubresearcherLimits()) == "return"
+
+
+def test_two_consecutive_zero_yield_workers_stop_question() -> None:
+    zero_yield = validate_evidence_packet(
+        _packet_payload(
+            status="missing",
+            accepted_fact_ids=[],
+            candidate_updates=[],
+            remaining_gap="No relevant evidence was found.",
+            documents=[
+                {
+                    "document_id": "D1",
+                    "source_locator": "https://example.test/d1",
+                    "relevant": False,
+                    "reason": "Contains no evidence for the assigned need.",
+                }
+            ],
+        ),
+        allowed_fact_ids=set(),
+        limits=SubresearcherLimits(),
+    )
+    useful = validate_evidence_packet(
+        _packet_payload(),
+        allowed_fact_ids={"F1"},
+        limits=SubresearcherLimits(),
+    )
+
+    assert not reached_zero_yield_stop(
+        (zero_yield,), limits=GlobalResearchLimits()
+    )
+    assert reached_zero_yield_stop(
+        (zero_yield, zero_yield), limits=GlobalResearchLimits()
+    )
+    assert not reached_zero_yield_stop(
+        (zero_yield, zero_yield, useful), limits=GlobalResearchLimits()
+    )
 
 
 def test_resolved_assignment_returns_immediately() -> None:

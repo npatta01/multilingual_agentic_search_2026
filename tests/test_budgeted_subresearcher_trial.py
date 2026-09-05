@@ -1742,6 +1742,101 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
     )
 
 
+def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
+    tmp_path: Path,
+) -> None:
+    requirements = [
+        {
+            "requirement_id": f"R{index}",
+            "need": f"Find missing evidence {index}.",
+            "status": "missing",
+            "support_fact_ids": [],
+            "contradictions": [],
+        }
+        for index in range(1, 4)
+    ]
+
+    def delegate(index: int) -> dict[str, object]:
+        return {
+            "decision": "delegate",
+            "requirements": requirements,
+            "assignment": {
+                "assignment_id": f"A{index}",
+                "parent_need_ids": [f"R{index}"],
+                "need": f"Find direct evidence for need {index}.",
+                "initial_query": f"distinct anchor evidence need {index}",
+            },
+            "rationale": f"Need {index} remains unresolved.",
+        }
+
+    zero_reflection = {
+        "status": "missing",
+        "relevant_fact_ids": [],
+        "candidate_updates": [],
+        "contradictions": [],
+        "remaining_gap": "No relevant evidence was found.",
+        "next_query": None,
+        "closing_search_justification": None,
+    }
+    worker_final = {
+        "answer": "No grounded result.",
+        "evidence_status": "best_effort",
+        "cited_fact_ids": [],
+        "unresolved": ["The assigned evidence remains missing."],
+    }
+    payloads = [
+        delegate(1),
+        _extraction(None),
+        zero_reflection,
+        worker_final,
+        delegate(2),
+        _extraction(None),
+        zero_reflection,
+        worker_final,
+        delegate(3),
+        delegate(3),
+        {"answer": "No grounded result.", "cited_fact_ids": []},
+    ]
+    provider = _OrderedProvider(payloads)
+    pool = replace(
+        _runtime_pool(),
+        original_requirements=tuple(
+            OriginalRequirement(f"R{index}", f"Find missing evidence {index}.")
+            for index in range(1, 4)
+        ),
+    )
+
+    result = run_coordinated_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        local_limits=SubresearcherLimits(1, 1, 1),
+    )
+
+    coordinator_calls = [
+        request
+        for request in provider.requests
+        if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        == "coordinator_plan"
+    ]
+    final_coordinator_prompt = coordinator_calls[-2]["messages"][-1]["content"]
+    assert '"delegation_allowed":false' in final_coordinator_prompt
+    assert '"question_level_no_progress_stop_reached":true' in (
+        final_coordinator_prompt
+    )
+    assert result.coordinator_steps == 3
+    assert result.subresearchers == 2
+    assert result.usage.searches == 2
+    assert result.usage.documents == 2
+    assert sum(
+        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+        == "document_extraction"
+        for request in provider.requests
+    ) == 2
+
+
 def test_coordinator_can_revise_an_over_specified_requirement_before_search(
     tmp_path: Path,
 ) -> None:

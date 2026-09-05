@@ -1263,6 +1263,9 @@ def build_freeze_manifest(
             "documents_per_search": limits.documents_per_search,
             "max_documents_per_subresearcher": limits.max_documents,
             "max_subresearchers": global_limits.max_subresearchers,
+            "max_consecutive_zero_yield_subresearchers": (
+                global_limits.max_consecutive_zero_yield_subresearchers
+            ),
             "scheduling": "sequential_one_assignment_per_requirement",
             "global_searches_including_original": global_limits.max_searches,
             "global_documents_including_original": global_limits.max_documents,

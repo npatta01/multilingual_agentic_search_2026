@@ -47,3 +47,20 @@ additional cases.
 
 The retained replay is recorded in
 `reports/experiments/mast-fixed500-sequential-recovery-v4/notes.md`.
+
+## Zero-yield follow-up
+
+15. [x] Attempt the frozen unresolved-English run and checkpoint the first
+    completed case before stopping the multi-hour local execution.
+16. [x] Diagnose the first case from private ranking and extraction traces
+    without using provider calls or exposing raw artifacts.
+17. [x] Add a question-level stop after two consecutive workers return no
+    accepted facts and no fact-linked documents; keep productive budgets
+    unchanged.
+18. [x] Add focused contract and end-to-end tests plus the frozen-manifest
+    field for the stop rule.
+19. [x] Run the full verification suite, record the packet-only
+    counterfactual, and commit the retained change.
+
+The diagnosis and retain/reject decision are recorded in
+`reports/experiments/mast-fixed500-sequential-recovery-v5/notes.md`.

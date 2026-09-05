@@ -61,12 +61,14 @@ class GlobalResearchLimits:
     max_searches: int = 13
     max_documents: int = 65
     max_subresearchers: int = 4
+    max_consecutive_zero_yield_subresearchers: int = 2
 
     def __post_init__(self) -> None:
         for field in (
             "max_searches",
             "max_documents",
             "max_subresearchers",
+            "max_consecutive_zero_yield_subresearchers",
         ):
             value = getattr(self, field)
             if type(value) is not int or value <= 0:
@@ -283,6 +285,23 @@ def next_assignment_action(
         ):
             return "search"
     return "return"
+
+
+def reached_zero_yield_stop(
+    packets: Sequence[EvidencePacket],
+    *,
+    limits: GlobalResearchLimits,
+) -> bool:
+    """Stop after consecutive workers recover no facts or relevant documents."""
+
+    count = limits.max_consecutive_zero_yield_subresearchers
+    if len(packets) < count:
+        return False
+    return all(
+        not packet.accepted_fact_ids
+        and not any(document.relevant for document in packet.documents)
+        for packet in packets[-count:]
+    )
 
 
 def merge_requirement_evidence(
@@ -547,6 +566,7 @@ __all__ = [
     "classify_requirement_evidence",
     "merge_requirement_evidence",
     "next_assignment_action",
+    "reached_zero_yield_stop",
     "validate_evidence_packet",
     "validate_research_answer",
 ]
