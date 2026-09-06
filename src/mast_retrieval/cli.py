@@ -1283,7 +1283,7 @@ def _load_qwen_tokenizer() -> object:
     """Load the canonical Qwen3 tokenizer with truncation-free behavior."""
 
     try:
-        from transformers import AutoTokenizer  # type: ignore[import-not-found]
+        from transformers import AutoTokenizer
     except ImportError as exc:  # pragma: no cover - optional chunk CLI dependency.
         raise RuntimeError(
             "transformers is required for chunking; install the pinned model runtime"

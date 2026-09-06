@@ -323,7 +323,7 @@ class QwenReranker:
         )
         try:
             import torch
-            from transformers import (  # type: ignore[import-not-found]
+            from transformers import (
                 AutoModelForCausalLM,
                 AutoTokenizer,
             )
