@@ -149,6 +149,50 @@ def test_document_search_reranks_500_and_checkpoints_private_documents(
     assert "private original question" not in json.dumps(checkpoint)
 
 
+def test_document_search_reuses_matching_checkpoint_without_reranking(
+    tmp_path: Path,
+) -> None:
+    candidates = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index))
+        for index in range(501)
+    )
+    checkpoint_dir = tmp_path / "private-run"
+
+    def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
+        return {
+            docid: (_passage(int(docid.removeprefix("D")), docid),)
+            for docid in docids
+        }
+
+    first = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: candidates,
+        reranker=RecordingReranker(),
+        document_passages=load_documents,
+    )
+    expected = first(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
+
+    resumed_reranker = RecordingReranker()
+    resumed = RUNNER.Fixed500DocumentSearch(
+        run_dir=checkpoint_dir,
+        dense_candidates=lambda _query: (_ for _ in ()).throw(
+            AssertionError("matching checkpoint performed dense retrieval")
+        ),
+        reranker=resumed_reranker,
+        document_passages=lambda _docids: (_ for _ in ()).throw(
+            AssertionError("matching checkpoint loaded source documents")
+        ),
+    )
+    actual = resumed(
+        _pool(), "focused query", seen_docids={"D0000"}, limit=5
+    )
+
+    assert actual == expected
+    assert resumed.checkpoint_hits == 1
+    assert resumed.searches_executed == 0
+    assert resumed_reranker.passages == []
+
+
 def test_checkpoint_rejects_documents_outside_reranked_top_unseen_order(
     tmp_path: Path,
 ) -> None:

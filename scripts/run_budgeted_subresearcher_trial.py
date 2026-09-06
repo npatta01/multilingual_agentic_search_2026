@@ -1753,6 +1753,26 @@ def _validate_coordinated_answer_payload(
     return CoordinatedAnswerPayload(answer=answer, cited_fact_ids=cited)
 
 
+def _repair_coordinated_answer_payload(
+    _payload: CoordinatedAnswerPayload,
+    *,
+    allowed_fact_ids: set[str],
+    ledger_support_ids: set[str],
+    citation_required: bool,
+) -> CoordinatedAnswerPayload:
+    valid_citations = tuple(sorted(allowed_fact_ids & ledger_support_ids))
+    if citation_required and not valid_citations:
+        raise ValueError("coordinated answer has no repairable ledger citation")
+    return CoordinatedAnswerPayload(
+        answer=(
+            "The available evidence only partially supports a reliable answer."
+            if citation_required
+            else "The available evidence is insufficient for a reliable answer."
+        ),
+        cited_fact_ids=valid_citations[:1] if citation_required else (),
+    )
+
+
 def _checkpoint(path: Path, value: object) -> None:
     _atomic_write(path, _canonical_json(value) + b"\n")
 
@@ -2865,6 +2885,12 @@ def run_coordinated_qid(
         cost_budget=cost_budget,
         payload_validator=partial(
             _validate_coordinated_answer_payload,
+            allowed_fact_ids=allowed_fact_ids,
+            ledger_support_ids=ledger_support_ids,
+            citation_required=evidence_status in {"supported", "partial"},
+        ),
+        domain_fallback=partial(
+            _repair_coordinated_answer_payload,
             allowed_fact_ids=allowed_fact_ids,
             ledger_support_ids=ledger_support_ids,
             citation_required=evidence_status in {"supported", "partial"},

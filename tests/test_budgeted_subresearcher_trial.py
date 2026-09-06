@@ -419,6 +419,73 @@ def test_coordinated_answer_requires_an_llm_selected_ledger_citation() -> None:
         )
 
 
+def test_coordinator_repairs_final_citations_outside_the_ledger(
+    tmp_path: Path,
+) -> None:
+    base = _runtime_pool()
+    contradiction_fact = OriginalFact(
+        fact_id="D0F2",
+        claim="A different candidate has a conflicting funding record.",
+        exact_quote="conflicting funding record",
+        passage_id="P0",
+        requirement_ids=("R1",),
+    )
+    pool = replace(
+        base,
+        original_fact_ids=("D0F1", "D0F2"),
+        original_facts=(*base.original_facts, contradiction_fact),
+        original_requirements=(
+            OriginalRequirement(
+                "R1",
+                "Find the funding award.",
+                status="partial",
+                support_fact_ids=("D0F1",),
+            ),
+        ),
+    )
+    final_outside_ledger = {
+        "answer": "The conflicting record prevents a reliable answer.",
+        "cited_fact_ids": ["D0F2"],
+    }
+    provider = _OrderedProvider(
+        [
+            {
+                "decision": "finalize",
+                "requirements": [
+                    {
+                        "requirement_id": "R1",
+                        "need": "Find the funding award.",
+                        "status": "partial",
+                        "support_fact_ids": ["D0F1"],
+                        "contradictions": [
+                            "A conflicting funding record remains unresolved."
+                        ],
+                    }
+                ],
+                "assignment": None,
+                "rationale": "The available evidence is contradictory.",
+            },
+            final_outside_ledger,
+            final_outside_ledger,
+        ]
+    )
+
+    result = run_coordinated_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+    )
+
+    assert result.answer.answer == (
+        "The available evidence only partially supports a reliable answer."
+    )
+    assert result.answer.evidence_status == "partial"
+    assert result.answer.cited_fact_ids == ("D0F1",)
+    assert result.usage.provider_calls == 3
+
+
 class _OrderedProvider:
     def __init__(self, payloads: list[dict[str, object]]) -> None:
         self.payloads = list(payloads)

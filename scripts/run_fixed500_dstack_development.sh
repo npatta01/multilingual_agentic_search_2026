@@ -9,6 +9,8 @@ qids=(
 input_dir="artifacts/private/fixed500-english-development-input"
 run_id="${MAST_DEVELOPMENT_RUN_ID:-mast-fixed500-english-development-v1}"
 [[ $run_id == mast-fixed500-english-development-v* ]]
+max_cost_usd="${MAST_DEVELOPMENT_MAX_COST_USD:-0.80}"
+resume_uri="${MAST_DEVELOPMENT_RESUME_URI:-}"
 run_dir="artifacts/private/$run_id"
 input_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-fixed500-english-development-v1/input"
 output_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/$run_id/output"
@@ -19,7 +21,7 @@ runner_args=(
   --prior-run "$input_dir/prior-run"
   --run-dir "$run_dir"
   --device cuda
-  --max-cost-usd 0.80
+  --max-cost-usd "$max_cost_usd"
 )
 for qid in "${qids[@]}"; do
   runner_args+=(--qid "$qid")
@@ -35,7 +37,7 @@ if [[ ${1:-} == --preflight ]]; then
     command -v uv >/dev/null
     uv run python scripts/run_fixed500_english_regression.py --help >/dev/null
   fi
-  printf 'fixed500 development preflight passed qids=%s searches<=105 documents<=525 llm_cost_usd<=0.80\n' "${#qids[@]}"
+  printf 'fixed500 development preflight passed qids=%s searches<=105 documents<=525 llm_cost_usd<=%s\n' "${#qids[@]}" "$max_cost_usd"
   exit 0
 fi
 [[ $# -eq 0 ]]
@@ -50,6 +52,15 @@ mkdir -p "$input_dir" "$run_dir" artifacts/private/sources
 hf buckets sync "$input_uri" "$input_dir"
 (cd "$input_dir" && sha256sum -c SHA256SUMS)
 hf buckets cp "$source_uri" artifacts/private/sources/source-manifest.json
+
+if [[ -n $resume_uri ]]; then
+  resume_dir="artifacts/private/resume-$run_id"
+  mkdir -p "$resume_dir" "$run_dir/retrieval"
+  hf buckets sync "$resume_uri" "$resume_dir"
+  (cd "$resume_dir" && sha256sum -c SHA256SUMS)
+  [[ -d $resume_dir/retrieval ]]
+  cp -a "$resume_dir/retrieval/." "$run_dir/retrieval/"
+fi
 
 for shard in 0000 0001 0002 0003 0004 0005 0006; do
   passage_dir="artifacts/private/passages/shard-$shard"
