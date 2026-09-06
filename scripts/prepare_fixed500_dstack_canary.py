@@ -206,6 +206,11 @@ def prepare_bundle(
 
 
 def preflight_payload() -> dict[str, Any]:
+    run_id = os.environ.get(
+        "MAST_CANARY_RUN_ID", "mast-fixed500-sequential-canary-v1"
+    )
+    if not run_id.startswith("mast-fixed500-sequential-canary-v"):
+        raise ValueError("MAST_CANARY_RUN_ID is invalid")
     child = [
         "python",
         "scripts/run_fixed500_english_regression.py",
@@ -215,7 +220,7 @@ def preflight_payload() -> dict[str, Any]:
         "--prior-run",
         "artifacts/private/fixed500-dstack-input/prior-run",
         "--run-dir",
-        "artifacts/private/fixed500-dstack-canary",
+        f"artifacts/private/{run_id}",
         "--device",
         "cuda",
         "--max-cost-usd",
@@ -229,6 +234,7 @@ def preflight_payload() -> dict[str, Any]:
         "schema": SCHEMA,
         "status": "ok",
         "qids": list(CANARY_QIDS),
+        "run_id": run_id,
         "nested_child_argv": child,
         "max_cost_usd": 0.35,
     }

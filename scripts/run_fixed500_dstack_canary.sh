@@ -3,9 +3,11 @@ set -euo pipefail
 
 qids=(en-798 en-255 en-553)
 input_dir="artifacts/private/fixed500-dstack-input"
-run_dir="artifacts/private/fixed500-dstack-canary"
+run_id="${MAST_CANARY_RUN_ID:-mast-fixed500-sequential-canary-v1}"
+[[ $run_id == mast-fixed500-sequential-canary-v* ]]
+run_dir="artifacts/private/$run_id"
 input_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-fixed500-sequential-canary-v1/input"
-output_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-fixed500-sequential-canary-v1/output"
+output_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/$run_id/output"
 source_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/sources/source-manifest.json"
 
 runner_args=(

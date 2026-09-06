@@ -108,18 +108,22 @@ def test_prepare_bundle_keeps_full_rows_only_for_selected_qids(
     )
 
 
-def test_preflight_pins_three_qids_cuda_and_cost() -> None:
+def test_preflight_pins_three_qids_cuda_and_cost(monkeypatch: object) -> None:
+    monkeypatch.setenv(  # type: ignore[attr-defined]
+        "MAST_CANARY_RUN_ID", "mast-fixed500-sequential-canary-v2"
+    )
     payload = PREPARE.preflight_payload()
     argv = payload["nested_child_argv"]
 
     assert payload["qids"] == list(PREPARE.CANARY_QIDS)
+    assert payload["run_id"] == "mast-fixed500-sequential-canary-v2"
     assert argv.count("--qid") == 3
     assert argv[argv.index("--device") + 1] == "cuda"
     assert argv[argv.index("--max-cost-usd") + 1] == "0.35"
 
 
 def test_dstack_config_is_bounded_and_uses_pinned_public_image() -> None:
-    path = Path("configs/dstack/fixed500-sequential-canary-v1.dstack.yml")
+    path = Path("configs/dstack/fixed500-sequential-canary-v2.dstack.yml")
     config = yaml.safe_load(path.read_text())
 
     assert config["image"].startswith("runpod/pytorch@sha256:")
@@ -142,5 +146,8 @@ def test_dstack_config_is_bounded_and_uses_pinned_public_image() -> None:
     assert config["env"]["HF_TOKEN"] == "${{ secrets.hf_token }}"
     assert config["env"]["OPENROUTER_API_KEY"] == (
         "${{ secrets.OPENROUTER_API_KEY }}"
+    )
+    assert config["env"]["MAST_CANARY_RUN_ID"] == (
+        "mast-fixed500-sequential-canary-v2"
     )
     assert config["resources"]["gpu"]["memory"] == "48GB.."
