@@ -137,10 +137,18 @@ def prepare_bundle(
     output_dir: Path,
     qids: Sequence[str] = CANARY_QIDS,
 ) -> dict[str, Any]:
-    """Write only the prior evidence needed by the selected canary cases."""
+    """Write only the prior evidence needed by selected unresolved cases."""
 
-    if tuple(qids) != CANARY_QIDS or len(set(qids)) != len(qids):
-        raise ValueError("canary qids must match the frozen three-case set")
+    selected_qids = tuple(qids)
+    if (
+        not selected_qids
+        or len(set(selected_qids)) != len(selected_qids)
+        or any(
+            not isinstance(qid, str) or not qid.startswith("en-")
+            for qid in selected_qids
+        )
+    ):
+        raise ValueError("selected qids must be unique English query IDs")
     _require_ignored(output_dir)
     state_path = prior_run / "state.json"
     retrieval_path = prior_run / "round-01" / "retrieval.json"
@@ -148,10 +156,10 @@ def prepare_bundle(
     if state.get("schema") != "mast-agentic-doc-english-full-state-v1":
         raise ValueError("prior state schema is invalid")
     state_rows = _rows_by_qid(state.get("items"), label="state")
-    missing = set(qids).difference(state_rows)
+    missing = set(selected_qids).difference(state_rows)
     if missing:
         raise ValueError("canary qid is absent from prior state")
-    for qid in qids:
+    for qid in selected_qids:
         if state_rows[qid].get("decision") == "answer_ready":
             raise ValueError("canary qid is not unresolved")
     retrieval = _read_object(retrieval_path)
@@ -160,7 +168,7 @@ def prepare_bundle(
     minimal_retrieval = _minimal_retrieval(
         retrieval,
         state_rows=state_rows,
-        qids=qids,
+        qids=selected_qids,
     )
     portable_index = _portable_index(_read_object(index_inputs))
 
@@ -182,9 +190,9 @@ def prepare_bundle(
     manifest = {
         "schema": SCHEMA,
         "status": "prepared",
-        "qids": list(qids),
+        "qids": list(selected_qids),
         "query_count": EXPECTED_QUERY_COUNT,
-        "selected_retrieval_rows": len(qids),
+        "selected_retrieval_rows": len(selected_qids),
         "original_query_already_searched_unchanged": True,
         "source_sha256": {
             "prior_state": _sha256_file(state_path),
@@ -248,6 +256,7 @@ def main() -> None:
     prepare.add_argument("--prior-run", type=Path, required=True)
     prepare.add_argument("--index-inputs", type=Path, required=True)
     prepare.add_argument("--output-dir", type=Path, required=True)
+    prepare.add_argument("--qid", action="append", dest="qids")
     args = parser.parse_args()
     if args.stage == "preflight":
         result = preflight_payload()
@@ -256,6 +265,7 @@ def main() -> None:
             prior_run=args.prior_run,
             index_inputs=args.index_inputs,
             output_dir=args.output_dir,
+            qids=tuple(args.qids) if args.qids else CANARY_QIDS,
         )
     print(json.dumps(result, sort_keys=True))
 

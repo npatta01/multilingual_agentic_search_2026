@@ -108,6 +108,31 @@ def test_prepare_bundle_keeps_full_rows_only_for_selected_qids(
     )
 
 
+def test_prepare_bundle_accepts_a_distinct_nonempty_qid_selection(
+    tmp_path: Path, monkeypatch: object
+) -> None:
+    prior, index = _write_fixture(tmp_path)
+    output = tmp_path / "ignored" / "input"
+    monkeypatch.setattr(PREPARE, "_require_ignored", lambda _path: None)  # type: ignore[attr-defined]
+
+    selected = PREPARE.CANARY_QIDS[:2]
+    manifest = PREPARE.prepare_bundle(
+        prior_run=prior,
+        index_inputs=index,
+        output_dir=output,
+        qids=selected,
+    )
+
+    retrieval = json.loads(
+        (output / "prior-run/round-01/retrieval.json").read_text()
+    )
+    by_qid = {row["qid"]: row for row in retrieval["items"]}
+    assert manifest["qids"] == list(selected)
+    assert manifest["selected_retrieval_rows"] == len(selected)
+    assert all("passages" in by_qid[qid] for qid in selected)
+    assert set(by_qid[PREPARE.CANARY_QIDS[2]]) == {"qid", "query_sha256"}
+
+
 def test_preflight_pins_three_qids_cuda_and_cost(monkeypatch: object) -> None:
     monkeypatch.setenv(  # type: ignore[attr-defined]
         "MAST_CANARY_RUN_ID", "mast-fixed500-sequential-canary-v2"

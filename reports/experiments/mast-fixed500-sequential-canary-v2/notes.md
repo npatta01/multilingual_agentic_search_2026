@@ -13,7 +13,8 @@ Do not scale the exact v2 coordinator behavior to all English cases. The canary
 validated GPU retrieval and one complete recovery, but exposed a premature
 fallback on `en-255`: after two domain-invalid coordinator responses, the
 conservative fallback finalized with four unresolved requirements, zero new
-searches, and unused budget.
+searches, and unused budget. The corrected behavior passed its bounded replay,
+so the corrected design is ready for the remaining English development cases.
 
 The retained correction is generic and limited to the error path: if both LLM
 coordination attempts fail validation, delegate the next unresolved,
@@ -82,6 +83,30 @@ facts, so the two-consecutive-zero-yield circuit breaker did not apply; the
 remaining global budget was then exhausted. `en-255` is a coordinator fallback
 failure, not evidence that retrieval could not find the answer.
 
+### Corrected `en-255` replay
+
+The corrected coordinator was replayed locally in the proven ROCm image against
+the same fixed index and prior evidence. It delegated two distinct unresolved
+requirements, rather than finalizing immediately:
+
+- 6 unique focused searches and exactly 3,000 reranker pairs.
+- 30 documents read by 2 subresearchers.
+- Each subresearcher reflected after every five-document search and returned
+  its attempted queries, documents, outcome, contradictions, and remaining gap.
+- Zero new accepted facts; both workers were zero-yield, so the existing
+  two-consecutive-zero-yield circuit breaker stopped the case with two of the
+  eight global searches unused.
+- 42 provider calls, 225,860 prompt tokens, 8,439 completion tokens, and
+  $0.06542469 LLM cost.
+- 872.4 seconds wall time; 719.0 seconds were fixed-500 search time.
+
+The replay preserved the original-query proof carried from the verified control
+search. Its final answer cites two existing validated facts: Frederik Christoffel
+Eloff is a son of Sarel Johannes Eloff and was born July 27, 1895. It no longer
+claims that he was the oldest child; birth order remains unsupported. This is a
+successful control-flow correction but a negative evidence-recovery result for
+`en-255`.
+
 ## Performance finding
 
 - Latest A40 reranker sample: 500 pairs in 32.92 seconds, 15.19 pairs/second.
@@ -102,11 +127,9 @@ index snapshot is the relevant optimization before repeated remote batches.
 
 ## Next gate
 
-1. Verify the generic fallback correction with targeted tests and one bounded
-   `en-255` replay.
-2. If `en-255` performs at least one focused search and preserves citation
-   validation, freeze the corrected design.
-3. Run the remaining English development cases in one warm remote allocation,
+1. Freeze the corrected English design; targeted tests and the bounded `en-255`
+   replay both passed the control-flow and citation gates.
+2. Run the remaining English development cases in one warm remote allocation,
    then evaluate the frozen policy on fresh English questions.
-4. Continue recording abstention/partial indicators, calls, latency, GPU cost,
-   LLM cost, and valid-citation coverage separately.
+3. Continue recording partial/contradicted indicators, calls, latency, GPU
+   cost, LLM cost, and valid-citation coverage separately.
