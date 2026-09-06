@@ -1,0 +1,48 @@
+type: task
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+files:
+  - ../../src:/dstack/run/mast/src
+  - ../../scripts:/dstack/run/mast/scripts
+  - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
+  - ../../configs/pilot.toml:/dstack/run/mast/configs/pilot.toml
+  - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
+  - ../../uv.lock:/dstack/run/mast/uv.lock
+  - ../../README.md:/dstack/run/mast/README.md
+name: mast-fixed500-sequential-canary-v1
+nodes: 1
+image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  HF_CLI_MODE: direct
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /dstack/cache/mast-fixed500-sequential-canary-v1
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+commands:
+  - |
+    set -euo pipefail
+    python -m pip install --no-cache-dir -e . 'transformers==5.15.1' 'huggingface-hub==1.28.0'
+    py="$(command -v python3)"
+    case "$py" in /*) ;; *) echo "python3 path is not absolute" >&2; exit 127;; esac
+    "$py" -c 'import sys, torch, transformers; assert sys.version_info[:2] == (3, 12); assert torch.cuda.is_available(); assert transformers.__version__ == "5.15.1"; print(sys.executable)'
+    bash scripts/run_fixed500_dstack_canary.sh --preflight
+    bash scripts/run_fixed500_dstack_canary.sh
+resources:
+  cpu: 8..
+  gpu:
+    vendor: nvidia
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    count: 1
+    memory: 48GB..
+  memory: 32GB..
+  disk: 100GB
+backends: [runpod, vastai]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 30m
+max_duration: 90m
