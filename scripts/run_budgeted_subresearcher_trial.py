@@ -357,12 +357,15 @@ def _qid_item(artifact: Mapping[str, Any], qid: str) -> dict[str, Any] | None:
 
 
 def _repo_root() -> Path | None:
-    result = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return None
     if result.returncode != 0:
         return None
     return Path(result.stdout.strip()).resolve()

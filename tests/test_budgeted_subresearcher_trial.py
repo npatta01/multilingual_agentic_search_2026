@@ -308,6 +308,17 @@ def test_unignored_path_inside_worktree_is_rejected() -> None:
         ensure_ignored_path(unignored)
 
 
+def test_ignored_path_check_allows_packaged_runtime_without_git(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def missing_git(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(RUNNER.subprocess, "run", missing_git)
+
+    ensure_ignored_path(tmp_path / "artifacts" / "private" / "run")
+
+
 def test_document_selection_is_query_focused_distinct_and_unseen(
     tmp_path: Path,
 ) -> None:
