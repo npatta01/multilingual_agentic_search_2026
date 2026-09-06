@@ -43,13 +43,15 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
-- The fixed-500 coordinated English regression is complete on the 18 cases
-  that the raw-query control did not mark answer-ready. Atomic subresearchers
-  recovered new grounded facts for 10 cases and moved 2 to internally
-  supported, but 16 remained partial and only 39 of 465 read documents yielded
-  accepted evidence. Retain it as a bounded recovery path, not an always-on
-  replacement. See
-  [`reports/experiments/mast-fixed500-agentic-english-regression-v2/notes.md`](reports/experiments/mast-fixed500-agentic-english-regression-v2/notes.md).
+- The stricter sequential fixed-500 English development run is complete on all
+  18 cases that the raw-query control did not mark answer-ready. It recovered
+  new grounded facts for 9 cases and ended with 2 internally supported and 16
+  partial cases. Only 33 of 480 read documents yielded accepted evidence. The
+  stricter audit corrected a prior false-positive support label, but did not
+  improve the supported count or retrieval efficiency. Retain the generic
+  subresearcher mechanics and evidence contract; do not promote the current
+  dense-only recovery policy or increase its budget. See
+  [`reports/experiments/mast-fixed500-english-development-closure-v1/notes.md`](reports/experiments/mast-fixed500-english-development-closure-v1/notes.md).
 - The generic evidence-obligation contract spike passed seven heterogeneous
   synthetic question shapes and a real zero-provider non-entity CLI smoke. It
   retains immutable intent, versioned needs with acceptance conditions,
@@ -99,7 +101,8 @@ estimate. The final holdout remains unopened.
   global embedding failure. Nuggetization compressed evidence but did not
   improve the observed answers over raw top-100. Bounded subresearchers can
   recover new evidence without placing raw documents in main context, but the
-  fixed-500 treatment's 8.4% useful-document yield is too low for default use.
+  stricter fixed-500 treatment's 6.9% useful-document yield is too low for
+  default use.
 - **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
   translation as the primary query path. Do not promote the one-shot planner or
   nuggetization from the current evidence.
@@ -111,8 +114,12 @@ estimate. The final holdout remains unopened.
 
 ## Next action
 
-On fresh English questions, compare the retained focused-dense fixed-500 path
-with a stronger candidate-generation or ranking alternative. Promotion requires
-an end-to-end gain in valid-citation answer accuracy, with recovery, indicators,
-calls, latency, and total cost reported. Keep multilingual adaptation out of
-scope until the English retrieval and stopping policy is positive and frozen.
+On consumed development cases, first diagnose the zero-yield failures by
+independently judging a small top-ranked document sample. Then compare the
+retained focused-dense fixed-500 path with (a) missing-requirement reranking of
+the control's existing raw top-100 passages and (b) a lexical+dense candidate
+union for exact metadata needs. Freeze the smallest positive policy before an
+end-to-end comparison on fresh English questions. Promotion requires a gain in
+valid-citation answer accuracy, with recovery, indicators, calls, latency, and
+total cost reported. Keep multilingual adaptation out of scope until the
+English retrieval and stopping policy is positive and frozen.
