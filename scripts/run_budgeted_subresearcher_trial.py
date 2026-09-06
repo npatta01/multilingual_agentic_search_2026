@@ -1354,23 +1354,70 @@ def _assessed_requirement_ledger(
 
 def _fallback_coordinator_plan(
     current_ledger: Sequence[RequirementEvidence],
+    *,
+    pool: CachedPassagePool,
+    attempted_queries: set[str],
+    used_assignment_ids: set[str],
+    researched_requirement_ids: set[str],
+    can_delegate: bool,
 ) -> CoordinatorPlan:
+    requirements = tuple(
+        RequirementAssessmentPayload(
+            requirement_id=row.requirement_id,
+            need=row.need,
+            status=row.status,
+            support_fact_ids=row.support_fact_ids,
+            contradictions=row.contradictions,
+        )
+        for row in current_ledger
+    )
+    unresolved = tuple(
+        row
+        for row in current_ledger
+        if row.status in {"missing", "partial"}
+        and row.requirement_id not in researched_requirement_ids
+    )
+    if can_delegate and unresolved:
+        requirement = unresolved[0]
+        base_query = f"{requirement.need} evidence"
+        forbidden_queries = {
+            pool.question.strip().casefold(),
+            *(value.strip().casefold() for value in attempted_queries),
+        }
+        query = base_query
+        suffix = 1
+        while query.strip().casefold() in forbidden_queries:
+            suffix += 1
+            query = f"{base_query} primary source follow-up {suffix}"
+        assignment_id = f"fallback-{requirement.requirement_id}"
+        assignment_suffix = 1
+        while assignment_id in used_assignment_ids:
+            assignment_suffix += 1
+            assignment_id = (
+                f"fallback-{requirement.requirement_id}-{assignment_suffix}"
+            )
+        return CoordinatorPlan(
+            decision="delegate",
+            requirements=requirements,
+            assignment=AssignmentPlan(
+                assignment_id=assignment_id,
+                parent_need_ids=(requirement.requirement_id,),
+                need=requirement.need,
+                initial_query=query,
+            ),
+            rationale=(
+                "Both structured coordination attempts failed validation; "
+                "use the next unresolved requirement under the remaining budget."
+            ),
+        )
     return CoordinatorPlan(
         decision="finalize",
-        requirements=tuple(
-            RequirementAssessmentPayload(
-                requirement_id=row.requirement_id,
-                need=row.need,
-                status=row.status,
-                support_fact_ids=row.support_fact_ids,
-                contradictions=row.contradictions,
-            )
-            for row in current_ledger
-        ),
+        requirements=requirements,
         assignment=None,
         rationale=(
             "Both structured coordination attempts failed validation; "
-            "finalize from existing grounded evidence."
+            "finalize because no unresolved unresearched requirement can be "
+            "delegated within the remaining budget."
         ),
     )
 
@@ -1379,8 +1426,20 @@ def _fallback_coordinator_plan_after_invalid(
     _payload: object,
     *,
     current_ledger: Sequence[RequirementEvidence],
+    pool: CachedPassagePool,
+    attempted_queries: set[str],
+    used_assignment_ids: set[str],
+    researched_requirement_ids: set[str],
+    can_delegate: bool,
 ) -> CoordinatorPlan:
-    return _fallback_coordinator_plan(current_ledger)
+    return _fallback_coordinator_plan(
+        current_ledger,
+        pool=pool,
+        attempted_queries=attempted_queries,
+        used_assignment_ids=used_assignment_ids,
+        researched_requirement_ids=researched_requirement_ids,
+        can_delegate=can_delegate,
+    )
 
 
 def _document_prompt(
@@ -2608,7 +2667,7 @@ def run_coordinated_qid(
             original_requirements=_requirements_from_ledger(requirement_ledger),
         )
         plan_call = _structured_call(
-            response_name="coordinator_plan",
+            response_name="coordinator_plan_v2",
             response_type=CoordinatorPlan,
             system_prompt=_COORDINATOR_SYSTEM,
             user_prompt=_coordinator_prompt(
@@ -2640,9 +2699,24 @@ def run_coordinated_qid(
             domain_fallback=partial(
                 _fallback_coordinator_plan_after_invalid,
                 current_ledger=requirement_ledger,
+                pool=planning_pool,
+                attempted_queries={
+                    value.casefold() for value in attempted_queries
+                },
+                used_assignment_ids=used_assignment_ids,
+                researched_requirement_ids=researched_requirement_ids,
+                can_delegate=can_delegate,
             ),
             schema_fallback=partial(
-                _fallback_coordinator_plan, requirement_ledger
+                _fallback_coordinator_plan,
+                requirement_ledger,
+                pool=planning_pool,
+                attempted_queries={
+                    value.casefold() for value in attempted_queries
+                },
+                used_assignment_ids=used_assignment_ids,
+                researched_requirement_ids=researched_requirement_ids,
+                can_delegate=can_delegate,
             ),
         )
         total_usage.add(plan_call)

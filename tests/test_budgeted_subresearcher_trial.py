@@ -1726,7 +1726,7 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
         request
         for request in provider.requests
         if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
-        == "coordinator_plan"
+        == "coordinator_plan_v2"
     ]
     assert len(coordinator_calls) == 2
     assert result.coordinator_steps == 2
@@ -1819,7 +1819,7 @@ def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
         request
         for request in provider.requests
         if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
-        == "coordinator_plan"
+        == "coordinator_plan_v2"
     ]
     final_coordinator_prompt = coordinator_calls[-2]["messages"][-1]["content"]
     assert '"delegation_allowed":false' in final_coordinator_prompt
@@ -1959,6 +1959,58 @@ def test_coordinator_cannot_research_a_grounded_contradiction() -> None:
             used_assignment_ids=set(),
             researched_requirement_ids=set(),
         )
+
+
+def test_coordinator_fallback_delegates_next_unresolved_requirement() -> None:
+    pool = replace(
+        _runtime_pool(),
+        original_requirements=(
+            OriginalRequirement("R1", "Find the funding award."),
+            OriginalRequirement("R2", "Find the publication year."),
+        ),
+    )
+    ledger = RUNNER._initial_requirement_ledger(pool)
+
+    plan = RUNNER._fallback_coordinator_plan(
+        ledger,
+        pool=pool,
+        attempted_queries=set(),
+        used_assignment_ids=set(),
+        researched_requirement_ids={"R1"},
+        can_delegate=True,
+    )
+
+    assert plan.decision == "delegate"
+    assert plan.assignment is not None
+    assert plan.assignment.parent_need_ids == ("R2",)
+    assert plan.assignment.initial_query != pool.question
+    validated = RUNNER._validate_coordinator_plan(
+        plan,
+        pool=pool,
+        current_ledger=ledger,
+        attempted_queries=set(),
+        used_assignment_ids=set(),
+        researched_requirement_ids={"R1"},
+        can_delegate=True,
+    )
+    assert validated == plan
+
+
+def test_coordinator_fallback_finalizes_only_when_delegation_is_blocked() -> None:
+    pool = _runtime_pool()
+    ledger = RUNNER._initial_requirement_ledger(pool)
+
+    plan = RUNNER._fallback_coordinator_plan(
+        ledger,
+        pool=pool,
+        attempted_queries=set(),
+        used_assignment_ids=set(),
+        researched_requirement_ids=set(),
+        can_delegate=False,
+    )
+
+    assert plan.decision == "finalize"
+    assert plan.assignment is None
 
 
 def test_coordinator_rejects_prior_state_that_exhausted_global_budget(
