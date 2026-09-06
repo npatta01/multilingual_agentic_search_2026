@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.0,<3",
     "pyarrow>=18,<22",
     "semantic-text-splitter==0.32.0",
+    "transformers==5.15.1",
     "typer>=0.15,<1",
 ]
 

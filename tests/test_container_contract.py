@@ -44,6 +44,20 @@ def test_gpu_image_is_pinned_non_root_and_lockfile_first() -> None:
     assert "EXPOSE " not in dockerfile
 
 
+def test_gpu_image_keeps_torch_visible_to_the_project_interpreter() -> None:
+    """Catch a managed venv hiding accelerator Torch from the application."""
+
+    dockerfile = _read(DOCKERFILE)
+    project = _read(ROOT / "pyproject.toml")
+
+    assert "uv python install" not in dockerfile
+    assert "--system-site-packages" in dockerfile
+    assert "--no-managed-python" in dockerfile
+    assert "--no-python-downloads" in dockerfile
+    assert '"transformers==5.15.1"' in project
+    assert "import sys, torch, transformers" in dockerfile
+
+
 def test_batch_job_requires_explicit_inputs_and_verifies_manifest() -> None:
     job = _read(JOB)
     assert "set -euo pipefail" in job
