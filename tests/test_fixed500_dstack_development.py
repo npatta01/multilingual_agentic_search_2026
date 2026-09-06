@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -31,6 +33,54 @@ def test_development_wrapper_selects_remaining_cases_and_caps_llm_cost() -> None
     assert 'max_cost_usd="${MAST_DEVELOPMENT_MAX_COST_USD:-0.80}"' in script
     assert '--max-cost-usd "$max_cost_usd"' in script
     assert "runner_manifest_has_authoritative_search_and_document_ceilings" in script
+    assert (
+        '${MAST_DEVELOPMENT_QIDS:?staged candidate policy requires explicit qids}'
+        in script
+    )
+    run_id_guard = (
+        "${MAST_DEVELOPMENT_RUN_ID:?staged candidate policy requires run id}"
+    )
+    assert run_id_guard in script
+    assert "[[ -z $resume_uri ]]" in script
+    assert "mast-candidate-selection-english-raw-then-dense-v*" in script
+    assert "mast-candidate-selection-english-raw-then-hybrid-v*" in script
+    semantic_preflight = "python scripts/run_fixed500_english_regression.py preflight"
+    assert script.index(semantic_preflight) < script.index("for shard in 0000")
+
+
+def test_staged_wrapper_enforces_policy_specific_run_ids() -> None:
+    script = "scripts/run_fixed500_dstack_development.sh"
+    base = os.environ.copy()
+    base["MAST_DEVELOPMENT_QIDS"] = "en-58,en-354,en-174,en-865"
+    pairs = (
+        (
+            "raw_then_dense",
+            "mast-candidate-selection-english-raw-then-dense-v1-smoke",
+        ),
+        (
+            "raw_then_hybrid",
+            "mast-candidate-selection-english-raw-then-hybrid-v1-smoke",
+        ),
+    )
+    for policy, run_id in pairs:
+        environment = {**base, "MAST_CANDIDATE_POLICY": policy}
+        accepted = subprocess.run(
+            ["bash", script, "--preflight"],
+            env={**environment, "MAST_DEVELOPMENT_RUN_ID": run_id},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert accepted.returncode == 0, accepted.stderr
+        other_id = pairs[1][1] if policy == pairs[0][0] else pairs[0][1]
+        rejected = subprocess.run(
+            ["bash", script, "--preflight"],
+            env={**environment, "MAST_DEVELOPMENT_RUN_ID": other_id},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert rejected.returncode != 0
 
 
 def test_development_config_keeps_total_worst_case_below_two_dollars() -> None:

@@ -45,7 +45,7 @@ RUN uv sync --frozen --no-dev --no-install-project \
 
 COPY src ./src
 COPY configs/*.toml ./configs/
-COPY scripts/runpod_job.sh ./scripts/runpod_job.sh
+COPY scripts ./scripts
 
 RUN uv sync --frozen --no-dev --no-managed-python --no-python-downloads \
     && python -c 'import sys, torch, transformers; assert sys.version_info[:2] == (3, 12); assert torch.__version__ == "2.10.0+cu128"; assert torch.version.cuda == "12.8"; assert transformers.__version__ == "5.15.1"' \

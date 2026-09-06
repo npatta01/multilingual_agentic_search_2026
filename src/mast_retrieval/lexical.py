@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import math
 import re
-from collections import Counter, defaultdict
 from collections.abc import Iterable
 from typing import Any
+
+import bm25s  # type: ignore[import-untyped]
 
 from mast_retrieval.retrieval import collect_unique_documents
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
@@ -29,13 +30,7 @@ def tokenize(text: str) -> tuple[str, ...]:
 
 
 class BM25Index:
-    """A dependency-light BM25S-compatible passage index.
-
-    ``bm25s`` is an optional acceleration for large private runs; this compact
-    implementation keeps fixture and metadata-only workflows runnable without
-    downloading a package or corpus.  It uses the BM25S scoring convention and
-    the same deterministic output ordering either way.
-    """
+    """A sparse BM25S passage index with deterministic public ordering."""
 
     def __init__(
         self,
@@ -56,16 +51,41 @@ class BM25Index:
         self.passages = values
         self.k1 = k1
         self.b = b
-        self._tokens = tuple(tokenize(item.text) for item in values)
-        self._lengths = tuple(len(tokens) for tokens in self._tokens)
-        self._average_length = (
-            sum(self._lengths) / len(self._lengths) if self._lengths else 0.0
-        )
-        document_frequency: defaultdict[str, int] = defaultdict(int)
-        for tokens in self._tokens:
-            for token in set(tokens):
-                document_frequency[token] += 1
-        self._document_frequency = dict(document_frequency)
+        self._retriever: Any | None = None
+        if values:
+            corpus_tokens = bm25s.tokenize(
+                [item.text for item in values],
+                token_pattern=r"(?u)\b\w+\b",
+                stopwords=None,
+                return_ids=True,
+                show_progress=False,
+            )
+            normalized_vocab: dict[str, int] = {}
+            remap = [0] * len(corpus_tokens.vocab)
+            for token, old_id in corpus_tokens.vocab.items():
+                normalized = token.casefold()
+                new_id = normalized_vocab.setdefault(
+                    normalized, len(normalized_vocab)
+                )
+                remap[old_id] = new_id
+            for document_ids in corpus_tokens.ids:
+                for index, token_id in enumerate(document_ids):
+                    document_ids[index] = remap[token_id]
+            corpus_tokens = bm25s.tokenization.Tokenized(
+                corpus_tokens.ids, normalized_vocab
+            )
+            retriever = bm25s.BM25(
+                k1=k1,
+                b=b,
+                method="lucene",
+                dtype="float32",
+                int_dtype="int32",
+                backend="numpy",
+                csc_backend="numpy",
+                auto_compile=False,
+            )
+            retriever.index(corpus_tokens, show_progress=False)
+            self._retriever = retriever
 
     @classmethod
     def from_passages(cls, passages: Iterable[Passage], **kwargs: Any) -> BM25Index:
@@ -83,42 +103,24 @@ class BM25Index:
         if type(k) is not int or k <= 0:
             raise ValueError("k must be a positive integer")
         query_text = query.text if isinstance(query, QueryRecord) else query
-        query_tokens = tokenize(query_text)
         if not self.passages:
             return ()
-        query_counts = Counter(query_tokens)
-        total = len(self.passages)
-        scores: list[ScoredPassage] = []
-        for index, passage in enumerate(self.passages):
-            length = self._lengths[index]
-            score = 0.0
-            for token, query_frequency in query_counts.items():
-                document_frequency = self._document_frequency.get(token, 0)
-                if document_frequency == 0:
-                    continue
-                # BM25S uses the Robertson/Sparck Jones idf with the +1
-                # stabilizer; query term frequency remains explicit so repeated
-                # query terms have predictable impact.
-                idf = math.log(
-                    1.0
-                    + (total - document_frequency + 0.5)
-                    / (document_frequency + 0.5)
-                )
-                term_frequency = self._tokens[index].count(token)
-                denominator = term_frequency + self.k1 * (
-                    1.0 - self.b
-                    + self.b * length / self._average_length
-                    if self._average_length
-                    else 1.0
-                )
-                score += (
-                    idf
-                    * (term_frequency * (self.k1 + 1.0) / denominator)
-                    * query_frequency
-                )
-            scores.append(ScoredPassage(passage=passage, score=float(score)))
+        assert self._retriever is not None
+        query_ids = self._retriever.get_tokens_ids(list(tokenize(query_text)))
+        result = self._retriever.retrieve(
+            [query_ids],
+            k=min(k, len(self.passages)),
+            show_progress=False,
+            return_as="tuple",
+        )
+        indices = result.documents[0].tolist()
+        raw_scores = result.scores[0].tolist()
+        scores = [
+            ScoredPassage(self.passages[int(index)], float(score))
+            for index, score in zip(indices, raw_scores, strict=True)
+        ]
         scores.sort(key=lambda item: (-item.score, item.passage.passage_id))
-        return tuple(scores[:k])
+        return tuple(scores)
 
     def search_documents(
         self,

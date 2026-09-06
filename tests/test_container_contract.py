@@ -54,6 +54,14 @@ def test_gpu_image_is_pinned_non_root_and_lockfile_first() -> None:
     assert "EXPOSE " not in dockerfile
 
 
+def test_gpu_image_contains_the_agentic_experiment_runner() -> None:
+    dockerfile = _read(DOCKERFILE)
+    dockerignore = _read(ROOT / ".dockerignore")
+
+    assert "COPY scripts ./scripts" in dockerfile
+    assert "!scripts/**" in dockerignore
+
+
 def test_gpu_image_keeps_torch_visible_to_the_project_interpreter() -> None:
     """Catch a managed venv hiding accelerator Torch from the application."""
 

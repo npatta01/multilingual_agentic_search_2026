@@ -2128,6 +2128,9 @@ def run_qid(
         seen_docids.update(additional_seen_docids)
     query = assignment.initial_query
     search_documents = document_search or select_cached_documents
+    begin_assignment = getattr(search_documents, "begin_assignment", None)
+    if callable(begin_assignment):
+        begin_assignment(pool, assignment)
 
     while next_assignment_action(state, limits) == "search":
         search_number = len(state.outcomes) + 1

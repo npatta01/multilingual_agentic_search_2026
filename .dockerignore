@@ -8,10 +8,12 @@
 !configs/
 !configs/**
 !scripts/
-!scripts/runpod_job.sh
+!scripts/**
 !containers/
 !containers/Dockerfile.gpu
 
 # Exclude generated Python files even under the allowed source tree.
 src/**/__pycache__/
 src/**/*.py[co]
+scripts/**/__pycache__/
+scripts/**/*.py[co]

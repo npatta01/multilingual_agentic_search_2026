@@ -12,9 +12,7 @@ import pytest
 
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
-RUNNER_PATH = (
-    Path(__file__).parents[1] / "scripts/run_fixed500_english_regression.py"
-)
+RUNNER_PATH = Path(__file__).parents[1] / "scripts/run_fixed500_english_regression.py"
 SPEC = importlib.util.spec_from_file_location("fixed500_english_runner", RUNNER_PATH)
 assert SPEC is not None and SPEC.loader is not None
 RUNNER = importlib.util.module_from_spec(SPEC)
@@ -30,9 +28,7 @@ class RecordingReranker:
     def __init__(self) -> None:
         self.passages: list[tuple[Passage, ...]] = []
 
-    def score_pairs(
-        self, _query: str, passages: tuple[Passage, ...]
-    ) -> np.ndarray:
+    def score_pairs(self, _query: str, passages: tuple[Passage, ...]) -> np.ndarray:
         self.passages.append(passages)
         return np.arange(len(passages), dtype=np.float32)
 
@@ -66,12 +62,40 @@ def _pool() -> object:
     )
 
 
+def _write_original_bundle(path: Path, query_hashes: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    candidates = [
+        {
+            "rank": index + 1,
+            "score": float(100 - index),
+            "passage": RUNNER._passage_payload(_passage(index)),
+        }
+        for index in range(100)
+    ]
+    path.write_text(
+        json.dumps(
+            {
+                "schema": RUNNER.ORIGINAL_TOP100_SCHEMA,
+                "status": "prepared",
+                "items": [
+                    {
+                        "qid": qid,
+                        "query_sha256": query_sha256,
+                        "candidates": candidates,
+                    }
+                    for qid, query_sha256 in query_hashes.items()
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 def test_document_search_reranks_500_and_checkpoints_private_documents(
     tmp_path: Path,
 ) -> None:
     candidates = tuple(
-        ScoredPassage(_passage(index), float(1_000 - index))
-        for index in range(501)
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(501)
     )
     reranker = RecordingReranker()
     requested_docids: list[set[str]] = []
@@ -79,8 +103,7 @@ def test_document_search_reranks_500_and_checkpoints_private_documents(
     def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
         requested_docids.append(set(docids))
         return {
-            docid: (_passage(int(docid.removeprefix("D")), docid),)
-            for docid in docids
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
         }
 
     search = RUNNER.Fixed500DocumentSearch(
@@ -111,16 +134,14 @@ def test_document_search_reranks_500_and_checkpoints_private_documents(
         (tmp_path / "private-run/en-1/search-01/documents.json").read_text()
     )
     assert checkpoint["candidate_count"] == 500
-    assert checkpoint["query_sha256"] == hashlib.sha256(
-        b"focused query"
-    ).hexdigest()
+    assert checkpoint["query_sha256"] == hashlib.sha256(b"focused query").hexdigest()
     assert len(checkpoint["ranked_candidates"]) == 500
-    assert [
-        row["reranker_rank"] for row in checkpoint["ranked_candidates"]
-    ] == list(range(1, 501))
-    assert {
-        row["passage_id"] for row in checkpoint["ranked_candidates"]
-    } == {f"P{index:04d}" for index in range(500)}
+    assert [row["reranker_rank"] for row in checkpoint["ranked_candidates"]] == list(
+        range(1, 501)
+    )
+    assert {row["passage_id"] for row in checkpoint["ranked_candidates"]} == {
+        f"P{index:04d}" for index in range(500)
+    }
     selected_docids = {row.docid for row in documents}
     assert {
         row["docid"]
@@ -149,19 +170,394 @@ def test_document_search_reranks_500_and_checkpoints_private_documents(
     assert "private original question" not in json.dumps(checkpoint)
 
 
+def test_staged_search_includes_original_top100_then_dense_fill_per_assignment(
+    tmp_path: Path,
+) -> None:
+    original = tuple(
+        ScoredPassage(_passage(index), float(100 - index)) for index in range(100)
+    )
+    dense = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(50, 551)
+    )
+    reranker = RecordingReranker()
+    search = RUNNER.StagedCandidateDocumentSearch(
+        run_dir=tmp_path / "private-run",
+        candidate_identity="test-freeze-1",
+        policy="raw_then_dense",
+        original_candidates=lambda _qid: original,
+        dense_candidates=lambda _query: dense,
+        lexical_candidates=None,
+        reranker=reranker,
+        document_passages=lambda docids: {
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
+        },
+    )
+    assignment = RUNNER.BUDGET.AssignmentPlan("A1", ("R1",), "need", "query")
+    search.begin_assignment(_pool(), assignment)
+
+    search(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
+    search(_pool(), "reflected query", seen_docids={"D0000"}, limit=5)
+
+    first_ids = {row.passage_id for row in reranker.passages[0]}
+    second_ids = {row.passage_id for row in reranker.passages[1]}
+    assert len(reranker.passages[0]) == 500
+    assert {row.passage.passage_id for row in original} <= first_ids
+    assert len(reranker.passages[1]) == 500
+    assert "P0000" not in second_ids
+    assert second_ids == {f"P{index:04d}" for index in range(50, 550)}
+
+    search.begin_assignment(
+        _pool(),
+        RUNNER.BUDGET.AssignmentPlan("A2", ("R1",), "new need", "new query"),
+    )
+    search(_pool(), "new focused query", seen_docids={"D0000"}, limit=5)
+    third_ids = {row.passage_id for row in reranker.passages[2]}
+    assert {row.passage.passage_id for row in original} <= third_ids
+
+
+def test_hybrid_fallback_uses_rrf_union_and_keeps_exactly_500_passages(
+    tmp_path: Path,
+) -> None:
+    original = tuple(
+        ScoredPassage(_passage(index), float(100 - index)) for index in range(100)
+    )
+    dense = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(500)
+    )
+    lexical = tuple(
+        ScoredPassage(_passage(index), float(index)) for index in range(750, 249, -1)
+    )
+    reranker = RecordingReranker()
+    search = RUNNER.StagedCandidateDocumentSearch(
+        run_dir=tmp_path / "private-run",
+        candidate_identity="test-freeze-1",
+        policy="raw_then_hybrid",
+        original_candidates=lambda _qid: original,
+        dense_candidates=lambda _query: dense,
+        lexical_candidates=lambda _query: lexical,
+        reranker=reranker,
+        document_passages=lambda docids: {
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
+        },
+    )
+    assignment = RUNNER.BUDGET.AssignmentPlan("A1", ("R1",), "need", "query")
+    search.begin_assignment(_pool(), assignment)
+    search(_pool(), "first", seen_docids={"D0000"}, limit=5)
+    search(_pool(), "second", seen_docids={"D0000"}, limit=5)
+
+    fallback_ids = {row.passage_id for row in reranker.passages[1]}
+    assert len(fallback_ids) == 500
+    assert fallback_ids.intersection({f"P{index:04d}" for index in range(500)})
+    assert fallback_ids.intersection({f"P{index:04d}" for index in range(500, 751)})
+    checkpoint = json.loads(
+        (tmp_path / "private-run/en-1/search-02/documents.json").read_text()
+    )
+    assert checkpoint["candidate_policy"] == "raw_then_hybrid"
+    assert checkpoint["candidate_stage"] == "hybrid_fallback"
+    assert checkpoint["candidate_count"] == 500
+    assert any(
+        row["lexical_rank"] is not None for row in checkpoint["ranked_candidates"]
+    )
+
+
+def test_staged_checkpoint_is_bound_to_frozen_candidate_identity(
+    tmp_path: Path,
+) -> None:
+    original = tuple(
+        ScoredPassage(_passage(index), float(100 - index)) for index in range(100)
+    )
+    dense = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(500)
+    )
+
+    def documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
+        return {
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
+        }
+
+    assignment = RUNNER.BUDGET.AssignmentPlan("A1", ("R1",), "need", "query")
+    first = RUNNER.StagedCandidateDocumentSearch(
+        run_dir=tmp_path / "private-run",
+        candidate_identity="frozen-identity-1",
+        policy="raw_then_dense",
+        original_candidates=lambda _qid: original,
+        dense_candidates=lambda _query: dense,
+        lexical_candidates=None,
+        reranker=RecordingReranker(),
+        document_passages=documents,
+    )
+    first.begin_assignment(_pool(), assignment)
+    first(_pool(), "focused", seen_docids={"D0000"}, limit=5)
+
+    resumed = RUNNER.StagedCandidateDocumentSearch(
+        run_dir=tmp_path / "private-run",
+        candidate_identity="frozen-identity-2",
+        policy="raw_then_dense",
+        original_candidates=lambda _qid: original,
+        dense_candidates=lambda _query: dense,
+        lexical_candidates=None,
+        reranker=RecordingReranker(),
+        document_passages=documents,
+    )
+    resumed.begin_assignment(_pool(), assignment)
+    with pytest.raises(RuntimeError, match="does not match"):
+        resumed(_pool(), "focused", seen_docids={"D0000"}, limit=5)
+
+
+def test_staged_checkpoint_rejects_document_order_not_backed_by_ranking(
+    tmp_path: Path,
+) -> None:
+    original = tuple(
+        ScoredPassage(_passage(index), float(100 - index)) for index in range(100)
+    )
+    dense = tuple(
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(500)
+    )
+    assignment = RUNNER.BUDGET.AssignmentPlan("A1", ("R1",), "need", "query")
+
+    def build() -> object:
+        return RUNNER.StagedCandidateDocumentSearch(
+            run_dir=tmp_path / "private-run",
+            candidate_identity="frozen-identity-1",
+            policy="raw_then_dense",
+            original_candidates=lambda _qid: original,
+            dense_candidates=lambda _query: dense,
+            lexical_candidates=None,
+            reranker=RecordingReranker(),
+            document_passages=lambda docids: {
+                docid: (_passage(int(docid.removeprefix("D")), docid),)
+                for docid in docids
+            },
+        )
+
+    first = build()
+    first.begin_assignment(_pool(), assignment)
+    first(_pool(), "focused", seen_docids={"D0000"}, limit=5)
+    checkpoint = tmp_path / "private-run/en-1/search-01/documents.json"
+    payload = json.loads(checkpoint.read_text())
+    payload["documents"] = list(reversed(payload["documents"]))
+    checkpoint.write_text(json.dumps(payload), encoding="utf-8")
+
+    resumed = build()
+    resumed.begin_assignment(_pool(), assignment)
+    with pytest.raises(ValueError, match="top unseen"):
+        resumed(_pool(), "focused", seen_docids={"D0000"}, limit=5)
+
+
+def test_prepare_and_load_original_top100_bundle_keeps_only_ranked_passages(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    retrieval = tmp_path / "retrieval.json"
+    reranker = tmp_path / "reranker.json"
+    candidates = {
+        _passage(index).passage_id: RUNNER._passage_payload(_passage(index))
+        for index in range(101)
+    }
+    retrieval.write_text(
+        json.dumps(
+            {
+                "status": "retrieved",
+                "items": [
+                    {
+                        "qid": "en-1",
+                        "query_sha256": "a" * 64,
+                        "passages": candidates,
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    retrieval_sha256 = hashlib.sha256(retrieval.read_bytes()).hexdigest()
+    reranker.write_text(
+        json.dumps(
+            {
+                "status": "reranked",
+                "retrieval_sha256": retrieval_sha256,
+                "items": [
+                    {
+                        "qid": "en-1",
+                        "query_sha256": "a" * 64,
+                        "top_passage_ids": [f"P{index:04d}" for index in range(100)],
+                        "scores": {
+                            f"P{index:04d}": float(100 - index) for index in range(101)
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "private" / "original-top100.json"
+    checked_paths: list[Path] = []
+    monkeypatch.setattr(
+        RUNNER.BUDGET,
+        "ensure_ignored_path",
+        lambda path: checked_paths.append(Path(path)),
+    )
+
+    RUNNER.prepare_original_top100_bundle(
+        retrieval_path=retrieval,
+        reranker_path=reranker,
+        qids=("en-1",),
+        output=output,
+    )
+    store = RUNNER.OriginalTop100Store(output)
+    loaded = store("en-1")
+
+    assert len(loaded) == 100
+    assert [row.passage.passage_id for row in loaded] == [
+        f"P{index:04d}" for index in range(100)
+    ]
+    assert loaded[0].score == 100.0
+    assert "P0100" not in output.read_text()
+    assert checked_paths == [output]
+
+    search = RUNNER.StagedCandidateDocumentSearch(
+        run_dir=tmp_path / "private-run",
+        candidate_identity="test-freeze-1",
+        policy="raw_then_dense",
+        original_candidates=store,
+        dense_candidates=lambda _query: (),
+        lexical_candidates=None,
+        reranker=RecordingReranker(),
+        document_passages=lambda _docids: {},
+    )
+    with pytest.raises(ValueError, match="query provenance"):
+        search.begin_assignment(
+            _pool(),
+            RUNNER.BUDGET.AssignmentPlan("A1", ("R1",), "need", "query"),
+        )
+
+
+def test_prepare_original_top100_rejects_reranker_from_other_retrieval(
+    tmp_path: Path,
+) -> None:
+    retrieval = tmp_path / "retrieval.json"
+    reranker = tmp_path / "reranker.json"
+    retrieval.write_text(
+        json.dumps({"status": "retrieved", "items": []}), encoding="utf-8"
+    )
+    reranker.write_text(
+        json.dumps(
+            {
+                "status": "reranked",
+                "retrieval_sha256": "b" * 64,
+                "items": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="retrieval provenance"):
+        RUNNER.prepare_original_top100_bundle(
+            retrieval_path=retrieval,
+            reranker_path=reranker,
+            qids=(),
+            output=tmp_path / "private" / "original-top100.json",
+        )
+
+
+def test_staged_preflight_pins_candidate_policy_and_original_bundle(
+    tmp_path: Path,
+) -> None:
+    queries, index, prior = _write_preflight_inputs(tmp_path)
+    original = tmp_path / "private" / "original-top100.json"
+    _write_original_bundle(
+        original,
+        {"en-32": hashlib.sha256(b"private question 32").hexdigest()},
+    )
+
+    manifest = RUNNER.build_freeze_manifest(
+        queries_path=queries,
+        index_inputs_path=index,
+        prior_run=prior,
+        run_dir=tmp_path / "private-run",
+        max_cost_usd=0.1,
+        selected_qids=("en-32",),
+        candidate_policy="raw_then_hybrid",
+        original_top100_path=original,
+    )
+
+    assert manifest["candidate_policy"] == "raw_then_hybrid"
+    assert (
+        manifest["original_top100_sha256"]
+        == hashlib.sha256(original.read_bytes()).hexdigest()
+    )
+    assert manifest["limits"]["reranker_passages_per_search"] == 500
+    retry_manifest = RUNNER.build_freeze_manifest(
+        queries_path=queries,
+        index_inputs_path=index,
+        prior_run=prior,
+        run_dir=tmp_path / "different-private-run",
+        max_cost_usd=0.2,
+        selected_qids=("en-32",),
+        candidate_policy="raw_then_hybrid",
+        original_top100_path=original,
+    )
+    assert (
+        manifest["candidate_retrieval_identity"]
+        == retry_manifest["candidate_retrieval_identity"]
+    )
+
+
+def test_staged_development_preflight_can_select_consumed_answer_ready_case(
+    tmp_path: Path,
+) -> None:
+    queries, index, prior = _write_preflight_inputs(tmp_path)
+    original = tmp_path / "private" / "original-top100.json"
+    _write_original_bundle(
+        original,
+        {"en-1": hashlib.sha256(b"private question 1").hexdigest()},
+    )
+
+    manifest = RUNNER.build_freeze_manifest(
+        queries_path=queries,
+        index_inputs_path=index,
+        prior_run=prior,
+        run_dir=tmp_path / "private-run",
+        max_cost_usd=0.1,
+        selected_qids=("en-1",),
+        candidate_policy="raw_then_dense",
+        original_top100_path=original,
+    )
+
+    assert manifest["treatment_qids"] == ["en-1"]
+    assert manifest["development_reuse_of_answer_ready"] == 1
+
+
+def test_staged_preflight_rejects_mismatched_original_query_bundle(
+    tmp_path: Path,
+) -> None:
+    queries, index, prior = _write_preflight_inputs(tmp_path)
+    original = tmp_path / "private" / "original-top100.json"
+    _write_original_bundle(original, {"en-32": "a" * 64})
+
+    with pytest.raises(ValueError, match="query provenance"):
+        RUNNER.build_freeze_manifest(
+            queries_path=queries,
+            index_inputs_path=index,
+            prior_run=prior,
+            run_dir=tmp_path / "private-run",
+            max_cost_usd=0.1,
+            selected_qids=("en-32",),
+            candidate_policy="raw_then_dense",
+            original_top100_path=original,
+        )
+
+
 def test_document_search_reuses_matching_checkpoint_without_reranking(
     tmp_path: Path,
 ) -> None:
     candidates = tuple(
-        ScoredPassage(_passage(index), float(1_000 - index))
-        for index in range(501)
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(501)
     )
     checkpoint_dir = tmp_path / "private-run"
 
     def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
         return {
-            docid: (_passage(int(docid.removeprefix("D")), docid),)
-            for docid in docids
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
         }
 
     first = RUNNER.Fixed500DocumentSearch(
@@ -183,9 +579,7 @@ def test_document_search_reuses_matching_checkpoint_without_reranking(
             AssertionError("matching checkpoint loaded source documents")
         ),
     )
-    actual = resumed(
-        _pool(), "focused query", seen_docids={"D0000"}, limit=5
-    )
+    actual = resumed(_pool(), "focused query", seen_docids={"D0000"}, limit=5)
 
     assert actual == expected
     assert resumed.checkpoint_hits == 1
@@ -197,15 +591,13 @@ def test_checkpoint_rejects_documents_outside_reranked_top_unseen_order(
     tmp_path: Path,
 ) -> None:
     candidates = tuple(
-        ScoredPassage(_passage(index), float(1_000 - index))
-        for index in range(501)
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(501)
     )
     checkpoint_dir = tmp_path / "private-run"
 
     def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
         return {
-            docid: (_passage(int(docid.removeprefix("D")), docid),)
-            for docid in docids
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
         }
 
     search = RUNNER.Fixed500DocumentSearch(
@@ -234,15 +626,13 @@ def test_checkpoint_rejects_non_best_passage_for_selected_document(
     tmp_path: Path,
 ) -> None:
     candidates = tuple(
-        ScoredPassage(_passage(index), float(1_000 - index))
-        for index in range(501)
+        ScoredPassage(_passage(index), float(1_000 - index)) for index in range(501)
     )
     checkpoint_dir = tmp_path / "private-run"
 
     def load_documents(docids: set[str]) -> dict[str, tuple[Passage, ...]]:
         return {
-            docid: (_passage(int(docid.removeprefix("D")), docid),)
-            for docid in docids
+            docid: (_passage(int(docid.removeprefix("D")), docid),) for docid in docids
         }
 
     search = RUNNER.Fixed500DocumentSearch(
@@ -384,16 +774,26 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "fallback_after_retry": "conservative_stage_specific",
         "fallback_can_add_facts": False,
     }
-    assert manifest["prompt_sha256"]["coordinator"] == hashlib.sha256(
-        RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()
-    ).hexdigest()
-    assert manifest["prompt_sha256"]["final"] == hashlib.sha256(
-        RUNNER.BUDGET._COORDINATED_FINAL_SYSTEM.encode()
-    ).hexdigest()
+    assert (
+        manifest["prompt_sha256"]["coordinator"]
+        == hashlib.sha256(RUNNER.BUDGET._COORDINATOR_SYSTEM.encode()).hexdigest()
+    )
+    assert (
+        manifest["prompt_sha256"]["final"]
+        == hashlib.sha256(RUNNER.BUDGET._COORDINATED_FINAL_SYSTEM.encode()).hexdigest()
+    )
     assert "subresearch_contract" in manifest["code_sha256"]
-    assert set(manifest["response_schema_sha256"]) == {
-        "coordinated_final_answer_v2"
-    }
+    assert {
+        "models_config",
+        "quick_screen",
+        "embedding_model",
+        "reranker_model",
+        "reranking",
+        "lexical",
+        "uv_lock",
+        "mast_retrieval_tree",
+    } <= set(manifest["code_sha256"])
+    assert set(manifest["response_schema_sha256"]) == {"coordinated_final_answer_v2"}
     encoded = json.dumps(manifest)
     assert "private question" not in encoded
     assert manifest["scope"] == "incremental_recovery_from_verified_original_search"
@@ -573,7 +973,7 @@ def test_full_corpus_runtime_uses_cuda_for_dense_ranking(monkeypatch) -> None:
         seen.update(kwargs)
         return (
             tuple(
-                    RankedDocument(
+                RankedDocument(
                     docid=f"D{index}",
                     score=float(index),
                     passages=(ScoredPassage(_passage(index), float(index)),),
@@ -588,3 +988,33 @@ def test_full_corpus_runtime_uses_cuda_for_dense_ranking(monkeypatch) -> None:
 
     assert len(candidates) == 500
     assert seen["device"] == "cuda"
+
+
+def test_full_corpus_runtime_builds_one_shared_lexical_index(monkeypatch) -> None:
+    runtime = object.__new__(RUNNER.LocalFullCorpusRuntime)
+    runtime._lexical_index = None
+    runtime.lexical_build_seconds = 0.0
+    runtime.lexical_search_seconds = 0.0
+    passages = tuple(_passage(index) for index in range(501))
+    runtime._load_shards = lambda: ((Path("manifest"), passages),)
+    built: list[tuple[Passage, ...]] = []
+
+    class FakeBM25:
+        def __init__(self, rows: object) -> None:
+            values = tuple(rows)
+            built.append(values)
+
+        def search(self, _query: str, k: int) -> tuple[ScoredPassage, ...]:
+            return tuple(
+                ScoredPassage(row, float(index))
+                for index, row in enumerate(built[0][:k])
+            )
+
+    monkeypatch.setattr(RUNNER, "BM25Index", FakeBM25)
+
+    first = runtime.lexical_candidates("first focused need")
+    second = runtime.lexical_candidates("second focused need")
+
+    assert len(first) == 500
+    assert len(second) == 500
+    assert built == [passages]

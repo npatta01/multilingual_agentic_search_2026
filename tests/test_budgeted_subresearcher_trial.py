@@ -825,6 +825,52 @@ def test_run_qid_uses_injected_searcher_for_each_reflected_query(
     assert calls[2][1] == {"D0", "D1", "D2"}
 
 
+def test_run_qid_notifies_contextual_searcher_at_assignment_boundary(
+    tmp_path: Path,
+) -> None:
+    pool = _runtime_pool()
+
+    class ContextualSearch:
+        def __init__(self) -> None:
+            self.assignments: list[object] = []
+
+        def begin_assignment(self, value: object, assignment: object) -> None:
+            assert value is pool
+            self.assignments.append(assignment)
+
+        def __call__(
+            self,
+            value: object,
+            query: str,
+            *,
+            seen_docids: set[str],
+            limit: int,
+        ) -> tuple[object, ...]:
+            assert value is pool
+            return RUNNER.select_cached_documents(
+                pool,
+                query,
+                seen_docids=seen_docids,
+                limit=limit,
+            )
+
+    search = ContextualSearch()
+    run_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=_OrderedProvider(_progress_payloads()),
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+        document_search=search,
+    )
+
+    assert len(search.assignments) == 1
+    assignment = search.assignments[0]
+    assert assignment.assignment_id == "A1"
+    assert assignment.parent_need_ids == ("R1",)
+
+
 def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -> None:
     provider = _OrderedProvider(_progress_payloads())
     cache = LLMResponseCache(_MemoryStore(), namespace="test-v1")
