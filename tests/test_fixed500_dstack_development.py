@@ -30,7 +30,7 @@ def test_development_wrapper_selects_remaining_cases_and_caps_llm_cost() -> None
     assert set(re.findall(r"en-\d+", script)) == DEVELOPMENT_QIDS
     assert 'max_cost_usd="${MAST_DEVELOPMENT_MAX_COST_USD:-0.80}"' in script
     assert '--max-cost-usd "$max_cost_usd"' in script
-    assert "searches<=105 documents<=525" in script
+    assert "runner_manifest_has_authoritative_search_and_document_ceilings" in script
 
 
 def test_development_config_keeps_total_worst_case_below_two_dollars() -> None:
@@ -70,3 +70,23 @@ def test_v2_resumes_verified_retrieval_with_cumulative_cost_below_two_dollars() 
     failed_v1_gpu_cost = 0.448
     v2_gpu_ceiling = config["max_price"] * (105 / 60)
     assert failed_v1_gpu_cost + v2_gpu_ceiling + 0.55 < 2.0
+
+
+def test_v3_selects_only_remaining_cases_and_resumes_v2() -> None:
+    path = Path("configs/dstack/fixed500-english-development-v3.dstack.yml")
+    config = yaml.safe_load(path.read_text())
+
+    assert config["env"]["MAST_DEVELOPMENT_QIDS"].split(",") == [
+        "en-679",
+        "en-1110",
+        "en-371",
+        "en-408",
+        "en-149",
+        "en-156",
+        "en-174",
+    ]
+    assert config["env"]["MAST_DEVELOPMENT_MAX_COST_USD"] == "0.55"
+    assert config["env"]["MAST_DEVELOPMENT_RESUME_URI"].endswith(
+        "/mast-fixed500-english-development-v2/output"
+    )
+    assert config["max_duration"] == "105m"

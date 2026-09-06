@@ -6,6 +6,16 @@ qids=(
   en-1264 en-943 en-963 en-679 en-1110
   en-371 en-408 en-149 en-156 en-174
 )
+if [[ -n ${MAST_DEVELOPMENT_QIDS:-} ]]; then
+  IFS=, read -r -a qids <<< "$MAST_DEVELOPMENT_QIDS"
+fi
+[[ ${#qids[@]} -gt 0 ]]
+declare -A seen_qids=()
+for qid in "${qids[@]}"; do
+  [[ $qid =~ ^en-[0-9]+$ ]]
+  [[ -z ${seen_qids[$qid]:-} ]]
+  seen_qids[$qid]=1
+done
 input_dir="artifacts/private/fixed500-english-development-input"
 run_id="${MAST_DEVELOPMENT_RUN_ID:-mast-fixed500-english-development-v1}"
 [[ $run_id == mast-fixed500-english-development-v* ]]
@@ -29,7 +39,6 @@ done
 
 if [[ ${1:-} == --preflight ]]; then
   [[ $# -eq 1 ]]
-  [[ ${#qids[@]} -eq 15 ]]
   command -v python >/dev/null
   if PYTHONPATH=src python -c 'import semantic_text_splitter' 2>/dev/null; then
     PYTHONPATH=src python scripts/run_fixed500_english_regression.py --help >/dev/null
@@ -37,7 +46,7 @@ if [[ ${1:-} == --preflight ]]; then
     command -v uv >/dev/null
     uv run python scripts/run_fixed500_english_regression.py --help >/dev/null
   fi
-  printf 'fixed500 development preflight passed qids=%s searches<=105 documents<=525 llm_cost_usd<=%s\n' "${#qids[@]}" "$max_cost_usd"
+  printf 'fixed500 development preflight passed qids=%s llm_cost_usd<=%s runner_manifest_has_authoritative_search_and_document_ceilings\n' "${#qids[@]}" "$max_cost_usd"
   exit 0
 fi
 [[ $# -eq 0 ]]
