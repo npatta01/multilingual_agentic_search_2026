@@ -1110,12 +1110,13 @@ facts. A later supported reflection may resolve an earlier provisional conflict.
 Do not include raw document text. Return only the requested JSON schema. Status
 must be exactly supported, partial, missing, or contradicted."""
 
-_FINAL_SYSTEM = """You are the main researcher producing the best concise
-answer for every successfully processed question. Use only the compact
-validated facts and evidence packet. Return supported, partial, or best_effort
-honestly; supported and partial answers require cited fact IDs. A best-effort
-answer without citations must state the unresolved evidence gap. Raw documents
-are intentionally absent. Return only the requested JSON schema."""
+_FINAL_SYSTEM = """You are a subresearcher producing a concise answer only for
+the assigned evidence need. Use only the compact validated facts and evidence
+packet. Do not assess or mention requirements outside the assignment. Return
+supported, partial, or best_effort honestly; supported and partial answers
+require cited fact IDs. A best-effort answer without citations must state the
+assigned unresolved evidence gap. Raw documents are intentionally absent.
+Return only the requested JSON schema."""
 
 _COORDINATED_FINAL_SYSTEM = """You are the main researcher producing the best
 concise answer for every successfully processed question. Use only the compact
@@ -1134,6 +1135,18 @@ def _fact_rows(facts: Sequence[OriginalFact | Mapping[str, Any]]) -> list[object
         else:
             rows.append(dict(fact))
     return rows
+
+
+def _facts_for_assignment(
+    pool: CachedPassagePool,
+    assignment: AssignmentPlan,
+) -> tuple[OriginalFact, ...]:
+    parent_ids = set(assignment.parent_need_ids)
+    return tuple(
+        fact
+        for fact in pool.original_facts
+        if parent_ids.intersection(fact.requirement_ids)
+    )
 
 
 def _assignment_prompt(pool: CachedPassagePool) -> str:
@@ -1478,9 +1491,10 @@ def _document_prompt(
         characters += len(passage.text)
     handles = {f"P{index}": row for index, row in enumerate(selected, start=1)}
     payload = {
-        "original_question": pool.question,
         "assignment": msgspec.to_builtins(assignment),
-        "grounded_context_facts": _fact_rows(pool.original_facts),
+        "grounded_context_facts": _fact_rows(
+            _facts_for_assignment(pool, assignment)
+        ),
         "search_query": query,
         "document": {
             "document_id": document.docid,
@@ -1638,14 +1652,9 @@ def _reflection_prompt(
     remaining_searches: int,
     remaining_documents: int,
 ) -> str:
-    relevant_original = [
-        fact
-        for fact in pool.original_facts
-        if set(fact.requirement_ids).intersection(assignment.parent_need_ids)
-    ]
+    relevant_original = _facts_for_assignment(pool, assignment)
     return _canonical_json(
         {
-            "original_question": pool.question,
             "assignment": msgspec.to_builtins(assignment),
             "query_just_completed": query,
             "attempted_queries": list(attempted_queries),
@@ -1679,7 +1688,6 @@ def _packet_prompt(
 ) -> str:
     return _canonical_json(
         {
-            "original_question": pool.question,
             "assignment": msgspec.to_builtins(assignment),
             "exact_queries_tried": list(queries),
             "documents_read": [
@@ -1690,7 +1698,9 @@ def _packet_prompt(
                 }
                 for document in documents
             ],
-            "validated_original_facts": _fact_rows(pool.original_facts),
+            "validated_original_facts": _fact_rows(
+                _facts_for_assignment(pool, assignment)
+            ),
             "validated_facts": [dict(row) for row in facts],
             "accepted_new_fact_id_allowlist": sorted(
                 str(fact["fact_id"])
@@ -1705,6 +1715,7 @@ def _packet_prompt(
 def _final_prompt(
     *,
     pool: CachedPassagePool,
+    assignment: AssignmentPlan,
     packet: EvidencePacket,
     accepted_facts: Sequence[Mapping[str, Any]],
 ) -> str:
@@ -1712,8 +1723,10 @@ def _final_prompt(
     packet_payload.pop("usage")
     return _canonical_json(
         {
-            "original_question": pool.question,
-            "validated_original_facts": _fact_rows(pool.original_facts),
+            "assignment": msgspec.to_builtins(assignment),
+            "validated_original_facts": _fact_rows(
+                _facts_for_assignment(pool, assignment)
+            ),
             "subresearcher_evidence_packet": packet_payload,
             "accepted_new_fact_details": [dict(row) for row in accepted_facts],
         }
@@ -2470,6 +2483,7 @@ def run_qid(
         system_prompt=_FINAL_SYSTEM,
         user_prompt=_final_prompt(
             pool=pool,
+            assignment=assignment,
             packet=packet,
             accepted_facts=accepted_facts,
         ),

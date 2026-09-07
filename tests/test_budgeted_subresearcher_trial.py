@@ -2060,7 +2060,7 @@ def test_coordinator_can_reassign_an_unresolved_need_with_a_new_query() -> None:
     assert validated == plan
 
 
-def test_document_extraction_receives_grounded_facts_from_other_needs() -> None:
+def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
     pool = replace(
         _runtime_pool(),
         original_fact_ids=("D0F1", "D0F2"),
@@ -2110,6 +2110,10 @@ def test_document_extraction_receives_grounded_facts_from_other_needs() -> None:
     )
     payload = json.loads(prompt)
 
+    assert "original_question" not in payload
+    assert payload["assignment"]["need"] == (
+        "Find direct evidence naming the funding award."
+    )
     assert payload["grounded_context_facts"] == [
         {
             "claim": "The funding award remains unknown.",
@@ -2117,15 +2121,68 @@ def test_document_extraction_receives_grounded_facts_from_other_needs() -> None:
             "fact_id": "D0F1",
             "passage_id": "P0",
             "requirement_ids": ["R1"],
-        },
-        {
-            "claim": "The grounded paper title is Alpha Study.",
-            "exact_quote": "Alpha Study",
-            "fact_id": "D0F2",
-            "passage_id": "P9",
-            "requirement_ids": ["R2"],
-        },
+        }
     ]
+
+    reflection = json.loads(
+        RUNNER._reflection_prompt(
+            pool=pool,
+            assignment=assignment,
+            query=assignment.initial_query,
+            attempted_queries=(assignment.initial_query,),
+            selected_documents=(document,),
+            prior_facts=(),
+            new_facts=(),
+            remaining_searches=2,
+            remaining_documents=10,
+        )
+    )
+    assert "original_question" not in reflection
+    assert [row["fact_id"] for row in reflection["relevant_original_facts"]] == [
+        "D0F1"
+    ]
+
+    packet = json.loads(
+        RUNNER._packet_prompt(
+            pool=pool,
+            assignment=assignment,
+            queries=(assignment.initial_query,),
+            documents=(document,),
+            facts=(),
+            reflections=(),
+        )
+    )
+    assert "original_question" not in packet
+    assert [row["fact_id"] for row in packet["validated_original_facts"]] == [
+        "D0F1"
+    ]
+
+    final_prompt = json.loads(
+        RUNNER._final_prompt(
+            pool=pool,
+            assignment=assignment,
+            packet=RUNNER.EvidencePacket(
+                assignment_id="A1",
+                need=assignment.need,
+                status="missing",
+                attempted_queries=(),
+                documents=(),
+                accepted_fact_ids=(),
+                candidate_updates=(),
+                candidate_rejections=(),
+                contradictions=(),
+                remaining_gap="No evidence found.",
+                suggested_next_investigation=None,
+                suggested_strategy_justified=False,
+                usage=RUNNER.ResearchUsage(),
+            ),
+            accepted_facts=(),
+        )
+    )
+    assert "original_question" not in final_prompt
+    assert [
+        row["fact_id"] for row in final_prompt["validated_original_facts"]
+    ] == ["D0F1"]
 
 
 def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
