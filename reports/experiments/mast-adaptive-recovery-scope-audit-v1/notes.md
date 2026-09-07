@@ -2,12 +2,15 @@
 
 ## Summary
 
-Retain requirement-specific rereading and compact anchor propagation, but reject
-the current subresearcher context boundary. The two-case trial recovered the
-known missing evidence for `en-354` and prevented identity drift for `en-174`.
-The corrective `en-174` rerun then exposed the dominant remaining flaw: a worker
-still sees the entire original multi-requirement question, so it expands beyond
-its assignment and spends searches on needs owned by the coordinator.
+Retain requirement-specific rereading, compact anchor propagation, and the
+revised subresearcher context boundary. The two-case trial recovered the known
+missing evidence for `en-354` and prevented identity drift for `en-174`. The
+corrective `en-174` rerun exposed a scope leak because every worker still saw
+the complete multi-requirement question. A third, one-case acceptance run hid
+the original question and unrelated facts from workers. All five workers then
+stayed within their assigned requirement, two requirements became supported,
+and none remained missing. Context isolation fixed worker drift, but did not
+fix low-yield retrieval for the missing 2013-interview linkage.
 
 ## Method
 
@@ -22,6 +25,14 @@ The first run tested `en-354` and `en-174`. A second `en-174` run added generic
 LLM instructions for evidence reconciliation and raised the worker-invocation
 ceiling from four to eight while retaining the global 13-search/65-document
 limit.
+
+The third run changed only the worker boundary: the main researcher retained
+the complete question and global requirement ledger, while each subresearcher
+received one self-contained assignment, facts linked to that assignment,
+attempted queries, and its local budget. Worker extraction, reflection, packet,
+and answer prompts did not receive the complete question or unrelated facts.
+The unchanged original query was still represented by the verified prior
+search; the treatment used at most 12 new searches and 60 new documents.
 
 ## Results
 
@@ -52,12 +63,44 @@ limit.
   exhausted before the album-count-and-awards need received a worker.
 - Cost: `$0.11931898` model and `$0.5703` GPU.
 
+### Worker-scope `en-174` acceptance run
+
+- The requirement ledger improved to two supported and two partial
+  requirements, with no missing requirements. The final answer correctly
+  identified Gyedu-Blay Ambolley and cited 12 validated fact IDs.
+- All five worker assignments and their attempted queries remained within the
+  assigned parent requirement. No evidence packet reported an unrelated need
+  as its remaining gap.
+- The first identity worker stopped after one search and five document reads
+  once its assigned need was supported. The album-count-and-awards need, which
+  had been starved in the corrective rerun, received a worker and became
+  supported after two searches.
+- The run used all 12 permitted follow-up searches and 60 document reads. Eight
+  documents yielded accepted evidence. Five workers made 89 provider calls at
+  `$0.11210491` model cost; GPU cost was `$0.4430`.
+- The two remaining partial requirements had distinct causes. For the 2013
+  interview, two focused workers used six searches and 30 documents but found
+  only an independent Robert Palmer Grammy/death source, not the source linking
+  Palmer to Ambolley's interview. For the three-album chronology, retrieved
+  sources identify *Hi-life Jazz* as the third Agogo release but a September 21,
+  2022 review predates its stated October 7 release date. The worker also
+  strengthened the requested count into an unsupported "third and final"
+  condition.
+
 ## Observations
 
-The result does not support increasing search or document budgets. The rerun
-read more material but recovered fewer relevant documents: 4/55 versus 8/40 in
-the two-case run. The coordinator/worker boundary, not candidate volume, is the
-next variable to change.
+The corrective result did not support increasing search or document budgets:
+it read more material but recovered fewer relevant documents, 4/55 versus 8/40
+in the two-case run. Worker isolation fixed that run's scope failure and raised
+the acceptance run to 8/60, but still exhausted the budget. The remaining
+bottleneck is candidate selection for a genuinely missing linkage, not token
+pollution or worker drift.
+
+The acceptance run also demonstrates a smaller planning risk: an LLM can make a
+requirement stricter while paraphrasing it. The generic contract should require
+assignments to preserve the original requirement's meaning and avoid adding
+conditions such as "final". This is a prompt/validation responsibility, not a
+question-specific hardcoded rule.
 
 The GPU path itself is usable, but cold-node data locality is poor. The first
 task took about 48 minutes and the one-case rerun about 66 minutes; their actual
@@ -76,17 +119,21 @@ change. Provider sampling also makes single-run comparisons noisy.
 
 - Retain: untouched original-query control, requirement ledger, focused
   retrieval, up to five document reads per search, requirement-specific
-  rereading of known documents, compact fact packets, and grounded-anchor
-  propagation.
-- Reject: giving each subresearcher the complete original question.
-- Next smallest test: give a worker only its atomic assignment, compact grounded
-  anchors, attempted queries, and local budget. Keep the full original question
-  exclusively in the main researcher. Verify on `en-174` that a worker stops
-  when its assigned need is supported and cannot report unrelated requirements
-  as its remaining gap.
-- Before a larger English run, use a persistent dstack volume or a prepacked
-  immutable index artifact and batch L2 cache writes so disposable-node startup
-  does not dominate cost and latency.
+  rereading of known documents, compact fact packets, grounded-anchor
+  propagation, and assignment-only worker context.
+- Reject: restoring the complete original question or unrelated requirement
+  facts to subresearchers. The main researcher owns global coverage and the
+  final answer; workers own evidence recovery for one assigned need.
+- Add next: a generic meaning-preservation instruction/check between the main
+  requirement and delegated assignment so paraphrases cannot silently add or
+  remove conditions.
+- Next retrieval test: diagnose whether the missing interview source is absent
+  from the 500 candidates or merely ranked below the five-document read window.
+  Do not increase the global budget until that distinction is measured.
+- Before a larger English run, keep one GPU warm for the batch and use a
+  persistent dstack volume or prepacked immutable index artifact. The accepted
+  one-case query loop took about 17.7 minutes, while disposable-node index
+  hydration added substantial startup time.
 
 ## Artifacts
 
@@ -94,10 +141,12 @@ Tracked configurations:
 
 - `configs/dstack/adaptive-recovery-two-case-v1.dstack.yml`
 - `configs/dstack/adaptive-recovery-en174-rerun-v1.dstack.yml`
+- `configs/dstack/adaptive-recovery-en174-worker-scope-v1.dstack.yml`
 
 Ignored private local downloads:
 
 - `artifacts/private/mast-candidate-selection-english-raw-then-dense-v2-adaptive-two-case-download/`
 - `artifacts/private/mast-candidate-selection-english-raw-then-dense-v3-en174-rerun-download/`
+- `artifacts/private/mast-candidate-selection-english-raw-then-dense-v4-en174-worker-scope-download/`
 
-Both private downloads passed `sha256sum -c SHA256SUMS` for every artifact.
+All three private downloads passed `sha256sum -c SHA256SUMS` for every artifact.

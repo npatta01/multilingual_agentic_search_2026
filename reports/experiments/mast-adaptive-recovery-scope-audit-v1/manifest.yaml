@@ -21,13 +21,16 @@ system:
   source_revisions:
     two_case: 1eaf1005a7a39349bda042fd1bcfbf2a307924db
     en174_rerun: d31773395879eaa12f4b52df94c8ca41b1336896
+    en174_worker_scope: 0506869cb3337a7e4f5bad1d7996b15282c152cb
   configs:
     - configs/dstack/adaptive-recovery-two-case-v1.dstack.yml
     - configs/dstack/adaptive-recovery-en174-rerun-v1.dstack.yml
+    - configs/dstack/adaptive-recovery-en174-worker-scope-v1.dstack.yml
 
 artifacts:
   two_case_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v2-adaptive-two-case/output
   en174_rerun_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v3-en174-rerun/output
+  en174_worker_scope_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v4-en174-worker-scope/output
   submission_candidate: null
 
 metrics:
@@ -45,15 +48,24 @@ metrics:
     documents_read: 55
     relevant_documents: 4
     provider_calls: 81
+  en174_worker_scope:
+    supported_requirements: 2
+    partial_requirements: 2
+    missing_requirements: 0
+    searches: 12
+    documents_read: 60
+    relevant_documents: 8
+    provider_calls: 89
+    subresearchers: 5
 
 cost:
-  model_usd: 0.22289221
-  compute_usd: 0.9593
-  total_usd: 1.18219221
+  model_usd: 0.33499712
+  compute_usd: 1.4023
+  total_usd: 1.73729712
 
 decision:
-  outcome: reject_current_worker_context
-  evidence: The known-document reread fixed en-354 and anchor propagation stopped identity drift, but en-174 regressed because workers saw the full multi-requirement question, searched outside their assignment, and exhausted the shared budget.
+  outcome: retain_assignment_only_worker_context
+  evidence: Hiding the full question and unrelated facts from workers eliminated cross-requirement drift, let a supported worker stop after one search, and improved en-174 from zero supported and two missing requirements to two supported and none missing. The remaining partial evidence is attributable to candidate/linkage gaps and one over-strengthened requirement paraphrase.
 
 privacy:
   plaintext_queries_committed: false
