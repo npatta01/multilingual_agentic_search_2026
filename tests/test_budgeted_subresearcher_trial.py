@@ -2019,7 +2019,7 @@ def test_coordinator_can_revise_an_over_specified_requirement_before_search(
     )
 
 
-def test_coordinator_cannot_reassign_an_already_researched_need() -> None:
+def test_coordinator_can_reassign_an_unresolved_need_with_a_new_query() -> None:
     pool = _runtime_pool()
     plan = RUNNER.CoordinatorPlan(
         decision="delegate",
@@ -2041,15 +2041,192 @@ def test_coordinator_cannot_reassign_an_already_researched_need() -> None:
         rationale="Try again.",
     )
 
-    with pytest.raises(ValueError, match="already researched"):
-        RUNNER._validate_coordinator_plan(
-            plan,
-            pool=pool,
-            current_ledger=RUNNER._initial_requirement_ledger(pool),
-            attempted_queries=set(),
-            used_assignment_ids={"A1"},
-            researched_requirement_ids={"R1"},
+    validated = RUNNER._validate_coordinator_plan(
+        plan,
+        pool=pool,
+        current_ledger=RUNNER._initial_requirement_ledger(pool),
+        attempted_queries={"first funding award search"},
+        used_assignment_ids={"A1"},
+        researched_requirement_ids={"R1"},
+    )
+
+    assert validated == plan
+
+
+def test_document_extraction_receives_grounded_facts_from_other_needs() -> None:
+    pool = replace(
+        _runtime_pool(),
+        original_fact_ids=("D0F1", "D0F2"),
+        original_facts=(
+            OriginalFact(
+                fact_id="D0F1",
+                claim="The funding award remains unknown.",
+                exact_quote="funding award",
+                passage_id="P0",
+                requirement_ids=("R1",),
+            ),
+            OriginalFact(
+                fact_id="D0F2",
+                claim="The grounded paper title is Alpha Study.",
+                exact_quote="Alpha Study",
+                passage_id="P9",
+                requirement_ids=("R2",),
+            ),
+        ),
+        original_requirements=(
+            OriginalRequirement("R1", "Find the funding award."),
+            OriginalRequirement(
+                "R2", "Identify the paper.", "supported", ("D0F2",)
+            ),
+        ),
+    )
+    document = RUNNER.CachedDocument(
+        docid="D1",
+        source_locator="D1",
+        score=1.0,
+        best_passage_id="P1",
+        passage_ids=("P1",),
+        passages=(pool.passages[0],),
+    )
+    assignment = RUNNER.AssignmentPlan(
+        assignment_id="A1",
+        parent_need_ids=("R1",),
+        need="Find direct evidence naming the funding award.",
+        initial_query="Alpha Study funding award",
+    )
+
+    prompt, _handles = RUNNER._document_prompt(
+        pool=pool,
+        assignment=assignment,
+        query=assignment.initial_query,
+        document=document,
+    )
+    payload = json.loads(prompt)
+
+    assert payload["grounded_context_facts"] == [
+        {
+            "claim": "The funding award remains unknown.",
+            "exact_quote": "funding award",
+            "fact_id": "D0F1",
+            "passage_id": "P0",
+            "requirement_ids": ["R1"],
+        },
+        {
+            "claim": "The grounded paper title is Alpha Study.",
+            "exact_quote": "Alpha Study",
+            "fact_id": "D0F2",
+            "passage_id": "P9",
+            "requirement_ids": ["R2"],
+        },
+    ]
+
+
+def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
+    tmp_path: Path,
+) -> None:
+    passage = _runtime_passage(
+        "P0", "D0", "The acknowledgments name the Moon Award."
+    )
+    pool = replace(_runtime_pool(), passages=(passage,))
+    observed_seen: list[set[str]] = []
+
+    def search(
+        _pool: object,
+        _query: str,
+        *,
+        seen_docids: set[str],
+        limit: int,
+    ) -> tuple[object, ...]:
+        observed_seen.append(set(seen_docids))
+        if "D0" in seen_docids or limit == 0:
+            return ()
+        return (
+            RUNNER.CachedDocument(
+                docid="D0",
+                source_locator="D0",
+                score=1.0,
+                best_passage_id="P0",
+                passage_ids=("P0",),
+                passages=(passage,),
+            ),
         )
+
+    provider = _OrderedProvider(
+        [
+            {
+                "decision": "delegate",
+                "requirements": [
+                    {
+                        "requirement_id": "R1",
+                        "need": "Find the funding award.",
+                        "status": "missing",
+                        "support_fact_ids": [],
+                        "contradictions": [],
+                    }
+                ],
+                "assignment": {
+                    "assignment_id": "A1",
+                    "parent_need_ids": ["R1"],
+                    "need": "Re-extract the known document for the award name.",
+                    "initial_query": "identified paper acknowledgments funding award",
+                },
+                "rationale": "The known document may contain the missing fact.",
+            },
+            _extraction("F1", "The award is the Moon Award.", "Moon Award"),
+            {
+                "status": "supported",
+                "relevant_fact_ids": ["A1S1D1F1"],
+                "candidate_updates": [],
+                "contradictions": [],
+                "remaining_gap": "",
+                "next_query": None,
+                "closing_search_justification": None,
+            },
+            {
+                "status": "supported",
+                "accepted_fact_ids": ["A1S1D1F1"],
+                "candidate_updates": [],
+                "candidate_rejections": [],
+                "contradictions": [],
+                "remaining_gap": None,
+                "suggested_next_investigation": None,
+            },
+            {
+                "answer": "Moon Award",
+                "evidence_status": "supported",
+                "cited_fact_ids": ["A1S1D1F1"],
+                "unresolved": [],
+            },
+            {
+                "decision": "finalize",
+                "requirements": [
+                    {
+                        "requirement_id": "R1",
+                        "need": "Find the funding award.",
+                        "status": "supported",
+                        "support_fact_ids": ["A1S1D1F1"],
+                        "contradictions": [],
+                    }
+                ],
+                "assignment": None,
+                "rationale": "The answer-critical need is now supported.",
+            },
+            {"answer": "Moon Award", "cited_fact_ids": ["A1S1D1F1"]},
+        ]
+    )
+
+    result = run_coordinated_qid(
+        pool,
+        run_dir=tmp_path / "run",
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        document_search=search,
+        local_limits=SubresearcherLimits(1, 1, 1),
+    )
+
+    assert observed_seen == [set()]
+    assert result.answer.evidence_status == "supported"
 
 
 def test_coordinator_cannot_research_a_grounded_contradiction() -> None:
