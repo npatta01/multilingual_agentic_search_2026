@@ -87,6 +87,30 @@ search; the treatment used at most 12 new searches and 60 new documents.
   strengthened the requested count into an unsupported "third and final"
   condition.
 
+### Closed-corpus validity audit for `en-174`
+
+The unresolved interview requirement is not answerable from the current closed
+corpus. An exact scan covered all 488,083 passages across the seven private
+Parquet shards:
+
+- 11 passages in nine documents mention Ambolley.
+- 117 passages in 90 documents mention Robert Palmer, but no document mentions
+  both Ambolley and Palmer. The worker's Palmer hypothesis was therefore not a
+  recoverable identity link.
+- No passage contains the title `GYEDU-BLAY AMBOLLEY: 2013 + Beyond`, the phrase
+  `used to listen` together with Ambolley, or the exact interview statement.
+- Four later documents mention both Ambolley and James Brown, but none is the
+  dated interview or proves the requested 2013 statement.
+
+The public source does exist. [ACCRA [dot] ALT's March 27, 2013
+interview](https://accradotalttours.wordpress.com/2013/03/27/gyedu-blay-ambolley-2013-beyond/)
+states that Ambolley used to listen to **James Brown**. The
+[Recording Academy](https://www.grammy.com/awards/categories/best-rhythm-blues-recording/1966/)
+records a James Brown Grammy win, and his official site's
+[legacy page](https://jamesbrown.com/pages/the-legacy) records his death in
+2006. The organizer clue is therefore coherent on the public web, but its
+decisive linkage source is absent from this corpus snapshot.
+
 ## Observations
 
 The corrective result did not support increasing search or document budgets:
@@ -101,6 +125,12 @@ requirement stricter while paraphrasing it. The generic contract should require
 assignments to preserve the original requirement's meaning and avoid adding
 conditions such as "final". This is a prompt/validation responsibility, not a
 question-specific hardcoded rule.
+
+`en-174` should not count as an ordinary end-to-end retrieval failure in a
+strict closed-corpus score. Retain it as a diagnostic for partial-answer and
+missing-evidence behavior, but flag it as corpus-incomplete (or exclude it from
+accuracy denominators) unless the benchmark contract permits external web
+retrieval or the missing 2013 page is added to the pinned corpus.
 
 The GPU path itself is usable, but cold-node data locality is poor. The first
 task took about 48 minutes and the one-case rerun about 66 minutes; their actual
@@ -127,9 +157,10 @@ change. Provider sampling also makes single-run comparisons noisy.
 - Add next: a generic meaning-preservation instruction/check between the main
   requirement and delegated assignment so paraphrases cannot silently add or
   remove conditions.
-- Next retrieval test: diagnose whether the missing interview source is absent
-  from the 500 candidates or merely ranked below the five-document read window.
-  Do not increase the global budget until that distinction is measured.
+- Corpus decision: classify `en-174` as corpus-incomplete for the 2013-interview
+  requirement. Do not spend more closed-corpus search budget on that linkage;
+  it is absent from all 488,083 passages, not merely below the five-document
+  read window.
 - Before a larger English run, keep one GPU warm for the batch and use a
   persistent dstack volume or prepacked immutable index artifact. The accepted
   one-case query loop took about 17.7 minutes, while disposable-node index
