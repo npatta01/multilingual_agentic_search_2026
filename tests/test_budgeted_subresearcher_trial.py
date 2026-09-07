@@ -1578,6 +1578,13 @@ def test_assignment_query_length_is_an_llm_choice() -> None:
     assert validated.initial_query == query
 
 
+def test_generic_research_prompts_reconcile_evidence_and_focus_followups() -> None:
+    assert "harmless variation" in RUNNER._COORDINATOR_SYSTEM
+    assert "one missing evidence target at a time" in RUNNER._REFLECTION_SYSTEM
+    assert "remains unresolved" in RUNNER._PACKET_SYSTEM
+    assert "independently sourced" in RUNNER._REFLECTION_SYSTEM
+
+
 def test_assignment_must_target_exactly_one_parent_need() -> None:
     pool = replace(
         _runtime_pool(),

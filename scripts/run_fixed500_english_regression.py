@@ -2041,7 +2041,9 @@ def build_freeze_manifest(
             "max_consecutive_zero_yield_subresearchers": (
                 global_limits.max_consecutive_zero_yield_subresearchers
             ),
-            "scheduling": "sequential_one_assignment_per_requirement",
+            "scheduling": (
+                "sequential_adaptive_assignment_per_unresolved_requirement"
+            ),
             "global_searches_including_original": global_limits.max_searches,
             "global_documents_including_original": global_limits.max_documents,
         },

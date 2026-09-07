@@ -60,7 +60,7 @@ class SubresearcherLimits:
 class GlobalResearchLimits:
     max_searches: int = 13
     max_documents: int = 65
-    max_subresearchers: int = 4
+    max_subresearchers: int = 8
     max_consecutive_zero_yield_subresearchers: int = 2
 
     def __post_init__(self) -> None:

@@ -81,7 +81,7 @@ def test_default_budgets_match_approved_design() -> None:
     assert GlobalResearchLimits() == GlobalResearchLimits(
         max_searches=13,
         max_documents=65,
-        max_subresearchers=4,
+        max_subresearchers=8,
         max_consecutive_zero_yield_subresearchers=2,
     )
 

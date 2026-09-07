@@ -751,17 +751,17 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "max_searches_per_subresearcher": 3,
         "documents_per_search": 5,
         "max_documents_per_subresearcher": 15,
-        "max_subresearchers": 4,
+        "max_subresearchers": 8,
         "max_consecutive_zero_yield_subresearchers": 2,
-        "scheduling": "sequential_one_assignment_per_requirement",
+        "scheduling": "sequential_adaptive_assignment_per_unresolved_requirement",
         "global_searches_including_original": 13,
         "global_documents_including_original": 65,
     }
     assert manifest["ceilings"]["searches"] == 131
     assert manifest["ceilings"]["reranker_pairs"] == 65_500
     assert manifest["ceilings"]["document_extractions"] == 655
-    assert manifest["ceilings"]["logical_llm_calls"] == 1_038
-    assert manifest["ceilings"]["provider_attempts"] == 2_076
+    assert manifest["ceilings"]["logical_llm_calls"] == 1_203
+    assert manifest["ceilings"]["provider_attempts"] == 2_406
     assert manifest["structured_response_repair"] == {
         "maximum_attempts": 2,
         "retry_output_token_multiplier": 2,
@@ -817,8 +817,8 @@ def test_preflight_can_freeze_one_treatment_case_for_gate(tmp_path: Path) -> Non
     assert manifest["ceilings"]["searches"] == 7
     assert manifest["ceilings"]["reranker_pairs"] == 3_500
     assert manifest["ceilings"]["document_extractions"] == 35
-    assert manifest["ceilings"]["logical_llm_calls"] == 56
-    assert manifest["ceilings"]["provider_attempts"] == 112
+    assert manifest["ceilings"]["logical_llm_calls"] == 65
+    assert manifest["ceilings"]["provider_attempts"] == 130
 
 
 def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:
