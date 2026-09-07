@@ -1,0 +1,62 @@
+experiment:
+  id: mast-adaptive-recovery-scope-audit-v1
+  run_date: 2026-09-07
+  status: completed
+  track: multilingual
+  languages: [en]
+  hypothesis: Adaptive requirement reassignment and generic evidence reconciliation improve unresolved English cases without losing grounded anchors.
+
+data:
+  query_source: verified_prior_state
+  released_english_query_count: 50
+  selected_qids: [en-354, en-174]
+  original_query_searched_unchanged: true
+  corpus_count: 100195
+
+system:
+  candidate_policy: raw_then_dense
+  embedding_model: Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B@e61197ed45024b0ed8a2d74b80b4d909f1255473
+  researcher_model: openai/gpt-5.6-luna-20260709
+  source_revisions:
+    two_case: 1eaf1005a7a39349bda042fd1bcfbf2a307924db
+    en174_rerun: d31773395879eaa12f4b52df94c8ca41b1336896
+  configs:
+    - configs/dstack/adaptive-recovery-two-case-v1.dstack.yml
+    - configs/dstack/adaptive-recovery-en174-rerun-v1.dstack.yml
+
+artifacts:
+  two_case_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v2-adaptive-two-case/output
+  en174_rerun_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v3-en174-rerun/output
+  submission_candidate: null
+
+metrics:
+  two_case:
+    supported: 1
+    partial: 1
+    searches: 8
+    documents_read: 40
+    relevant_documents: 8
+    provider_calls: 71
+  en174_rerun:
+    supported: 0
+    partial: 1
+    searches: 11
+    documents_read: 55
+    relevant_documents: 4
+    provider_calls: 81
+
+cost:
+  model_usd: 0.22289221
+  compute_usd: 0.9593
+  total_usd: 1.18219221
+
+decision:
+  outcome: reject_current_worker_context
+  evidence: The known-document reread fixed en-354 and anchor propagation stopped identity drift, but en-174 regressed because workers saw the full multi-requirement question, searched outside their assignment, and exhausted the shared budget.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
