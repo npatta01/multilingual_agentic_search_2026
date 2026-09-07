@@ -43,6 +43,13 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- English agentic-search development is now closed on the released questions.
+  The corpus-only raw top-100 path is frozen as the default; parametric fallback
+  is rejected, and fixed-500 subresearch remains an optional English diagnostic
+  rather than a promoted answer path. This permits a bounded native-query
+  multilingual pilot while making no claim that agentic recovery beat the
+  control. See
+  [`reports/experiments/mast-english-agentic-phase-closure-v1/notes.md`](reports/experiments/mast-english-agentic-phase-closure-v1/notes.md).
 - The stricter sequential fixed-500 English development run is complete on all
   18 cases that the raw-query control did not mark answer-ready. It recovered
   new grounded facts for 9 cases and ended with 2 internally supported and 16
@@ -103,9 +110,9 @@ estimate. The final holdout remains unopened.
   recover new evidence without placing raw documents in main context, but the
   stricter fixed-500 treatment's 6.9% useful-document yield is too low for
   default use.
-- **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
-  translation as the primary query path. Do not promote the one-shot planner or
-  nuggetization from the current evidence.
+- **Rejected:** Qwen 4,096, a permanent dual-index ensemble, English translation
+  as the primary query path, and parametric/world-knowledge fallback. Do not
+  promote the one-shot planner or nuggetization from the current evidence.
 - **Retained:** Qwen 8B with 2,048/256 passages as the single reversible
   retrieval baseline; Qwen 0.6B reranking; raw top-100 cited RAG as the answer
   default; and the fixed-500 subresearcher implementation only as an optional
@@ -114,12 +121,11 @@ estimate. The final holdout remains unopened.
 
 ## Next action
 
-On consumed development cases, first diagnose the zero-yield failures by
-independently judging a small top-ranked document sample. Then compare the
-retained focused-dense fixed-500 path with (a) missing-requirement reranking of
-the control's existing raw top-100 passages and (b) a lexical+dense candidate
-union for exact metadata needs. Freeze the smallest positive policy before an
-end-to-end comparison on fresh English questions. Promotion requires a gain in
-valid-citation answer accuracy, with recovery, indicators, calls, latency, and
-total cost reported. Keep multilingual adaptation out of scope until the
-English retrieval and stopping policy is positive and frozen.
+Run a bounded non-English native-query pilot using the frozen corpus-only
+default: untouched query, unchanged retrieval/reranking depths, raw top-100
+answer context, and strict corpus citations. Treat it as an engineering and
+failure-attribution check, not an accuracy estimate. Do not enable translation,
+planning, lexical fusion, or agentic follow-up in that first run; introduce at
+most one treatment after the native-query control is recorded. The released
+English questions remain closed for further tuning, and the final holdout stays
+unopened.

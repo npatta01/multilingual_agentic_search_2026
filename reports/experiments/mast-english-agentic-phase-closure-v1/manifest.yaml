@@ -1,0 +1,53 @@
+experiment:
+  id: mast-english-agentic-phase-closure-v1
+  run_date: 2026-09-07
+  status: completed
+  track: english
+  languages: [en]
+  hypothesis: The consumed English evidence is sufficient to freeze a safe architecture boundary before a bounded non-English pilot.
+
+data:
+  released_english_queries: 50
+  fresh_english_queries_remaining: 0
+  final_holdout_opened: false
+  unresolved_control_cases_examined: 18
+
+system:
+  default_answer_path: raw_top100_corpus_rag
+  original_query_required: true
+  parametric_fallback: rejected
+  always_on_planning: rejected
+  lexical_retrieval: not_promoted
+  agentic_recovery: optional_english_diagnostic_only
+  subresearcher_context: assignment_only
+
+artifacts:
+  canonical_notes: reports/experiments/mast-english-agentic-phase-closure-v1/notes.md
+  private_output_dir: null
+  submission_candidate: null
+
+metrics:
+  agentic_treatment_cases: 18
+  internally_supported: 2
+  partial: 16
+  cases_with_new_grounded_facts: 9
+  useful_documents: 33
+  documents_read: 480
+  parametric_novel_candidates_checked: 4
+  parametric_novel_candidates_correct: 1
+
+cost:
+  model_usd: null
+  compute_usd: null
+  note: This closure creates no provider calls or compute spend; component costs remain in their source experiment records.
+
+decision:
+  outcome: close_english_development_and_begin_bounded_multilingual_pilot
+  evidence: Freeze the corpus-only baseline and safety boundaries; do not promote agentic recovery or parametric knowledge as an answer-quality improvement.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+
