@@ -18,8 +18,16 @@ if [[ ${1:-} == --preflight ]]; then
   [[ $# -eq 1 ]]
   command -v python3 >/dev/null
   command -v hf >/dev/null
-  command -v mast-retrieval >/dev/null
-  PYTHONPATH="${PYTHONPATH:-src}" python3 - "$config_path" "$qid" <<'PY'
+  if command -v mast-retrieval >/dev/null; then
+    python_command=(python3)
+    cli_command=(mast-retrieval)
+  else
+    command -v uv >/dev/null
+    python_command=(uv run python3)
+    cli_command=(uv run mast-retrieval)
+  fi
+  static_pythonpath="${PYTHONPATH:+$PYTHONPATH:}src"
+  PYTHONPATH="$static_pythonpath" "${python_command[@]}" - "$config_path" "$qid" <<'PY'
 from pathlib import Path
 import sys
 
@@ -31,6 +39,7 @@ assert config.queries.qids == (sys.argv[2],)
 assert config.answer.allow_live_web is False
 assert config.answer.allow_parametric_knowledge is False
 PY
+  PYTHONPATH="$static_pythonpath" "${cli_command[@]}" research --help >/dev/null
   printf 'research runner smoke preflight passed qid=%s maximum_provider_calls=2 allow_live_web=false allow_parametric_knowledge=false\n' "$qid"
   exit 0
 fi

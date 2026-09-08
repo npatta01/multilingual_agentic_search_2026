@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -27,8 +28,14 @@ def test_wrapper_has_one_case_fail_closed_contract() -> None:
 
 
 def test_wrapper_static_preflight_is_model_free() -> None:
+    environment = os.environ.copy()
+    environment.pop("VIRTUAL_ENV", None)
+    environment["PATH"] = ":".join(
+        part for part in environment["PATH"].split(":") if ".venv" not in part
+    )
     result = subprocess.run(
         ["bash", str(SCRIPT), "--preflight"],
+        env=environment,
         capture_output=True,
         text=True,
         check=False,
