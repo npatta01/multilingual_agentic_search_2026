@@ -18,7 +18,7 @@
 - Use the pinned Qwen3-Embedding-8B and Qwen3-Reranker-0.6B revisions from the spec.
 - Retrieve 500 distinct documents, retain at most 8 passages per document, rerank 500 passages, and expose the best 100 passages to generation.
 - Generate English answers with pinned `openai/gpt-5.6-sol-20260709`, using only supplied corpus evidence and validated passage handles.
-- Do not add a researcher model to the raw-RAG configuration. The later document-recovery mode will pin `openai/gpt-5.6-luna-20260709` for planning, extraction, reflection, and evidence-packet assembly.
+- Do not add researcher models to the raw-RAG configuration. The later document-recovery mode will expose separate `main_researcher` and `subresearcher` fields, initially pinning both to `openai/gpt-5.6-luna-20260709`; Sol remains the final-answer model.
 - Do not add parametric knowledge, live web, translation, BM25, lexical fusion, or agentic follow-up.
 - Keep query text, raw passages, generated answers, provider responses, and traces in ignored private locations only.
 - Do not add `max_model_cost_usd` or another spend-limit field to the research TOML. Preflight computes and records the conservative bound; run uses that bound internally.
@@ -543,7 +543,8 @@ uv run mast-retrieval research run --config ... --queries ... --run-dir ...
 
 State that Issue #13 and fixed-500 scripts are historical reproduction
 harnesses, raw RAG is the only initially supported research mode, and document
-recovery migration follows separately.
+recovery migration follows separately with distinct main-researcher,
+subresearcher, and final-answer roles.
 
 - [ ] **Step 6: Verify and commit Task 6**
 

@@ -221,11 +221,8 @@ evidence and no external web tool is available.
 
 The model roles are intentionally separate. The raw-RAG control makes no LLM
 planning or query-generation calls: Qwen performs retrieval/reranking and the
-pinned Sol model performs the single grounded answer-generation call. When
-document recovery is migrated, its recovery-only configuration will pin
-`openai/gpt-5.6-luna-20260709` as the researcher model for focused-query
-planning, document fact extraction, reflection, and evidence-packet assembly.
-Adding that researcher role does not change the raw-RAG answer model.
+pinned Sol model performs the single grounded answer-generation call. Adding
+document recovery does not change the raw-RAG answer model.
 
 ## Optional document-recovery mode
 
@@ -244,6 +241,30 @@ The complete original question stays with the main researcher. Workers do not
 receive unrelated requirements or raw context accumulated by other workers.
 Previously read documents may be re-extracted for a different requirement.
 Parametric fallback is not a recovery adapter and is not part of this interface.
+
+Recovery has two independently configurable researcher roles even when both
+initially use the same pinned Luna revision:
+
+```toml
+[recovery.models]
+main_researcher = "openai/gpt-5.6-luna-20260709"
+subresearcher = "openai/gpt-5.6-luna-20260709"
+```
+
+The main researcher receives the complete original question, maintains the
+requirement ledger, delegates one unresolved need at a time, merges returned
+evidence packets, and decides whether more research is useful. A subresearcher
+receives only its delegated need, grounded anchors, prior-attempt summary, and
+remaining budget. It performs focused corpus searches, reads documents,
+extracts supported facts, reflects within its bounded assignment, and returns
+an evidence packet that includes the searches attempted, documents read,
+accepted facts, contradictions, and unresolved points.
+
+The main researcher does not write the submitted answer. After research stops,
+the pinned Sol answer model receives the curated corpus-grounded evidence and
+produces the cited final answer. Main and subresearcher configuration fields,
+prompt identities, caches, usage, and audit records remain distinct so either
+role can be evaluated or changed independently later.
 
 ## Artifact and privacy contract
 
