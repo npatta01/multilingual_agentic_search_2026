@@ -46,6 +46,31 @@ def test_wrapper_static_preflight_is_model_free() -> None:
     assert "maximum_provider_calls=2" in result.stdout
 
 
+def test_research_cli_does_not_import_unused_bm25_dependency() -> None:
+    probe = r'''
+import builtins
+
+original_import = builtins.__import__
+
+def guarded_import(name, *args, **kwargs):
+    if name == "bm25s" or name.startswith("bm25s."):
+        raise ModuleNotFoundError("blocked unused optional dependency")
+    return original_import(name, *args, **kwargs)
+
+builtins.__import__ = guarded_import
+from mast_retrieval.cli import app
+assert app is not None
+'''
+    result = subprocess.run(
+        ["uv", "run", "python3", "-c", probe],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
 def test_dstack_smoke_is_private_pinned_and_cost_bounded() -> None:
     config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 

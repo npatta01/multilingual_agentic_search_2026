@@ -47,7 +47,6 @@ from mast_retrieval.experiment import (
     validate_final_holdout,
     write_stage_record,
 )
-from mast_retrieval.lexical import BM25Index, bm25_documents
 from mast_retrieval.manifest import RunManifest, canonical_json, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
@@ -2194,6 +2193,8 @@ def bm25_command(
     canary: Annotated[str, _CANARY_OPTION] = "",
 ) -> None:
     """Run a deterministic lexical control over canonical private passages."""
+
+    from mast_retrieval.lexical import BM25Index, bm25_documents
 
     if condition not in {"native", "mt_en", "oracle_en"}:
         raise ValueError("condition must be native, mt_en, or oracle_en")
