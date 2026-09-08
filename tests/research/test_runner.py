@@ -174,6 +174,27 @@ def test_preflight_contains_hashes_but_not_query_text(tmp_path: Path) -> None:
     assert "private question" not in summary
 
 
+def test_preflight_records_unavailable_when_git_executable_is_absent(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def missing_git(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise FileNotFoundError("git executable is absent")
+
+    monkeypatch.setattr(
+        "mast_retrieval.research.runner.subprocess.run",
+        missing_git,
+    )
+    research, _retriever, _answerer = runner()
+    query_source = private_queries(tmp_path)
+    run_dir = tmp_path / "private-run"
+
+    research.preflight(query_source=query_source, run_dir=run_dir)
+
+    frozen = json.loads((run_dir / "frozen.json").read_text(encoding="utf-8"))
+    assert frozen["git_revision"] == "unavailable"
+
+
 def test_query_source_change_invalidates_preflight(tmp_path: Path) -> None:
     research, _retriever, _answerer = runner()
     query_source = private_queries(tmp_path)
