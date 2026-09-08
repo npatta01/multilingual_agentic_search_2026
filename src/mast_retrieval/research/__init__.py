@@ -5,5 +5,17 @@ from mast_retrieval.research.config import (
     ResearchConfig,
     load_research_config,
 )
+from mast_retrieval.research.contracts import (
+    ResearchCaseResult,
+    ResearchPreflight,
+    ResearchRunResult,
+)
 
-__all__ = ["QuerySelector", "ResearchConfig", "load_research_config"]
+__all__ = [
+    "QuerySelector",
+    "ResearchCaseResult",
+    "ResearchConfig",
+    "ResearchPreflight",
+    "ResearchRunResult",
+    "load_research_config",
+]
