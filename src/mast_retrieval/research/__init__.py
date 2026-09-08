@@ -10,6 +10,7 @@ from mast_retrieval.research.contracts import (
     ResearchPreflight,
     ResearchRunResult,
 )
+from mast_retrieval.research.runner import ResearchRunner
 
 __all__ = [
     "QuerySelector",
@@ -17,5 +18,6 @@ __all__ = [
     "ResearchConfig",
     "ResearchPreflight",
     "ResearchRunResult",
+    "ResearchRunner",
     "load_research_config",
 ]
