@@ -86,6 +86,9 @@ def test_dstack_smoke_is_private_pinned_and_cost_bounded() -> None:
     )
     assert config["env"]["HF_CLI_MODE"] == "direct"
     assert config["env"]["PYTHONPATH"] == "/dstack/run/mast/src"
+    assert config["env"]["MAST_ARTIFACT_CACHE_DIR"] == (
+        "/tmp/mast-research-runner-english-smoke-v1-cache"
+    )
     assert config["backends"] == ["runpod"]
     assert config["spot_policy"] == "on-demand"
     assert config["max_price"] == 1.0
