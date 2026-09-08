@@ -62,6 +62,16 @@ def test_native_control_config_has_frozen_raw_rag_policy() -> None:
     assert config.answer.allow_parametric_knowledge is False
 
 
+def test_english_smoke_selects_one_consumed_query() -> None:
+    config = load_research_config(
+        Path("configs/research/english-smoke-en58.toml")
+    )
+
+    assert config.queries.language is None
+    assert config.queries.qids == ("en-58",)
+    assert config.models.answer == "openai/gpt-5.6-sol-20260709"
+
+
 @pytest.mark.parametrize(
     ("query_table", "message"),
     [
