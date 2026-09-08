@@ -72,6 +72,35 @@ private artifacts, or require GPU/runtime provenance. Read the experiment
 ledger and the Runpod runbook before starting one; do not open the holdout or
 launch paid infrastructure merely to exercise the CLI.
 
+## Supported research runner
+
+Use the package interface for new end-to-end research runs rather than invoking
+an experiment script directly:
+
+```bash
+uv run --frozen mast-retrieval research preflight \
+  --config configs/research/native-control.toml \
+  --queries decrypted-queries/development.jsonl \
+  --run-dir artifacts/private/runs/native-control-v1
+
+uv run --frozen mast-retrieval research run \
+  --config configs/research/native-control.toml \
+  --queries decrypted-queries/development.jsonl \
+  --run-dir artifacts/private/runs/native-control-v1
+
+uv run --frozen mast-retrieval research summary \
+  --run-dir artifacts/private/runs/native-control-v1
+```
+
+The initially supported mode is corpus-only `raw_rag`: it searches each
+untouched original query once, performs Qwen dense retrieval and reranking, and
+uses pinned Sol for the final grounded answer. Document recovery is a separate
+future mode with distinct main-researcher, subresearcher, and final-answer
+roles. `scripts/run_issue13_raw_rag.py` and
+`scripts/run_fixed500_english_regression.py` remain unchanged historical
+reproduction harnesses; their code hashes belong to already-recorded
+experiments and they are not package interfaces for new runs.
+
 ## Private artifact boundary
 
 Do not commit decrypted benchmark queries, prompt/event traces containing them,
