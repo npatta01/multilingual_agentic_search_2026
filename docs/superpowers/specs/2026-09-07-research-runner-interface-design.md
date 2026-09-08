@@ -1,7 +1,7 @@
 # Research Runner Interface Design
 
 Date: 2026-09-07
-Status: proposed
+Status: approved 2026-09-08
 
 ## Purpose
 
@@ -151,7 +151,7 @@ embedding = "Qwen/Qwen3-Embedding-8B"
 embedding_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
 reranker = "Qwen/Qwen3-Reranker-0.6B"
 reranker_revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
-answer = "openai/gpt-5.6-luna"
+answer = "openai/gpt-5.6-sol-20260709"
 
 [reranking]
 candidate_passages = 500
@@ -166,6 +166,7 @@ allow_parametric_knowledge = false
 
 [artifacts]
 private = true
+index_inputs = "artifacts/private/research-input/index-inputs.json"
 ```
 
 `[queries]` accepts exactly one selector:
@@ -194,8 +195,10 @@ table so unused settings cannot silently affect identity.
 
 Unknown keys, duplicate query IDs, an empty query selection, mismatched query
 prefixes under a language selector, non-pinned model revisions, non-private
-artifact configuration, live-web access, and parametric knowledge are
-validation errors.
+artifact configuration, a missing or non-private index-input manifest,
+live-web access, and parametric knowledge are validation errors. The
+`index_inputs` path names the existing private seven-shard manifest; callers do
+not pass it separately to `run`.
 
 ## Raw-RAG execution flow
 
@@ -215,6 +218,14 @@ For every selected query, the runner:
 The answer model produces English output regardless of source-query language.
 It may reason only from supplied corpus evidence. Model memory is not treated as
 evidence and no external web tool is available.
+
+The model roles are intentionally separate. The raw-RAG control makes no LLM
+planning or query-generation calls: Qwen performs retrieval/reranking and the
+pinned Sol model performs the single grounded answer-generation call. When
+document recovery is migrated, its recovery-only configuration will pin
+`openai/gpt-5.6-luna-20260709` as the researcher model for focused-query
+planning, document fact extraction, reflection, and evidence-packet assembly.
+Adding that researcher role does not change the raw-RAG answer model.
 
 ## Optional document-recovery mode
 
@@ -274,8 +285,8 @@ Migration is incremental and behavior-preserving:
    `ResearchRunner`, retaining its cache and validation implementations.
 3. Add the `mast-retrieval research` CLI adapter.
 4. Prove output and evidence-hash equivalence on saved English fixtures.
-5. Convert the old raw-RAG script into a compatibility adapter or remove it once
-   no tracked experiment configuration calls it.
+5. Direct new runs to the supported interface while leaving historical scripts
+   byte-stable for reproduction of their recorded code identities.
 6. Migrate fixed-500 document recovery behind the same interface in a separate
    change, with its own equivalence tests.
 
