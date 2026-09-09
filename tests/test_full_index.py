@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import msgspec
 import numpy as np
 import pytest
 
+import mast_retrieval.full_index as full_index_module
 from mast_retrieval.chunking import (
     passage_manifest_hash,
     write_passage_parquet,
@@ -129,6 +131,58 @@ def _all_inputs(root: Path) -> tuple[ShardIndexInput, ...]:
 
 def _expected_documents() -> dict[str, int]:
     return {f"{index:04d}": 1 for index in range(7)}
+
+
+def _write_input_manifest(path: Path, inputs: tuple[ShardIndexInput, ...]) -> None:
+    path.write_text(
+        json.dumps(
+            {
+                "shards": [
+                    {
+                        "shard": item.shard,
+                        "source_sha256": item.source_sha256,
+                        "passage_path": str(item.passage_path),
+                        "embedding_manifest_path": str(
+                            item.embedding_manifest_path
+                        ),
+                        "cache_identity": msgspec.to_builtins(item.cache_identity),
+                        "passage_uri": item.passage_uri,
+                        "embedding_cache_uri": item.embedding_cache_uri,
+                    }
+                    for item in inputs
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_loads_private_shard_index_inputs(tmp_path: Path) -> None:
+    inputs = _all_inputs(tmp_path / "private")
+    path = tmp_path / "index-inputs.json"
+    _write_input_manifest(path, inputs)
+
+    assert full_index_module.load_shard_index_inputs(path) == inputs
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"shards": {}},
+        {"shards": [{"shard": "0000"}]},
+        {"shards": [{"cache_identity": {"corpus_id": "broken"}}]},
+    ],
+)
+def test_rejects_invalid_private_shard_index_inputs(
+    tmp_path: Path, payload: object
+) -> None:
+    path = tmp_path / "index-inputs.json"
+    path.write_bytes(msgspec.json.encode(payload))
+
+    with pytest.raises(
+        ValueError, match="private shard input manifest is invalid"
+    ):
+        full_index_module.load_shard_index_inputs(path)
 
 
 def test_builds_complete_sanitized_full_index_manifest(tmp_path: Path) -> None:
