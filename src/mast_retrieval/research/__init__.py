@@ -3,6 +3,7 @@
 from mast_retrieval.research.bundle import (
     RetrievalBundleManifest,
     build_retrieval_bundle,
+    build_retrieval_bundle_from_cache_directory,
     restore_retrieval_bundle,
 )
 from mast_retrieval.research.config import (
@@ -26,6 +27,7 @@ __all__ = [
     "ResearchRunner",
     "RetrievalBundleManifest",
     "build_retrieval_bundle",
+    "build_retrieval_bundle_from_cache_directory",
     "load_research_config",
     "restore_retrieval_bundle",
 ]

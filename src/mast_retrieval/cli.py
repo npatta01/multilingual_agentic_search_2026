@@ -67,7 +67,7 @@ from mast_retrieval.reranking import rerank_documents
 from mast_retrieval.research import (
     ResearchRunner,
     RetrievalBundleManifest,
-    build_retrieval_bundle,
+    build_retrieval_bundle_from_cache_directory,
     restore_retrieval_bundle,
 )
 from mast_retrieval.translation import (
@@ -235,14 +235,24 @@ def research_bundle_build_command(
         Path,
         typer.Option("--index-inputs", exists=True, readable=True),
     ],
+    cache_root: Annotated[
+        Path,
+        typer.Option(
+            "--cache-root",
+            exists=True,
+            file_okay=False,
+            readable=True,
+        ),
+    ],
     output_dir: Annotated[Path, typer.Option("--output-dir")],
 ) -> None:
     """Build a deterministic private bundle from complete embedding caches."""
 
-    manifest = build_retrieval_bundle(
+    manifest = build_retrieval_bundle_from_cache_directory(
         index_inputs_path=index_inputs,
+        cache_root=cache_root,
+        cache_namespace=os.getenv("MAST_CACHE_NAMESPACE", "mast-2026-v1"),
         output_dir=output_dir,
-        artifact_store=ArtifactStore.from_env(),
     )
     typer.echo(
         json.dumps(

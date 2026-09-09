@@ -430,8 +430,8 @@ git commit -m "feat: restore retrieval bundles safely"
 - Modify: `tests/research/test_cli.py`
 
 **Interfaces:**
-- Consumes: `build_retrieval_bundle`, `restore_retrieval_bundle`, `ArtifactStore.from_env`.
-- Produces: `mast-retrieval research bundle-build --index-inputs PATH --output-dir PATH`.
+- Consumes: `build_retrieval_bundle_from_cache_directory` and `restore_retrieval_bundle`.
+- Produces: `mast-retrieval research bundle-build --index-inputs PATH --cache-root PATH --output-dir PATH`.
 - Produces: `mast-retrieval research bundle-restore --bundle-dir PATH --index-inputs PATH`.
 - Produces: safe one-line JSON summaries containing identities, counts, and archive bytes only.
 
@@ -465,11 +465,13 @@ Expected: FAIL because `bundle-build` and `bundle-restore` are unknown.
 
 - [ ] **Step 3: Add thin Typer adapters**
 
-Export `RetrievalBundleManifest`, `build_retrieval_bundle`, and
+Export `RetrievalBundleManifest`,
+`build_retrieval_bundle_from_cache_directory`, and
 `restore_retrieval_bundle` from `mast_retrieval.research`. The build command
-constructs `ArtifactStore.from_env()` and passes it to the builder. The restore
-command does not construct an artifact store and therefore works without
-`HF_TOKEN` after download.
+requires `--cache-root` and reads the HF-CLI-synced object hierarchy through a
+read-only local `ArtifactStoreLike`; it must not construct a remote
+`ArtifactStore`. The restore command likewise performs no remote access and
+therefore works without `HF_TOKEN` after download.
 
 Both commands print canonical JSON containing only status, schema, bundle ID,
 shard count, and total archive bytes. Do not print local paths, remote URIs,
@@ -621,11 +623,15 @@ files remain untouched.
 - [ ] **Step 3: Run a cache-only real bundle build**
 
 Use the configured ignored private staging root and the canonical real
-`index-inputs.json`:
+`index-inputs.json`. First bulk-sync the seven `embedding_cache_uri` prefixes
+in parallel into an ignored cache root while preserving each URI suffix below
+`mast-2026-v1`; do not fetch them through `EmbeddingArtifactCache` one object at
+a time. Then build from that local hierarchy:
 
 ```bash
 uv run mast-retrieval research bundle-build \
   --index-inputs artifacts/private/research-input/index-inputs.json \
+  --cache-root artifacts/private/bundle-build-cache \
   --output-dir artifacts/private/bundles/mast-full-index-v1
 ```
 

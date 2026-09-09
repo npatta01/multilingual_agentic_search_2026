@@ -307,6 +307,29 @@ def test_invalid_embedding_cache_does_not_publish_bundle_manifest(
     assert not (output_dir / "bundle-manifest.json").exists()
 
 
+def test_builds_from_bulk_synced_read_only_cache_directory(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, _inputs, store = _fixture(tmp_path / "private")
+    cache_root = tmp_path / "bulk-cache"
+    for key, payload in store.values.items():
+        path = cache_root / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+
+    manifest = bundle_module.build_retrieval_bundle_from_cache_directory(
+        index_inputs_path=index_inputs_path,
+        cache_root=cache_root,
+        cache_namespace=store.namespace,
+        output_dir=tmp_path / "bundle",
+        expected_documents_by_shard=_expected_documents(),
+    )
+
+    assert len(manifest.shards) == 7
+    assert not hasattr(bundle_module, "load_embedding_model")
+
+
 def _remove_canonical(inputs: tuple[ShardIndexInput, ...]) -> None:
     for item in inputs:
         shutil.rmtree(item.passage_path.parent)

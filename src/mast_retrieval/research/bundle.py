@@ -10,13 +10,18 @@ import shutil
 import subprocess
 import tarfile
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
+from typing import TypeVar
 
 import msgspec
 
-from mast_retrieval.artifact_store import ArtifactStore, ArtifactStoreLike
+from mast_retrieval.artifact_store import (
+    ArtifactStore,
+    ArtifactStoreLike,
+    ArtifactValidationError,
+)
 from mast_retrieval.chunking import passage_manifest_hash
 from mast_retrieval.embedding import (
     load_validated_passages,
@@ -35,6 +40,7 @@ _SCHEMA = "mast-retrieval-bundle-v1"
 _BUNDLE_PATTERN = re.compile(r"^mast-full-index-[0-9a-f]{20}$")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+T = TypeVar("T")
 
 
 class BundleMember(msgspec.Struct, frozen=True):
@@ -73,6 +79,70 @@ class RetrievalBundleManifest(msgspec.Struct, frozen=True):
     embedding_config_sha256: str
     code_revision: str
     shards: tuple[BundleShard, ...]
+
+
+class _ReadOnlyArtifactDirectory:
+    """Read cache object keys from an HF-CLI-synced local hierarchy."""
+
+    def __init__(self, root: Path, *, namespace: str) -> None:
+        if (
+            not namespace
+            or namespace != namespace.strip()
+            or any(part in {"", ".", ".."} for part in namespace.split("/"))
+        ):
+            raise ValueError("cache namespace is invalid")
+        ArtifactStore.require_ignored_git_location(root)
+        self.root = Path(root).resolve(strict=True)
+        if not self.root.is_dir():
+            raise ValueError("cache root must be a directory")
+        self.namespace = namespace
+
+    def _candidate(self, object_key: str) -> Path | None:
+        key = PurePosixPath(object_key)
+        if (
+            key.is_absolute()
+            or ".." in key.parts
+            or object_key != key.as_posix()
+            or not object_key.startswith(f"{self.namespace}/")
+        ):
+            return None
+        candidate = self.root.joinpath(*key.parts)
+        resolved = candidate.resolve(strict=False)
+        if not resolved.is_relative_to(self.root):
+            return None
+        current = candidate
+        while current != self.root:
+            if current.is_symlink():
+                return None
+            current = current.parent
+        return candidate
+
+    def read(self, object_key: str) -> bytes | None:
+        candidate = self._candidate(object_key)
+        if candidate is None or not candidate.is_file():
+            return None
+        try:
+            return candidate.read_bytes()
+        except OSError:
+            return None
+
+    def read_validated(
+        self, object_key: str, decoder: Callable[[bytes], T]
+    ) -> T | None:
+        payload = self.read(object_key)
+        if payload is None:
+            return None
+        try:
+            return decoder(payload)
+        except ArtifactValidationError:
+            return None
+
+    def write(self, object_key: str, payload: bytes) -> bool:
+        del object_key, payload
+        return False
+
+    def evict_local(self, object_key: str) -> None:
+        del object_key
 
 
 def _sha256_file(path: Path) -> str:
@@ -657,11 +727,32 @@ def build_retrieval_bundle(
         raise
 
 
+def build_retrieval_bundle_from_cache_directory(
+    *,
+    index_inputs_path: Path,
+    cache_root: Path,
+    cache_namespace: str,
+    output_dir: Path,
+    expected_documents_by_shard: Mapping[str, int] = MAST_DOCUMENTS_BY_SHARD,
+) -> RetrievalBundleManifest:
+    """Build from a complete local mirror without constructing remote clients."""
+
+    return build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=output_dir,
+        artifact_store=_ReadOnlyArtifactDirectory(
+            Path(cache_root), namespace=cache_namespace
+        ),
+        expected_documents_by_shard=expected_documents_by_shard,
+    )
+
+
 __all__ = [
     "BundleMember",
     "BundleShard",
     "RetrievalBundleManifest",
     "build_retrieval_bundle",
+    "build_retrieval_bundle_from_cache_directory",
     "read_retrieval_bundle_manifest",
     "restore_retrieval_bundle",
 ]

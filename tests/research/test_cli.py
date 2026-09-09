@@ -174,21 +174,31 @@ def test_research_summary_needs_no_provider_credentials(
 def test_research_bundle_build_cli_forwards_and_prints_safe_summary(
     tmp_path: Path, monkeypatch
 ) -> None:  # type: ignore[no-untyped-def]
-    calls: list[tuple[Path, Path, object]] = []
-    store = object()
+    calls: list[tuple[Path, Path, str, Path]] = []
 
     def fake_build(
-        *, index_inputs_path: Path, output_dir: Path, artifact_store: object
+        *,
+        index_inputs_path: Path,
+        cache_root: Path,
+        cache_namespace: str,
+        output_dir: Path,
     ) -> RetrievalBundleManifest:
-        calls.append((index_inputs_path, output_dir, artifact_store))
+        calls.append(
+            (index_inputs_path, cache_root, cache_namespace, output_dir)
+        )
         return _bundle_manifest()
 
-    monkeypatch.setattr(cli_module, "build_retrieval_bundle", fake_build, raising=False)
     monkeypatch.setattr(
-        cli_module.ArtifactStore, "from_env", lambda: store
+        cli_module,
+        "build_retrieval_bundle_from_cache_directory",
+        fake_build,
+        raising=False,
     )
+    monkeypatch.setenv("MAST_CACHE_NAMESPACE", "mast-test-v1")
     inputs = tmp_path / "private inputs.json"
     inputs.write_text("private sentinel", encoding="utf-8")
+    cache_root = tmp_path / "bulk cache"
+    cache_root.mkdir()
     output = tmp_path / "private bundle"
 
     result = CliRunner().invoke(
@@ -198,6 +208,8 @@ def test_research_bundle_build_cli_forwards_and_prints_safe_summary(
             "bundle-build",
             "--index-inputs",
             str(inputs),
+            "--cache-root",
+            str(cache_root),
             "--output-dir",
             str(output),
         ],
@@ -212,7 +224,7 @@ def test_research_bundle_build_cli_forwards_and_prints_safe_summary(
         "status": "built",
     }
     assert "private sentinel" not in result.stdout
-    assert calls == [(inputs, output, store)]
+    assert calls == [(inputs, cache_root, "mast-test-v1", output)]
 
 
 def test_research_bundle_restore_cli_needs_no_provider_credentials(
