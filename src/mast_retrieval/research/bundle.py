@@ -6,10 +6,12 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tarfile
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 
 import msgspec
@@ -302,6 +304,297 @@ def _embedding_provenance(
     )
 
 
+def _validate_bundle_identity(
+    manifest: RetrievalBundleManifest,
+    inputs: tuple[ShardIndexInput, ...],
+) -> None:
+    by_shard = {item.shard: item for item in inputs}
+    if tuple(by_shard) != tuple(row.shard for row in manifest.shards):
+        raise ValueError("retrieval bundle index inputs do not match")
+    first = inputs[0].cache_identity
+    if (
+        first.corpus_id != manifest.corpus_id
+        or first.corpus_revision != manifest.corpus_revision
+        or first.model_id != manifest.embedding_model_id
+        or first.model_revision != manifest.embedding_model_revision
+        or first.tokenizer_revision != manifest.tokenizer_revision
+        or first.embedding_config_hash() != manifest.embedding_config_sha256
+    ):
+        raise ValueError("retrieval bundle index inputs do not match")
+    for shard in manifest.shards:
+        item = by_shard[shard.shard]
+        if (
+            item.source_sha256 != shard.source_sha256
+            or item.cache_identity.fingerprint() != shard.cache_identity_sha256
+            or item.cache_identity.passage_manifest_hash
+            != shard.passage_manifest_sha256
+        ):
+            raise ValueError("retrieval bundle index inputs do not match")
+
+
+def _read_member_hash(handle: object) -> tuple[int, str]:
+    if not hasattr(handle, "read"):
+        raise ValueError("archive member is unreadable")
+    digest = hashlib.sha256()
+    size = 0
+    while True:
+        block = handle.read(1024 * 1024)
+        if not block:
+            break
+        size += len(block)
+        digest.update(block)
+    return size, digest.hexdigest()
+
+
+def _validate_shard_archive(bundle_dir: Path, shard: BundleShard) -> None:
+    archive_path = bundle_dir / shard.archive
+    try:
+        if (
+            archive_path.stat().st_size != shard.size
+            or _sha256_file(archive_path) != shard.sha256
+        ):
+            raise ValueError("archive checksum mismatch")
+        expected = {member.path: member for member in shard.members}
+        observed: set[str] = set()
+        with tarfile.open(archive_path, mode="r:") as archive:
+            for info in archive:
+                path = PurePosixPath(info.name)
+                if (
+                    not info.isfile()
+                    or path.is_absolute()
+                    or ".." in path.parts
+                    or info.name != path.as_posix()
+                    or info.name in observed
+                    or info.name not in expected
+                ):
+                    raise ValueError("unsafe archive member")
+                observed.add(info.name)
+                member = expected[info.name]
+                if info.size != member.size:
+                    raise ValueError("archive member size mismatch")
+                handle = archive.extractfile(info)
+                if handle is None:
+                    raise ValueError("archive member is unreadable")
+                with handle:
+                    size, sha256 = _read_member_hash(handle)
+                if size != member.size or sha256 != member.sha256:
+                    raise ValueError("archive member checksum mismatch")
+        if observed != set(expected):
+            raise ValueError("archive member set mismatch")
+    except (OSError, tarfile.TarError, ValueError) as exc:
+        raise ValueError("retrieval bundle archive is invalid") from exc
+
+
+def _destination_has_content(item: ShardIndexInput) -> bool:
+    directories = (
+        item.passage_path.parent,
+        item.embedding_manifest_path.parent,
+    )
+    for directory in directories:
+        if not directory.exists():
+            continue
+        if not directory.is_dir() or any(directory.iterdir()):
+            return True
+    return False
+
+
+def _all_destinations_validate(
+    inputs: tuple[ShardIndexInput, ...],
+    expected_documents_by_shard: Mapping[str, int],
+    manifest: RetrievalBundleManifest,
+) -> bool:
+    try:
+        for item in inputs:
+            _validate_passage_artifact(item)
+        full_index = build_full_index_manifest(
+            inputs, expected_documents_by_shard=expected_documents_by_shard
+        )
+    except (OSError, ValueError):
+        return False
+    return _full_index_matches_bundle(full_index, manifest)
+
+
+def _full_index_matches_bundle(
+    full_index: FullIndexManifest, manifest: RetrievalBundleManifest
+) -> bool:
+    if len(full_index.shards) != len(manifest.shards):
+        return False
+    return all(
+        restored.shard == expected.shard
+        and restored.source_sha256 == expected.source_sha256
+        and restored.passage_manifest_sha256
+        == expected.passage_manifest_sha256
+        and restored.embedding_manifest_sha256
+        == expected.embedding_manifest_sha256
+        and restored.cache_identity_sha256 == expected.cache_identity_sha256
+        for restored, expected in zip(
+            full_index.shards, manifest.shards, strict=True
+        )
+    )
+
+
+def _staging_inputs(
+    inputs: tuple[ShardIndexInput, ...], token: str
+) -> tuple[tuple[ShardIndexInput, ...], dict[Path, Path]]:
+    staged: list[ShardIndexInput] = []
+    destinations: dict[Path, Path] = {}
+    for item in inputs:
+        passage_target = item.passage_path.parent
+        embedding_target = item.embedding_manifest_path.parent
+        passage_stage = passage_target.parent / (
+            f".{passage_target.name}.bundle-{token}"
+        )
+        embedding_stage = embedding_target.parent / (
+            f".{embedding_target.name}.bundle-{token}"
+        )
+        if passage_stage in destinations or embedding_stage in destinations:
+            raise ValueError("retrieval bundle destinations are not unique")
+        destinations[passage_stage] = passage_target
+        destinations[embedding_stage] = embedding_target
+        staged.append(
+            replace(
+                item,
+                passage_path=passage_stage / item.passage_path.name,
+                embedding_manifest_path=(
+                    embedding_stage / item.embedding_manifest_path.name
+                ),
+            )
+        )
+    targets = tuple(destinations.values())
+    if len(set(targets)) != len(targets) or any(
+        left != right
+        and (left.is_relative_to(right) or right.is_relative_to(left))
+        for index, left in enumerate(targets)
+        for right in targets[index + 1 :]
+    ):
+        raise ValueError("retrieval bundle destinations are not independent")
+    return tuple(staged), destinations
+
+
+def _extract_shard_archive(
+    bundle_dir: Path,
+    shard: BundleShard,
+    item: ShardIndexInput,
+) -> None:
+    passage_root = item.passage_path.parent
+    embedding_root = item.embedding_manifest_path.parent
+    roots = {
+        f"shard-{shard.shard}/passages/": passage_root,
+        f"shard-{shard.shard}/embeddings/": embedding_root,
+    }
+    expected = {member.path: member for member in shard.members}
+    try:
+        with tarfile.open(bundle_dir / shard.archive, mode="r:") as archive:
+            for info in archive:
+                member = expected[info.name]
+                matches = [
+                    (prefix, root)
+                    for prefix, root in roots.items()
+                    if info.name.startswith(prefix)
+                ]
+                if len(matches) != 1:
+                    raise ValueError("archive member destination is invalid")
+                prefix, root = matches[0]
+                relative = PurePosixPath(info.name.removeprefix(prefix))
+                if len(relative.parts) != 1:
+                    raise ValueError("archive member destination is invalid")
+                root.mkdir(parents=True, exist_ok=True)
+                target = root / relative.name
+                handle = archive.extractfile(info)
+                if handle is None:
+                    raise ValueError("archive member is unreadable")
+                digest = hashlib.sha256()
+                size = 0
+                with handle, target.open("xb") as output:
+                    while True:
+                        block = handle.read(1024 * 1024)
+                        if not block:
+                            break
+                        output.write(block)
+                        digest.update(block)
+                        size += len(block)
+                    output.flush()
+                    os.fsync(output.fileno())
+                if size != member.size or digest.hexdigest() != member.sha256:
+                    raise ValueError("archive member checksum mismatch")
+    except (OSError, KeyError, tarfile.TarError, ValueError) as exc:
+        raise ValueError("retrieval bundle archive is invalid") from exc
+
+
+def _promote_staging(destinations: Mapping[Path, Path]) -> None:
+    promoted: list[tuple[Path, Path, bool]] = []
+    try:
+        for stage, target in destinations.items():
+            existed_empty = target.is_dir()
+            if existed_empty:
+                target.rmdir()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(stage, target)
+            promoted.append((stage, target, existed_empty))
+    except OSError:
+        for stage, target, existed_empty in reversed(promoted):
+            if target.exists() and not stage.exists():
+                os.replace(target, stage)
+            if existed_empty:
+                target.mkdir(parents=True, exist_ok=True)
+        raise
+
+
+def restore_retrieval_bundle(
+    *,
+    bundle_dir: Path,
+    index_inputs_path: Path,
+    expected_documents_by_shard: Mapping[str, int] = MAST_DOCUMENTS_BY_SHARD,
+) -> RetrievalBundleManifest:
+    """Restore a verified bundle without remote access or model loading."""
+
+    bundle_dir = Path(bundle_dir)
+    index_inputs_path = Path(index_inputs_path)
+    manifest = read_retrieval_bundle_manifest(
+        bundle_dir / "bundle-manifest.json"
+    )
+    if _sha256_file(index_inputs_path) != manifest.index_inputs_sha256:
+        raise ValueError("retrieval bundle index inputs do not match")
+    inputs = load_shard_index_inputs(index_inputs_path)
+    _validate_bundle_identity(manifest, inputs)
+    if _all_destinations_validate(
+        inputs, expected_documents_by_shard, manifest
+    ):
+        return manifest
+    if any(_destination_has_content(item) for item in inputs):
+        raise ValueError(
+            "existing retrieval destination is incomplete or invalid"
+        )
+    for shard in manifest.shards:
+        _validate_shard_archive(bundle_dir, shard)
+
+    token = uuid.uuid4().hex
+    staged_inputs, destinations = _staging_inputs(inputs, token)
+    try:
+        by_shard = {item.shard: item for item in staged_inputs}
+        for shard in manifest.shards:
+            _extract_shard_archive(
+                bundle_dir, shard, by_shard[shard.shard]
+            )
+        for item in staged_inputs:
+            _validate_passage_artifact(item)
+        restored_index = build_full_index_manifest(
+            staged_inputs,
+            expected_documents_by_shard=expected_documents_by_shard,
+        )
+        if not _full_index_matches_bundle(restored_index, manifest):
+            raise ValueError("restored retrieval shard identity mismatch")
+        _promote_staging(destinations)
+        build_full_index_manifest(
+            inputs, expected_documents_by_shard=expected_documents_by_shard
+        )
+        return manifest
+    finally:
+        for stage in destinations:
+            if stage.exists():
+                shutil.rmtree(stage)
+
+
 def build_retrieval_bundle(
     *,
     index_inputs_path: Path,
@@ -370,4 +663,5 @@ __all__ = [
     "RetrievalBundleManifest",
     "build_retrieval_bundle",
     "read_retrieval_bundle_manifest",
+    "restore_retrieval_bundle",
 ]

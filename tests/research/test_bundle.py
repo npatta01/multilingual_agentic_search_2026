@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import io
 import json
 import shutil
+import tarfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
@@ -23,7 +25,11 @@ from mast_retrieval.embedding_cache import (
     EmbeddingArtifactCache,
     EmbeddingCacheIdentity,
 )
-from mast_retrieval.full_index import ShardIndexInput
+from mast_retrieval.full_index import (
+    ShardIndexInput,
+    build_full_index_manifest,
+    load_shard_index_inputs,
+)
 from mast_retrieval.types import Passage
 
 T = TypeVar("T")
@@ -299,3 +305,242 @@ def test_invalid_embedding_cache_does_not_publish_bundle_manifest(
         )
 
     assert not (output_dir / "bundle-manifest.json").exists()
+
+
+def _remove_canonical(inputs: tuple[ShardIndexInput, ...]) -> None:
+    for item in inputs:
+        shutil.rmtree(item.passage_path.parent)
+        shutil.rmtree(item.embedding_manifest_path.parent)
+
+
+def _rewrite_archive(
+    bundle_module: object,
+    bundle_dir: Path,
+    mutation: str,
+) -> None:
+    manifest_path = bundle_dir / "bundle-manifest.json"
+    manifest = bundle_module.read_retrieval_bundle_manifest(manifest_path)
+    shard = manifest.shards[0]
+    archive_path = bundle_dir / shard.archive
+    with tarfile.open(archive_path, mode="r") as source:
+        entries = [
+            (member.name, source.extractfile(member).read())
+            for member in source.getmembers()
+        ]
+
+    with tarfile.open(archive_path, mode="w", format=tarfile.USTAR_FORMAT) as out:
+        for index, (name, payload) in enumerate(entries):
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            info.mode = 0o600
+            if mutation == "symlink" and index == 0:
+                info.type = tarfile.SYMTYPE
+                info.linkname = "target"
+                info.size = 0
+                out.addfile(info)
+            else:
+                if mutation == "modified" and index == 0:
+                    payload += b"modified"
+                    info.size = len(payload)
+                out.addfile(info, io.BytesIO(payload))
+        if mutation in {"traversal", "duplicate", "unexpected"}:
+            name, payload = entries[0]
+            if mutation == "traversal":
+                name = "../escape"
+            elif mutation == "unexpected":
+                name = "shard-0000/unexpected"
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            info.mode = 0o600
+            out.addfile(info, io.BytesIO(payload))
+
+    replacement = msgspec.structs.replace(
+        shard,
+        size=archive_path.stat().st_size,
+        sha256=hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+    )
+    changed = msgspec.structs.replace(
+        manifest, shards=(replacement, *manifest.shards[1:])
+    )
+    manifest_path.write_bytes(msgspec.json.encode(changed) + b"\n")
+
+
+def test_restores_complete_bundle_and_reuses_valid_destinations(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    expected = bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=tmp_path / "bundle",
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    _remove_canonical(inputs)
+
+    restored = bundle_module.restore_retrieval_bundle(
+        bundle_dir=tmp_path / "bundle",
+        index_inputs_path=index_inputs_path,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    loaded = load_shard_index_inputs(index_inputs_path)
+    validated = build_full_index_manifest(
+        loaded, expected_documents_by_shard=_expected_documents()
+    )
+
+    assert restored == expected
+    assert validated.total_documents == 7
+    assert bundle_module.restore_retrieval_bundle(
+        bundle_dir=tmp_path / "bundle",
+        index_inputs_path=index_inputs_path,
+        expected_documents_by_shard=_expected_documents(),
+    ) == expected
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["traversal", "symlink", "duplicate", "unexpected", "modified"],
+)
+def test_restore_rejects_unsafe_or_modified_archive_without_writing(
+    tmp_path: Path, mutation: str
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    bundle_dir = tmp_path / "bundle"
+    bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=bundle_dir,
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    _remove_canonical(inputs)
+    _rewrite_archive(bundle_module, bundle_dir, mutation)
+
+    with pytest.raises(ValueError, match="retrieval bundle archive is invalid"):
+        bundle_module.restore_retrieval_bundle(
+            bundle_dir=bundle_dir,
+            index_inputs_path=index_inputs_path,
+            expected_documents_by_shard=_expected_documents(),
+        )
+
+    assert not (tmp_path / "escape").exists()
+    assert not inputs[0].passage_path.exists()
+    assert not inputs[0].embedding_manifest_path.exists()
+
+
+def test_restore_rejects_archive_checksum_mismatch_before_writing(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    bundle_dir = tmp_path / "bundle"
+    manifest = bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=bundle_dir,
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    _remove_canonical(inputs)
+    with (bundle_dir / manifest.shards[0].archive).open("ab") as handle:
+        handle.write(b"corrupt")
+
+    with pytest.raises(ValueError, match="retrieval bundle archive is invalid"):
+        bundle_module.restore_retrieval_bundle(
+            bundle_dir=bundle_dir,
+            index_inputs_path=index_inputs_path,
+            expected_documents_by_shard=_expected_documents(),
+        )
+
+    assert not inputs[0].passage_path.exists()
+
+
+def test_restore_rejects_different_index_inputs_before_writing(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    bundle_dir = tmp_path / "bundle"
+    bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=bundle_dir,
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    _remove_canonical(inputs)
+    index_inputs_path.write_text(
+        index_inputs_path.read_text(encoding="utf-8") + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="index inputs do not match"):
+        bundle_module.restore_retrieval_bundle(
+            bundle_dir=bundle_dir,
+            index_inputs_path=index_inputs_path,
+            expected_documents_by_shard=_expected_documents(),
+        )
+
+    assert not inputs[0].passage_path.exists()
+
+
+def test_restore_refuses_to_overwrite_invalid_existing_destination(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    bundle_dir = tmp_path / "bundle"
+    bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=bundle_dir,
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    _remove_canonical(inputs)
+    inputs[0].passage_path.parent.mkdir(parents=True)
+    inputs[0].passage_path.write_bytes(b"owned invalid bytes")
+
+    with pytest.raises(
+        ValueError, match="existing retrieval destination is incomplete or invalid"
+    ):
+        bundle_module.restore_retrieval_bundle(
+            bundle_dir=bundle_dir,
+            index_inputs_path=index_inputs_path,
+            expected_documents_by_shard=_expected_documents(),
+        )
+
+    assert inputs[0].passage_path.read_bytes() == b"owned invalid bytes"
+
+
+def test_restore_rejects_valid_but_different_existing_embeddings(
+    tmp_path: Path,
+) -> None:
+    bundle_module = importlib.import_module("mast_retrieval.research.bundle")
+    index_inputs_path, inputs, store = _fixture(tmp_path / "private")
+    bundle_dir = tmp_path / "bundle"
+    bundle_module.build_retrieval_bundle(
+        index_inputs_path=index_inputs_path,
+        output_dir=bundle_dir,
+        artifact_store=store,
+        expected_documents_by_shard=_expected_documents(),
+    )
+    manifest_path = inputs[0].embedding_manifest_path
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    batch_path = manifest_path.parent / manifest["batches"][0]["path"]
+    changed = -np.load(batch_path, allow_pickle=False)
+    with batch_path.open("wb") as handle:
+        np.save(handle, changed, allow_pickle=False)
+    manifest["batches"][0]["sha256"] = hashlib.sha256(
+        batch_path.read_bytes()
+    ).hexdigest()
+    manifest_path.write_text(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        ValueError, match="existing retrieval destination is incomplete or invalid"
+    ):
+        bundle_module.restore_retrieval_bundle(
+            bundle_dir=bundle_dir,
+            index_inputs_path=index_inputs_path,
+            expected_documents_by_shard=_expected_documents(),
+        )
