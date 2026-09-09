@@ -7,6 +7,11 @@ from typer.testing import CliRunner
 
 import mast_retrieval.cli as cli_module
 from mast_retrieval.cli import app
+from mast_retrieval.research.bundle import (
+    BundleMember,
+    BundleShard,
+    RetrievalBundleManifest,
+)
 from mast_retrieval.research.contracts import (
     ResearchPreflight,
     ResearchRunResult,
@@ -45,6 +50,43 @@ class FakeResearchRunner:
             frozen_manifest_sha256="a" * 64,
         )
 
+
+def _bundle_manifest() -> RetrievalBundleManifest:
+    shards = tuple(
+        BundleShard(
+            shard=f"{index:04d}",
+            archive=f"shard-{index:04d}.tar",
+            size=index + 1,
+            sha256=f"{index + 1:064x}",
+            source_sha256="a" * 64,
+            passage_manifest_sha256="b" * 64,
+            embedding_manifest_sha256="c" * 64,
+            cache_identity_sha256="d" * 64,
+            members=(
+                BundleMember(
+                    path=(
+                        f"shard-{index:04d}/passages/tokens-2048.parquet"
+                    ),
+                    size=1,
+                    sha256="e" * 64,
+                ),
+            ),
+        )
+        for index in range(7)
+    )
+    return RetrievalBundleManifest(
+        schema="mast-retrieval-bundle-v1",
+        bundle_id="mast-full-index-0123456789abcdef0123",
+        index_inputs_sha256="f" * 64,
+        corpus_id="corpus",
+        corpus_revision="1" * 40,
+        embedding_model_id="model",
+        embedding_model_revision="2" * 40,
+        tokenizer_revision="3" * 40,
+        embedding_config_sha256="4" * 64,
+        code_revision="5" * 40,
+        shards=shards,
+    )
 
 def test_research_preflight_cli_prints_safe_summary(
     tmp_path: Path, monkeypatch
@@ -127,3 +169,86 @@ def test_research_summary_needs_no_provider_credentials(
 
     assert result.exit_code == 0, result.stdout
     assert json.loads(result.stdout) == summary
+
+
+def test_research_bundle_build_cli_forwards_and_prints_safe_summary(
+    tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    calls: list[tuple[Path, Path, object]] = []
+    store = object()
+
+    def fake_build(
+        *, index_inputs_path: Path, output_dir: Path, artifact_store: object
+    ) -> RetrievalBundleManifest:
+        calls.append((index_inputs_path, output_dir, artifact_store))
+        return _bundle_manifest()
+
+    monkeypatch.setattr(cli_module, "build_retrieval_bundle", fake_build, raising=False)
+    monkeypatch.setattr(
+        cli_module.ArtifactStore, "from_env", lambda: store
+    )
+    inputs = tmp_path / "private inputs.json"
+    inputs.write_text("private sentinel", encoding="utf-8")
+    output = tmp_path / "private bundle"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "research",
+            "bundle-build",
+            "--index-inputs",
+            str(inputs),
+            "--output-dir",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout) == {
+        "archive_bytes": 28,
+        "bundle_id": "mast-full-index-0123456789abcdef0123",
+        "schema": "mast-retrieval-bundle-v1",
+        "shard_count": 7,
+        "status": "built",
+    }
+    assert "private sentinel" not in result.stdout
+    assert calls == [(inputs, output, store)]
+
+
+def test_research_bundle_restore_cli_needs_no_provider_credentials(
+    tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    calls: list[tuple[Path, Path]] = []
+
+    def fake_restore(
+        *, bundle_dir: Path, index_inputs_path: Path
+    ) -> RetrievalBundleManifest:
+        calls.append((bundle_dir, index_inputs_path))
+        return _bundle_manifest()
+
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(
+        cli_module, "restore_retrieval_bundle", fake_restore, raising=False
+    )
+    inputs = tmp_path / "private inputs.json"
+    inputs.write_text("private sentinel", encoding="utf-8")
+    bundle = tmp_path / "private bundle"
+    bundle.mkdir()
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "research",
+            "bundle-restore",
+            "--bundle-dir",
+            str(bundle),
+            "--index-inputs",
+            str(inputs),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout)["status"] == "restored"
+    assert "private sentinel" not in result.stdout
+    assert calls == [(bundle, inputs)]

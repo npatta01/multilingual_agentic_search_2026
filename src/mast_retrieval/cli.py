@@ -64,7 +64,12 @@ from mast_retrieval.reporting import (
     write_markdown_artifact,
 )
 from mast_retrieval.reranking import rerank_documents
-from mast_retrieval.research import ResearchRunner
+from mast_retrieval.research import (
+    ResearchRunner,
+    RetrievalBundleManifest,
+    build_retrieval_bundle,
+    restore_retrieval_bundle,
+)
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
@@ -210,6 +215,73 @@ def research_summary_command(
     if not isinstance(payload, dict):
         raise ValueError("research summary must be a JSON object")
     typer.echo(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+
+
+def _bundle_summary(
+    manifest: RetrievalBundleManifest, *, status: str
+) -> dict[str, object]:
+    return {
+        "schema": manifest.schema,
+        "status": status,
+        "bundle_id": manifest.bundle_id,
+        "shard_count": len(manifest.shards),
+        "archive_bytes": sum(shard.size for shard in manifest.shards),
+    }
+
+
+@research_app.command("bundle-build")
+def research_bundle_build_command(
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+    output_dir: Annotated[Path, typer.Option("--output-dir")],
+) -> None:
+    """Build a deterministic private bundle from complete embedding caches."""
+
+    manifest = build_retrieval_bundle(
+        index_inputs_path=index_inputs,
+        output_dir=output_dir,
+        artifact_store=ArtifactStore.from_env(),
+    )
+    typer.echo(
+        json.dumps(
+            _bundle_summary(manifest, status="built"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
+
+
+@research_app.command("bundle-restore")
+def research_bundle_restore_command(
+    bundle_dir: Annotated[
+        Path,
+        typer.Option(
+            "--bundle-dir",
+            exists=True,
+            file_okay=False,
+            readable=True,
+        ),
+    ],
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+) -> None:
+    """Restore a downloaded private bundle without remote or model access."""
+
+    manifest = restore_retrieval_bundle(
+        bundle_dir=bundle_dir,
+        index_inputs_path=index_inputs,
+    )
+    typer.echo(
+        json.dumps(
+            _bundle_summary(manifest, status="restored"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
 
 
 def _git_metadata() -> tuple[str, bool]:

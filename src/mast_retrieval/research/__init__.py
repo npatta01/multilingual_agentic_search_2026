@@ -1,5 +1,10 @@
 """Supported interface for corpus-grounded research runs."""
 
+from mast_retrieval.research.bundle import (
+    RetrievalBundleManifest,
+    build_retrieval_bundle,
+    restore_retrieval_bundle,
+)
 from mast_retrieval.research.config import (
     QuerySelector,
     ResearchConfig,
@@ -19,5 +24,8 @@ __all__ = [
     "ResearchPreflight",
     "ResearchRunResult",
     "ResearchRunner",
+    "RetrievalBundleManifest",
+    "build_retrieval_bundle",
     "load_research_config",
+    "restore_retrieval_bundle",
 ]
