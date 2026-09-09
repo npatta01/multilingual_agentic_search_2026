@@ -19,7 +19,18 @@ def test_wrapper_has_one_case_fail_closed_contract() -> None:
     assert set(re.findall(r"en-\d+", script)) == {"en-58"}
     assert "29c1e3583fc41f20f5c0d56473bfca8894315d174e18469b88482b0dba01bac5" in script
     assert "2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f" in script
-    assert script.index("research preflight") < script.index("for shard in")
+    assert 'hf buckets sync "$bundle_uri" "$bundle_dir"' in script
+    assert "research bundle-restore" in script
+    assert script.index("research preflight") < script.index(
+        'hf buckets sync "$bundle_uri"'
+    )
+    assert script.index("research bundle-restore") < script.index("research run")
+    assert "mast-retrieval embed" not in script
+    assert "for shard in" not in script
+    assert "bundle_download_started" in script
+    assert "bundle_download_complete" in script
+    assert "bundle_restore_started" in script
+    assert "bundle_restore_complete" in script
     assert "research run" in script
     assert 'sha256sum -c "$verify_dir/SHA256SUMS"' in script
     assert "maximum_provider_calls=2" in script
@@ -88,6 +99,11 @@ def test_dstack_smoke_is_private_pinned_and_cost_bounded() -> None:
     assert config["env"]["PYTHONPATH"] == "/dstack/run/mast/src"
     assert config["env"]["MAST_ARTIFACT_CACHE_DIR"] == (
         "/tmp/mast-research-runner-english-smoke-v1-cache"
+    )
+    assert config["env"]["MAST_RETRIEVAL_BUNDLE_URI"] == (
+        "hf://buckets/Npatta01/mast-2026-artifacts/"
+        "multilingual_agentic_search_2026/artifacts/retrieval-bundles/"
+        "mast-retrieval-bundle-v1-index-2d9663d5908b8fcd"
     )
     assert config["backends"] == ["runpod"]
     assert config["spot_policy"] == "on-demand"

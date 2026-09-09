@@ -7,10 +7,10 @@ config_path="configs/research/english-smoke-en58.toml"
 input_dir="artifacts/private/research-input"
 run_dir="artifacts/private/runs/$run_id"
 verify_dir="/tmp/$run_id-verify"
+bundle_dir="/tmp/$run_id-bundle"
 bucket_root="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026"
 input_uri="$bucket_root/experiments/$run_id/input"
 output_uri="$bucket_root/experiments/$run_id/output"
-source_uri="$bucket_root/artifacts/mast-full-corpus-v1/sources/source-manifest.json"
 queries_sha256="29c1e3583fc41f20f5c0d56473bfca8894315d174e18469b88482b0dba01bac5"
 index_sha256="2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f"
 
@@ -40,6 +40,8 @@ assert config.answer.allow_live_web is False
 assert config.answer.allow_parametric_knowledge is False
 PY
   PYTHONPATH="$static_pythonpath" "${cli_command[@]}" research --help >/dev/null
+  PYTHONPATH="$static_pythonpath" "${cli_command[@]}" \
+    research bundle-restore --help >/dev/null
   printf 'research runner smoke preflight passed qid=%s maximum_provider_calls=2 allow_live_web=false allow_parametric_knowledge=false\n' "$qid"
   exit 0
 fi
@@ -47,7 +49,9 @@ fi
 [[ $# -eq 0 ]]
 : "${HF_TOKEN:?HF_TOKEN is required}"
 : "${OPENROUTER_API_KEY:?OPENROUTER_API_KEY is required}"
+: "${MAST_RETRIEVAL_BUNDLE_URI:?MAST_RETRIEVAL_BUNDLE_URI is required}"
 [[ ${HF_CLI_MODE:-} == direct ]]
+bundle_uri="$MAST_RETRIEVAL_BUNDLE_URI"
 command -v hf >/dev/null
 command -v mast-retrieval >/dev/null
 python3 - <<'PY'
@@ -66,7 +70,8 @@ hf auth whoami >/dev/null
 
 [[ ! -e $run_dir ]]
 [[ ! -e $verify_dir ]]
-mkdir -p "$run_dir" "$input_dir" artifacts/private/sources
+[[ ! -e $bundle_dir ]]
+mkdir -p "$run_dir" "$input_dir"
 
 set +e
 (
@@ -83,16 +88,14 @@ set +e
     --queries "$input_dir/queries.jsonl" \
     --run-dir "$run_dir"
 
-  hf buckets cp "$source_uri" artifacts/private/sources/source-manifest.json
-  for shard in 0000 0001 0002 0003 0004 0005 0006; do
-    passage_dir="artifacts/private/passages/shard-$shard"
-    passage_uri="$bucket_root/artifacts/mast-full-corpus-v1/passages/shard-$shard"
-    mkdir -p "$passage_dir"
-    hf buckets sync "$passage_uri" "$passage_dir"
-    python3 scripts/verify_issue6_passages.py --shard "$shard" >/dev/null
-    mast-retrieval embed --config configs/pilot.toml --model qwen3_8b \
-      --tokens 2048 --shard "$shard" --device cuda --batch-size 256
-  done
+  printf 'stage=bundle_download_started\n'
+  hf buckets sync "$bundle_uri" "$bundle_dir"
+  printf 'stage=bundle_download_complete\n'
+  printf 'stage=bundle_restore_started\n'
+  mast-retrieval research bundle-restore \
+    --bundle-dir "$bundle_dir" \
+    --index-inputs "$input_dir/index-inputs.json"
+  printf 'stage=bundle_restore_complete\n'
 
   mast-retrieval research run \
     --config "$config_path" \

@@ -11,9 +11,7 @@ working_dir: /dstack/run/mast
 files:
   - ../../src:/dstack/run/mast/src
   - ../../scripts/run_research_runner_dstack_smoke.sh:/dstack/run/mast/scripts/run_research_runner_dstack_smoke.sh
-  - ../../scripts/verify_issue6_passages.py:/dstack/run/mast/scripts/verify_issue6_passages.py
   - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
-  - ../../configs/pilot.toml:/dstack/run/mast/configs/pilot.toml
   - ../../configs/research/english-smoke-en58.toml:/dstack/run/mast/configs/research/english-smoke-en58.toml
   - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
   - ../../uv.lock:/dstack/run/mast/uv.lock
@@ -28,6 +26,7 @@ env:
   MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
   MAST_ARTIFACT_CACHE_DIR: /tmp/mast-research-runner-english-smoke-v1-cache
   MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_RETRIEVAL_BUNDLE_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/retrieval-bundles/mast-retrieval-bundle-v1-index-2d9663d5908b8fcd
 
 commands:
   - |
