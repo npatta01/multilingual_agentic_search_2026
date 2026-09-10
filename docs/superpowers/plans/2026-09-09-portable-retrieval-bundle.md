@@ -55,7 +55,7 @@
 - Produces: `load_shard_index_inputs(path: Path) -> tuple[ShardIndexInput, ...]`.
 - Produces: a package-owned parser used by the bundle builder and the existing verification script.
 
-- [ ] **Step 1: Write failing loader tests**
+- [x] **Step 1: Write failing loader tests**
 
 Add tests that serialize `_all_inputs(...)` into the existing private manifest
 shape, load it through the package, and reject malformed cache identity or a
@@ -94,7 +94,7 @@ def test_rejects_invalid_private_shard_index_inputs(
         load_shard_index_inputs(path)
 ```
 
-- [ ] **Step 2: Run the focused tests and confirm the missing import**
+- [x] **Step 2: Run the focused tests and confirm the missing import**
 
 Run:
 
@@ -105,7 +105,7 @@ uv run pytest tests/test_full_index.py tests/test_verify_full_index.py -q
 Expected: FAIL because `load_shard_index_inputs` is not exported by
 `mast_retrieval.full_index`.
 
-- [ ] **Step 3: Move the parser into `full_index.py`**
+- [x] **Step 3: Move the parser into `full_index.py`**
 
 Implement the typed parser with one stable error boundary:
 
@@ -146,7 +146,7 @@ def load_shard_index_inputs(path: Path) -> tuple[ShardIndexInput, ...]:
 Import `json`, replace `scripts/verify_full_index.py::load_shard_inputs` with
 the package function, and preserve the script's public behavior.
 
-- [ ] **Step 4: Run focused tests and static checks**
+- [x] **Step 4: Run focused tests and static checks**
 
 Run:
 
@@ -158,7 +158,7 @@ uv run mypy
 
 Expected: all pass.
 
-- [ ] **Step 5: Commit the loader extraction**
+- [x] **Step 5: Commit the loader extraction**
 
 ```bash
 git add src/mast_retrieval/full_index.py scripts/verify_full_index.py tests/test_full_index.py tests/test_verify_full_index.py
@@ -179,7 +179,7 @@ git commit -m "refactor: expose private index input loader"
 - Produces: `build_retrieval_bundle(*, index_inputs_path: Path, output_dir: Path, artifact_store: ArtifactStoreLike, expected_documents_by_shard: Mapping[str, int] = MAST_DOCUMENTS_BY_SHARD) -> RetrievalBundleManifest`.
 - Produces: `read_retrieval_bundle_manifest(path: Path) -> RetrievalBundleManifest`.
 
-- [ ] **Step 1: Write failing contract, determinism, and cache-only tests**
+- [x] **Step 1: Write failing contract, determinism, and cache-only tests**
 
 Build a seven-one-document fixture using the helpers from
 `tests/test_full_index.py`, publish embeddings into a `MemoryStore`, remove the
@@ -206,7 +206,7 @@ Build the same fixture in `bundle-b`, then assert identical manifest bytes and
 archive digests. Also assert an invalid cache object makes the build fail and
 does not leave `bundle-manifest.json`.
 
-- [ ] **Step 2: Run the focused test and confirm the missing module**
+- [x] **Step 2: Run the focused test and confirm the missing module**
 
 Run:
 
@@ -216,7 +216,7 @@ uv run pytest tests/research/test_bundle.py -q
 
 Expected: FAIL because `mast_retrieval.research.bundle` does not exist.
 
-- [ ] **Step 3: Define strict typed contracts and manifest decoding**
+- [x] **Step 3: Define strict typed contracts and manifest decoding**
 
 Use frozen `msgspec.Struct` records and validate lowercase 64-character SHA-256
 values, sorted unique shards, `shard-NNNN.tar` filenames, sorted unique member
@@ -242,7 +242,7 @@ all-zero revision when the source-only runtime has no Git executable. A bundle
 format change that can alter bytes requires a schema-version change; the Git
 revision is provenance and does not independently change bundle identity.
 
-- [ ] **Step 4: Implement cache-only shard materialization**
+- [x] **Step 4: Implement cache-only shard materialization**
 
 For each `ShardIndexInput`, validate the passage parquet and its sibling
 `passage_path.with_suffix(".manifest.json")`. If the embedding manifest is
@@ -261,7 +261,7 @@ validation through the existing full-index builder. Never import or call
 `load_embedding_model`, `embed_shards`, a reranker, or a provider client from
 the bundle module.
 
-- [ ] **Step 5: Implement deterministic shard archives**
+- [x] **Step 5: Implement deterministic shard archives**
 
 For each shard, include exactly the passage parquet, passage manifest,
 embedding manifest, and every batch named by the embedding manifest. Map them
@@ -283,7 +283,7 @@ Write each archive to a unique temporary path in `output_dir`, fsync it, and
 `os.replace` it into place. Write `bundle-manifest.json` last and atomically.
 Refuse a non-empty `output_dir`.
 
-- [ ] **Step 6: Run the bundle tests and static checks**
+- [x] **Step 6: Run the bundle tests and static checks**
 
 Run:
 
@@ -296,7 +296,7 @@ uv run mypy
 Expected: all pass and the deterministic archives have identical SHA-256
 digests across two output directories.
 
-- [ ] **Step 7: Commit the builder**
+- [x] **Step 7: Commit the builder**
 
 ```bash
 git add src/mast_retrieval/research/bundle.py tests/research/test_bundle.py
@@ -314,7 +314,7 @@ git commit -m "feat: build deterministic retrieval bundles"
 - Produces: `restore_retrieval_bundle(*, bundle_dir: Path, index_inputs_path: Path, expected_documents_by_shard: Mapping[str, int] = MAST_DOCUMENTS_BY_SHARD) -> RetrievalBundleManifest`.
 - Preserves: the original configured passage and embedding destinations.
 
-- [ ] **Step 1: Write failing happy-path and idempotence tests**
+- [x] **Step 1: Write failing happy-path and idempotence tests**
 
 Build a fixture bundle, remove all canonical passage and embedding files, then
 restore it and prove the existing validators consume the result:
@@ -341,7 +341,7 @@ assert restore_retrieval_bundle(
 ) == restored
 ```
 
-- [ ] **Step 2: Write failing adversarial archive tests**
+- [x] **Step 2: Write failing adversarial archive tests**
 
 Parameterize malicious replacement archives containing `../escape`, an
 absolute path, a symlink, a hard link, a FIFO, a duplicate member, an unexpected
@@ -350,7 +350,7 @@ a modified archive digest, mismatched index-input bytes, and an existing invalid
 destination. Every case must raise `ValueError` and must not create or modify a
 configured final destination.
 
-- [ ] **Step 3: Run the focused tests and confirm restore is missing**
+- [x] **Step 3: Run the focused tests and confirm restore is missing**
 
 Run:
 
@@ -361,7 +361,7 @@ uv run pytest tests/research/test_bundle.py -q
 Expected: builder tests pass and restore/security tests fail because
 `restore_retrieval_bundle` is not implemented.
 
-- [ ] **Step 4: Implement pre-extraction archive validation**
+- [x] **Step 4: Implement pre-extraction archive validation**
 
 Before opening an archive, verify its basename, byte size, and SHA-256 against
 the manifest. Inspect every `TarInfo` and require:
@@ -382,7 +382,7 @@ observed and declared member-name sets. Do not use `TarFile.extract` or
 `extractall`; stream each regular file into an explicitly constructed staging
 path.
 
-- [ ] **Step 5: Implement verified extraction and atomic promotion**
+- [x] **Step 5: Implement verified extraction and atomic promotion**
 
 For each streamed member, hash and count bytes while writing. Reject a size or
 digest mismatch before promotion. Map standardized archive members back to the
@@ -402,7 +402,7 @@ writing. If only part exists or validation fails, raise:
 ValueError("existing retrieval destination is incomplete or invalid")
 ```
 
-- [ ] **Step 6: Run restore tests and the full-index integration tests**
+- [x] **Step 6: Run restore tests and the full-index integration tests**
 
 Run:
 
@@ -415,7 +415,7 @@ uv run mypy
 Expected: all pass, no escape file exists, and invalid destinations retain their
 original bytes.
 
-- [ ] **Step 7: Commit restore support**
+- [x] **Step 7: Commit restore support**
 
 ```bash
 git add src/mast_retrieval/research/bundle.py tests/research/test_bundle.py
@@ -435,7 +435,7 @@ git commit -m "feat: restore retrieval bundles safely"
 - Produces: `mast-retrieval research bundle-restore --bundle-dir PATH --index-inputs PATH`.
 - Produces: safe one-line JSON summaries containing identities, counts, and archive bytes only.
 
-- [ ] **Step 1: Write failing CLI forwarding and privacy tests**
+- [x] **Step 1: Write failing CLI forwarding and privacy tests**
 
 Monkeypatch package entry points with fakes and invoke both commands through
 `CliRunner`. Assert exact `Path` forwarding and summaries such as:
@@ -453,7 +453,7 @@ assert json.loads(result.stdout) == {
 Write private sentinel text into the fixture and assert it is absent from
 stdout and exception messages.
 
-- [ ] **Step 2: Run the CLI tests and confirm commands are absent**
+- [x] **Step 2: Run the CLI tests and confirm commands are absent**
 
 Run:
 
@@ -463,7 +463,7 @@ uv run pytest tests/research/test_cli.py -q
 
 Expected: FAIL because `bundle-build` and `bundle-restore` are unknown.
 
-- [ ] **Step 3: Add thin Typer adapters**
+- [x] **Step 3: Add thin Typer adapters**
 
 Export `RetrievalBundleManifest`,
 `build_retrieval_bundle_from_cache_directory`, and
@@ -477,7 +477,7 @@ Both commands print canonical JSON containing only status, schema, bundle ID,
 shard count, and total archive bytes. Do not print local paths, remote URIs,
 member names, corpus text, or exception chaining that contains private values.
 
-- [ ] **Step 4: Run CLI tests, help smoke, and static checks**
+- [x] **Step 4: Run CLI tests, help smoke, and static checks**
 
 Run:
 
@@ -492,7 +492,7 @@ uv run mypy
 Expected: all pass; restore help needs no credentials and lists both required
 paths.
 
-- [ ] **Step 5: Commit the public interface**
+- [x] **Step 5: Commit the public interface**
 
 ```bash
 git add src/mast_retrieval/research/__init__.py src/mast_retrieval/cli.py tests/research/test_cli.py
@@ -510,7 +510,7 @@ git commit -m "feat: expose retrieval bundle commands"
 - Consumes: private HF bundle prefix, `hf buckets sync`, `bundle-manifest.json`, and `research bundle-restore`.
 - Produces: a source-only runtime wrapper that downloads a few large objects, restores validated canonical paths, and then invokes the unchanged `research run`.
 
-- [ ] **Step 1: Write failing wrapper-contract tests**
+- [x] **Step 1: Write failing wrapper-contract tests**
 
 Replace assertions tied to `for shard in` with assertions that require:
 
@@ -528,7 +528,7 @@ Require `bundle_download_started`, `bundle_download_complete`,
 `bundle_restore_started`, and `bundle_restore_complete` stage markers. Assert
 they contain no qid, query, answer, or document text.
 
-- [ ] **Step 2: Run the wrapper tests and confirm the serial loop fails them**
+- [x] **Step 2: Run the wrapper tests and confirm the serial loop fails them**
 
 Run:
 
@@ -539,7 +539,7 @@ uv run pytest tests/test_research_runner_dstack_smoke.py -q
 Expected: FAIL because the wrapper still calls `mast-retrieval embed` in a
 seven-shard loop.
 
-- [ ] **Step 3: Change the wrapper to bulk download and restore**
+- [x] **Step 3: Change the wrapper to bulk download and restore**
 
 Set an immutable pinned `bundle_uri` and `/tmp` `bundle_dir`. After research
 preflight, emit the safe stage marker, run one `hf buckets sync`, emit completion,
@@ -555,14 +555,14 @@ Remove source-manifest download, per-shard passage sync, passage verification,
 and every `mast-retrieval embed` call. Keep the existing result checksum,
 private output sync, clean re-download verification, and workload status trap.
 
-- [ ] **Step 4: Keep the dstack job portable and cost-bounded**
+- [x] **Step 4: Keep the dstack job portable and cost-bounded**
 
 Preserve the digest-pinned GHCR image, source-only code mount, Runpod backend,
 on-demand policy, 48-GB GPU minimum, `$1.00/hour` ceiling, and 45-minute
 duration. Do not add a Runpod volume. Ensure the static preflight checks the
 bundle commands exist but performs no HF read, model load, or provider call.
 
-- [ ] **Step 5: Run wrapper tests and local static preflight**
+- [x] **Step 5: Run wrapper tests and local static preflight**
 
 Run:
 
@@ -575,7 +575,7 @@ uv run ruff check tests/test_research_runner_dstack_smoke.py
 Expected: all pass and static preflight reports maximum provider calls of two
 for the single-query smoke.
 
-- [ ] **Step 6: Commit dstack integration**
+- [x] **Step 6: Commit dstack integration**
 
 ```bash
 git add scripts/run_research_runner_dstack_smoke.sh configs/dstack/research-runner-english-smoke-v1.dstack.yml tests/test_research_runner_dstack_smoke.py
@@ -592,7 +592,7 @@ git commit -m "perf: restore research index from shard bundles"
 - Consumes: locally verified CLI, existing private cache, private HF Bucket, dstack preview, and one English `en-58` smoke.
 - Produces: a private bundle, remote SHA-verified copy, credential-free replay evidence, one bounded paid result, and a sanitized retain/reject record.
 
-- [ ] **Step 1: Run the complete local verification gate**
+- [x] **Step 1: Run the complete local verification gate**
 
 Run:
 
@@ -606,7 +606,7 @@ git diff --check
 Expected: 529 or more tests pass, only the repository's documented optional
 skip remains, Ruff and mypy are clean, and no whitespace errors are reported.
 
-- [ ] **Step 2: Perform a private-artifact and secret audit**
+- [x] **Step 2: Perform a private-artifact and secret audit**
 
 Run:
 
@@ -620,7 +620,7 @@ Expected: no generated bundle, passage, embedding, query, answer, credential,
 or provider response is staged or tracked; pre-existing unrelated untracked
 files remain untouched.
 
-- [ ] **Step 3: Run a cache-only real bundle build**
+- [x] **Step 3: Run a cache-only real bundle build**
 
 Use the configured ignored private staging root and the canonical real
 `index-inputs.json`. First bulk-sync the seven `embedding_cache_uri` prefixes
@@ -640,14 +640,14 @@ and provider calls. Expected: seven archives, zero model loads, zero provider
 calls, and a complete manifest. If any cache object is missing or invalid, stop
 without loading a model and record the exact sanitized failure category.
 
-- [ ] **Step 4: Verify the private remote prefix is suitable**
+- [x] **Step 4: Verify the private remote prefix is suitable**
 
 Use read-only Hugging Face CLI commands to confirm the bucket is private and the
 derived immutable prefix is empty. Do not delete or overwrite an existing
 prefix. If it is non-empty, compare the complete manifest and every archive
 digest; reuse only an exact match, otherwise select the bundle-derived prefix.
 
-- [ ] **Step 5: Upload and independently re-download the bundle**
+- [x] **Step 5: Upload and independently re-download the bundle**
 
 Upload the locally validated directory with one Hugging Face CLI bulk sync.
 Download it into a fresh ignored temporary directory and verify
@@ -657,7 +657,7 @@ Download it into a fresh ignored temporary directory and verify
 Expected: the uploaded and downloaded manifest bytes are identical and all
 seven archive hashes match.
 
-- [ ] **Step 6: Prove credential-free replay**
+- [x] **Step 6: Prove credential-free replay**
 
 Unset `HF_TOKEN`, `OPENROUTER_API_KEY`, and all remote artifact environment
 variables, restore from the freshly downloaded local bundle into a new ignored
@@ -666,7 +666,7 @@ fixture destination, and run the existing full-index validation.
 Expected: restore and index validation pass with no network, GPU model, or
 provider call.
 
-- [ ] **Step 7: Preview the paid dstack smoke**
+- [x] **Step 7: Preview the paid dstack smoke**
 
 Run the repository's dstack configuration validation and `dstack apply` in
 preview mode. Record the digest-pinned image, selected GPU alternatives,
@@ -677,7 +677,7 @@ Expected: uploaded source/config payload stays within the repository's
 preflight bound; private corpus artifacts are referenced through HF rather than
 uploaded with the job; maximum run cost remains at most `$0.75`.
 
-- [ ] **Step 8: Stop for explicit paid-run confirmation**
+- [x] **Step 8: Stop for explicit paid-run confirmation**
 
 Present the preview, estimated upper-bound cost, expected artifact destination,
 and proof that local/remote bundle validation passed. Do not launch until the

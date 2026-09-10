@@ -1,0 +1,65 @@
+experiment:
+  id: mast-retrieval-bundle-v1
+  run_date: 2026-09-09
+  status: transport_validated_smoke_pending
+  track: infrastructure
+  languages: [en]
+  hypothesis: A checksum-pinned seven-shard bundle can restore the existing full retrieval index on a fresh worker without embedding inference or serial cache-object reads.
+
+data:
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+  index_inputs_sha256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
+
+system:
+  schema: mast-retrieval-bundle-v1
+  bundle_id: mast-full-index-52b3097503666a2901de
+  code_revision: 9c6ddb06617445f6993f8e864df95444c5f34407
+  embedding_model: Qwen/Qwen3-Embedding-8B
+  embedding_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  tokenizer_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  embedding_config_sha256: 5e117b6aa5df00002ca6509165b5b0219c8938d1bd3c68ec26568ab7bf9d4ff3
+  shard_count: 7
+  archive_bytes: 9860536320
+  config_path: configs/dstack/research-runner-english-smoke-v1.dstack.yml
+  image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:bdc13568a66a67c9bb6d75729e4857de7b843faf16a9bbcdad748942609fa9cf
+
+artifacts:
+  bundle_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/retrieval-bundles/mast-retrieval-bundle-v1-index-2d9663d5908b8fcd
+  bucket_private: true
+  remote_object_count: 8
+  local_bundle_dir: artifacts/private/bundles/mast-full-index-v1
+  clean_restore_dir: /tmp/mast-retrieval-bundle-v1-verify.anpuTJ
+
+metrics:
+  cache_mirror_objects: 1930
+  cache_mirror_bytes_approx: 7500000000
+  bundle_build_seconds: 48.51
+  bundle_build_peak_kb: 9762260
+  cold_download_seconds: 730.77
+  cold_download_peak_kb: 3133696
+  restore_seconds: 64.20
+  restore_peak_kb: 12185376
+  verified_archive_count: 7
+  restored_index_valid: true
+
+cost:
+  model_usd: 0.00
+  compute_usd: 0.00
+  paid_smoke_max_usd_at_preview: 0.63
+  paid_smoke_configuration_ceiling_usd: 0.75
+
+decision:
+  outcome: retain_transport_pending_paid_smoke
+  evidence: The private remote bundle round-tripped through a clean download, all archive checksums passed, and credential-free restore rebuilt a valid seven-shard index. A paid one-query GPU smoke has not been submitted.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  embeddings_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  credentials_committed: false
+
