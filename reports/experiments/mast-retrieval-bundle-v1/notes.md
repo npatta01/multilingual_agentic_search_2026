@@ -5,7 +5,8 @@
 Retain the seven-shard private bundle as the transport path for the canonical
 research runner. A clean host-side round trip validated the exact remote bytes,
 strict restore, and reconstructed full index without embedding inference or
-provider calls. The paid one-query GPU smoke remains the final acceptance gate.
+provider calls. The paid one-query GPU smoke using the bundle path remains the
+final acceptance gate.
 
 ## Method
 
@@ -45,6 +46,21 @@ The first upload attempt reached the remote commit phase but failed after
 2,310.29 seconds because of a transient Xet CAS connection error. The immutable
 prefix remained empty. A retry reused cached chunks and committed successfully
 in 2,327.78 seconds; the final prefix contains exactly eight objects.
+
+## Excluded pre-bundle run
+
+A dstack run with the same smoke name was submitted at
+`2026-09-09T21:04:26Z`, before the first bundle implementation commit. The
+source revision active at submission was `bdf6d2d`, whose wrapper still
+downloaded each passage shard and invoked `mast-retrieval embed` serially. It
+used an on-demand Runpod A40 at $0.49/hour, reached `max_duration_exceeded`, and
+cost $0.419.
+
+This run is not evidence about the bundle path and its cost is excluded from
+the bundle experiment's `$0` compute total. Normal dstack logs contain only the
+static preflight output. The five files currently under the reused private
+output prefix were uploaded on September 8 and are stale, so they cannot be
+used to identify the September 9 run's final internal stage.
 
 ## dstack preview
 

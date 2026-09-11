@@ -48,12 +48,13 @@ metrics:
 cost:
   model_usd: 0.00
   compute_usd: 0.00
+  excluded_pre_bundle_smoke_usd: 0.419
   paid_smoke_max_usd_at_preview: 0.63
   paid_smoke_configuration_ceiling_usd: 0.75
 
 decision:
   outcome: retain_transport_pending_paid_smoke
-  evidence: The private remote bundle round-tripped through a clean download, all archive checksums passed, and credential-free restore rebuilt a valid seven-shard index. A paid one-query GPU smoke has not been submitted.
+  evidence: The private remote bundle round-tripped through a clean download, all archive checksums passed, and credential-free restore rebuilt a valid seven-shard index. A paid one-query GPU smoke using the bundle path has not been submitted; an earlier pre-bundle serial-restore run is excluded.
 
 privacy:
   plaintext_queries_committed: false
@@ -62,4 +63,3 @@ privacy:
   provider_responses_committed: false
   generated_answers_committed: false
   credentials_committed: false
-
