@@ -1,7 +1,7 @@
 experiment:
   id: mast-retrieval-bundle-v1
   run_date: 2026-09-09
-  status: transport_validated_smoke_pending
+  status: complete
   track: infrastructure
   languages: [en]
   hypothesis: A checksum-pinned seven-shard bundle can restore the existing full retrieval index on a fresh worker without embedding inference or serial cache-object reads.
@@ -23,7 +23,8 @@ system:
   embedding_config_sha256: 5e117b6aa5df00002ca6509165b5b0219c8938d1bd3c68ec26568ab7bf9d4ff3
   shard_count: 7
   archive_bytes: 9860536320
-  config_path: configs/dstack/research-runner-english-smoke-v1.dstack.yml
+  config_path: configs/dstack/research-runner-english-smoke-v2.dstack.yml
+  submission_revision: 6f4fb491da1d9886c39af04857304c924104e485
   image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:bdc13568a66a67c9bb6d75729e4857de7b843faf16a9bbcdad748942609fa9cf
 
 artifacts:
@@ -32,6 +33,10 @@ artifacts:
   remote_object_count: 8
   local_bundle_dir: artifacts/private/bundles/mast-full-index-v1
   clean_restore_dir: /tmp/mast-retrieval-bundle-v1-verify.anpuTJ
+  acceptance_output_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-research-runner-english-smoke-v2/output
+  acceptance_output_objects: 10
+  acceptance_output_bytes: 28142
+  acceptance_host_verify_dir: /tmp/mast-research-runner-english-smoke-v2-host-verify.upYDrd
 
 metrics:
   cache_mirror_objects: 1930
@@ -44,17 +49,30 @@ metrics:
   restore_peak_kb: 12185376
   verified_archive_count: 7
   restored_index_valid: true
+  acceptance_status: supported
+  acceptance_elapsed_seconds: 577.52
+  acceptance_searches: 1
+  acceptance_documents_read: 47
+  acceptance_citations: 2
+  acceptance_unresolved_needs: 0
+  acceptance_provider_calls: 1
+  acceptance_prompt_tokens: 151008
+  acceptance_completion_tokens: 199
+  acceptance_provider_latency_ms: 44780
+  acceptance_output_checksums_valid: true
+  provider_teardown_verified: true
 
 cost:
-  model_usd: 0.00
-  compute_usd: 0.00
+  model_usd: 0.3795085
+  compute_usd: 0.0786
+  total_usd: 0.4581085
   excluded_pre_bundle_smoke_usd: 0.419
   paid_smoke_max_usd_at_preview: 0.63
   paid_smoke_configuration_ceiling_usd: 0.75
 
 decision:
-  outcome: retain_transport_pending_paid_smoke
-  evidence: The private remote bundle round-tripped through a clean download, all archive checksums passed, and credential-free restore rebuilt a valid seven-shard index. A paid one-query GPU smoke using the bundle path has not been submitted; an earlier pre-bundle serial-restore run is excluded.
+  outcome: retain_transport_remote_acceptance_passed
+  evidence: The private remote bundle round-tripped through a clean host download, then restored successfully inside a fresh Runpod A40 worker. One English raw-RAG query completed with supported evidence, verified private outputs, exit status zero, and provider teardown. The earlier pre-bundle serial-restore run remains excluded.
 
 privacy:
   plaintext_queries_committed: false

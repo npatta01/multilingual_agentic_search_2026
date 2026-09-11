@@ -5,8 +5,8 @@
 Retain the seven-shard private bundle as the transport path for the canonical
 research runner. A clean host-side round trip validated the exact remote bytes,
 strict restore, and reconstructed full index without embedding inference or
-provider calls. The paid one-query GPU smoke using the bundle path remains the
-final acceptance gate.
+provider calls. The corrected `v2` paid smoke then restored the same bundle on
+a fresh Runpod A40 and completed one English raw-RAG query successfully.
 
 ## Method
 
@@ -38,9 +38,9 @@ Qwen3 reranking, prompts, answer models, and language behavior are unchanged.
 - Cold private-bucket download: 730.77 seconds; peak RSS 3,133,696 KiB.
 - Credential-free restore: 64.20 seconds; peak RSS 12,185,376 KiB.
 - Archive verification: 7/7 SHA-256 checks passed.
-- Local code gate before the real bundle build: 550 tests passed, one skipped;
+- Local completion gate: 552 tests passed, one skipped;
   Ruff and mypy passed.
-- Embedding model loads: zero. Provider/model calls: zero. Paid GPU cost: $0.
+- Bundle construction used zero embedding-model loads and zero provider calls.
 
 The first upload attempt reached the remote commit phase but failed after
 2,310.29 seconds because of a transient Xet CAS connection error. The immutable
@@ -62,32 +62,49 @@ static preflight output. The five files currently under the reused private
 output prefix were uploaded on September 8 and are stale, so they cannot be
 used to identify the September 9 run's final internal stage.
 
-## dstack preview
+## Remote acceptance
 
-The preview was inspected and declined without launching a worker. It found
-eight Runpod offers. The lowest offers were an A40 at $0.49/hour and an A6000
-at $0.53/hour; the highest matching offer shown was $0.84/hour. With the
-45-minute duration cap, the current maximum is $0.63. The configuration's
-independent hard ceiling is $1/hour, or $0.75 for the full duration.
+The corrected `mast-research-runner-english-smoke-v2` task used the committed
+source payload at `6f4fb49`, the digest-pinned CUDA image, and one on-demand
+Runpod A40 in `EU-SE-1` at $0.49/hour. It finished with dstack status `done`,
+runner exit status `0`, and `all_jobs_done` after 577.52 seconds.
 
-The proposed smoke uses one English query, the digest-pinned CUDA image, the
-private bundle, no live web or parametric knowledge, no embedding inference,
-and no more than two provider calls.
+The task downloaded and restored all seven bundle shards before retrieval. The
+one English case performed one original-query search, read 47 distinct
+documents, made one Sol provider call, returned two citations, reported no
+unresolved needs, and was classified `supported`. Live web and parametric
+knowledge remained disabled.
+
+The answer call used 151,008 prompt tokens and 199 completion tokens, with
+44.78 seconds of provider latency. Model cost was $0.3795085. GPU cost was
+$0.0786, for a combined measured cost of $0.4581085. This cost split confirms
+that the raw top-100 control's context, rather than GPU retrieval, dominates
+the per-query cost.
+
+The task uploaded 10 files (28,142 bytes) to its fresh private output prefix
+and verified a clean worker-side download. A separate host-side download also
+validated every `SHA256SUMS` entry. Runpod subsequently returned `not_found`
+for pod `kdmv3podyaiv2e`, confirming provider teardown.
 
 ## Limitations
 
-The host-side test validates private storage transport and index integrity, not
-CUDA model execution inside the dstack worker. Restore currently peaks near
-12 GiB RSS, so the 32 GiB worker memory floor is deliberate. The measured cold
-download is host/network-specific and should be compared with the paid worker's
-stage timings before changing the 45-minute cap.
+This is an infrastructure acceptance case, not an unbiased answer-quality
+evaluation: `en-58` was used during development. The structured answer passed
+the runner's evidence contract, but this experiment does not compare it with a
+gold answer. Stage markers establish the order of download, restore, and run,
+but the current workload log does not timestamp each individual stage.
+
+Restore peaks near 12 GiB RSS on the host, so the 32 GiB worker memory floor
+remains deliberate. The 151k-token raw-RAG prompt is valid control behavior but
+is too expensive to treat as the desired agentic architecture.
 
 ## Decision
 
-Retain the bundle implementation and private artifact. Submit the bounded paid
-smoke only after explicit confirmation; then require workload success, verified
-private output upload/download, recorded provider-call count and cost, and
-provider teardown before declaring remote acceptance complete.
+Retain the bundle implementation and private artifact. Remote acceptance is
+complete: workload, private output round trip, checksums, cost accounting, and
+provider teardown all passed. Keep this raw top-100 configuration as the
+control; evaluate document-focused extraction separately because its main
+opportunity is reducing the 151k-token answer context.
 
 ## Artifacts
 
@@ -95,10 +112,11 @@ Tracked sanitized evidence:
 
 - `reports/experiments/mast-retrieval-bundle-v1/manifest.yaml`
 - `reports/experiments/mast-retrieval-bundle-v1/notes.md`
-- `configs/dstack/research-runner-english-smoke-v1.dstack.yml`
+- `configs/dstack/research-runner-english-smoke-v2.dstack.yml`
 
 Ignored private artifacts:
 
 - `artifacts/private/bundles/mast-full-index-v1/`
 - `/tmp/mast-retrieval-bundle-v1-verify.anpuTJ/`
+- `/tmp/mast-research-runner-english-smoke-v2-host-verify.upYDrd/`
 - the private Hugging Face Bucket prefix recorded in the manifest

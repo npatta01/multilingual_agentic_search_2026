@@ -683,7 +683,7 @@ Present the preview, estimated upper-bound cost, expected artifact destination,
 and proof that local/remote bundle validation passed. Do not launch until the
 user confirms this specific paid run.
 
-- [ ] **Step 9: Launch one English acceptance query and wait for completion**
+- [x] **Step 9: Launch one English acceptance query and wait for completion**
 
 After confirmation, launch only `en-58`, monitor through bounded dstack status
 checks, and preserve the private output even on TERM/ERR. Report current phase
@@ -692,7 +692,7 @@ only when it changes.
 Expected: bundle download and restore finish inside 45 minutes, retrieval runs,
 and at most two Sol calls produce or repair the final corpus-grounded answer.
 
-- [ ] **Step 10: Record the sanitized experiment decision**
+- [x] **Step 10: Record the sanitized experiment decision**
 
 Write `reports/experiments/mast-retrieval-bundle-v1/README.md` with:
 
@@ -712,7 +712,7 @@ Write `reports/experiments/mast-retrieval-bundle-v1/README.md` with:
 Do not include raw logs, corpus text, queries, answers, citations, provider
 responses, private bucket tokens, or unredacted environment output.
 
-- [ ] **Step 11: Run the completion verification and commit the record**
+- [x] **Step 11: Run the completion verification and commit the record**
 
 Run:
 
