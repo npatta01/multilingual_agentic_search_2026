@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-run_id="mast-research-runner-english-smoke-v1"
+run_id="${MAST_RESEARCH_RUN_ID:-mast-research-runner-english-smoke-v1}"
+input_id="mast-research-runner-english-smoke-v1"
+if [[ ! $run_id =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+  printf 'smoke run ID must be path-safe\n' >&2
+  exit 2
+fi
 qid="en-58"
 config_path="configs/research/english-smoke-en58.toml"
 input_dir="artifacts/private/research-input"
@@ -9,7 +14,7 @@ run_dir="artifacts/private/runs/$run_id"
 verify_dir="/tmp/$run_id-verify"
 bundle_dir="/tmp/$run_id-bundle"
 bucket_root="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026"
-input_uri="$bucket_root/experiments/$run_id/input"
+input_uri="$bucket_root/experiments/$input_id/input"
 output_uri="$bucket_root/experiments/$run_id/output"
 queries_sha256="29c1e3583fc41f20f5c0d56473bfca8894315d174e18469b88482b0dba01bac5"
 index_sha256="2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f"
@@ -42,7 +47,8 @@ PY
   PYTHONPATH="$static_pythonpath" "${cli_command[@]}" research --help >/dev/null
   PYTHONPATH="$static_pythonpath" "${cli_command[@]}" \
     research bundle-restore --help >/dev/null
-  printf 'research runner smoke preflight passed qid=%s maximum_provider_calls=2 allow_live_web=false allow_parametric_knowledge=false\n' "$qid"
+  printf 'research runner smoke preflight passed run_id=%s input_id=%s qid=%s maximum_provider_calls=2 allow_live_web=false allow_parametric_knowledge=false\n' \
+    "$run_id" "$input_id" "$qid"
   exit 0
 fi
 
