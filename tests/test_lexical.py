@@ -37,8 +37,26 @@ def test_bm25_scores_and_ties_are_deterministic() -> None:
     index = BM25Index(passages)
     first = index.search("search", k=2)
     second = index.search("search", k=2)
+    assert type(index._retriever).__module__.startswith("bm25s")
     assert [item.passage.passage_id for item in first] == ["p1", "p2"]
     assert [item.score for item in first] == [item.score for item in second]
+
+
+def test_sparse_bm25_uses_same_unicode_casefold_for_corpus_and_query() -> None:
+    index = BM25Index(
+        (
+            passage("p1", "d1", "Straße award"),
+            passage("p2", "d2", "unrelated material"),
+        )
+    )
+
+    lower = index.search("straße", k=2)
+    upper = index.search("STRASSE", k=2)
+
+    assert lower[0].passage.passage_id == "p1"
+    assert upper[0].passage.passage_id == "p1"
+    assert lower[0].score > 0
+    assert upper[0].score == lower[0].score
 
 
 def test_document_budget_uses_shared_aggregation_and_expands_pages() -> None:

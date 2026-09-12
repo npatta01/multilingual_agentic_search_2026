@@ -1,0 +1,117 @@
+type: task
+name: mast-portable-ghcr-hf-runpod-v1
+
+# Backend-specific acceptance canary for the portable private runtime.
+image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:bdc13568a66a67c9bb6d75729e4857de7b843faf16a9bbcdad748942609fa9cf
+registry_auth:
+  username: npatta01
+  password: ${{ secrets.ghcr_read_token }}
+entrypoint: /bin/bash -c
+shell: bash
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  HF_CLI_MODE: direct
+
+commands:
+  - |
+    set -euo pipefail
+    result_dir=/tmp/mast-portable-ghcr-hf-canary
+    download_dir=/tmp/mast-portable-ghcr-hf-roundtrip
+    rm -rf "$result_dir" "$download_dir"
+    mkdir -p "$result_dir" "$download_dir"
+
+    set +e
+    (
+      set -euo pipefail
+      test "$(uname -m)" = x86_64
+      py="$(command -v python3)"
+      case "$py" in /*) ;; *) echo "python3 path is not absolute" >&2; exit 127;; esac
+
+      RESULT_DIR="$result_dir" "$py" - <<'PY'
+    import json
+    import os
+    from pathlib import Path
+    import sys
+
+    import torch
+    import transformers
+
+    assert sys.version_info[:2] == (3, 12), sys.version
+    assert torch.__version__ == "2.10.0+cu128", torch.__version__
+    assert torch.version.cuda == "12.8", torch.version.cuda
+    assert transformers.__version__ == "5.15.1", transformers.__version__
+    assert torch.cuda.is_available()
+    left = torch.arange(4096, device="cuda", dtype=torch.float32).reshape(64, 64)
+    result = left @ left.T
+    torch.cuda.synchronize()
+    properties = torch.cuda.get_device_properties(0)
+    payload = {
+        "schema": "mast-portable-gpu-canary-v1",
+        "python": sys.version.split()[0],
+        "torch": torch.__version__,
+        "cuda_runtime": torch.version.cuda,
+        "transformers": transformers.__version__,
+        "gpu_name": properties.name,
+        "gpu_memory_bytes": properties.total_memory,
+        "tensor_checksum": float(result.sum().item()),
+    }
+    output = Path(os.environ["RESULT_DIR"]) / "runtime.json"
+    output.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(payload, sort_keys=True))
+    PY
+
+      hf auth whoami >/dev/null
+      export PILOT_CONFIG=/opt/mast-retrieval/configs/pilot.toml
+      export PILOT_STAGE=fixture
+      export PILOT_RUN_ID="${DSTACK_RUN_NAME}-fixture"
+      export RUN_ARTIFACT_DIR="/opt/mast-retrieval/artifacts/private/runs/$PILOT_RUN_ID"
+      /opt/mast-retrieval/scripts/runpod_job.sh
+      cp /opt/mast-retrieval/build-manifest.json "$result_dir/"
+      cp /opt/mast-retrieval/lockfile.sha256 "$result_dir/"
+      cp -a "$RUN_ARTIFACT_DIR" "$result_dir/fixture"
+    ) 2>&1 | tee "$result_dir/workload.log"
+    workload_rc=${PIPESTATUS[0]}
+    set -e
+
+    printf 'workload_rc=%s\n' "$workload_rc" > "$result_dir/status.txt"
+    (
+      cd "$result_dir"
+      find . -type f ! -name SHA256SUMS -print0 \
+        | sort -z \
+        | xargs -0 sha256sum > SHA256SUMS
+      sha256sum -c SHA256SUMS
+    )
+
+    artifact_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/$DSTACK_RUN_NAME/output"
+    sync_rc=0
+    hf buckets sync "$result_dir" "$artifact_uri" || sync_rc=$?
+    verification_rc=0
+    if (( sync_rc == 0 )); then
+      hf buckets sync "$artifact_uri" "$download_dir" || verification_rc=$?
+      if (( verification_rc == 0 )); then
+        (cd "$download_dir" && sha256sum -c SHA256SUMS) || verification_rc=$?
+      fi
+    fi
+
+    printf 'MAST_PORTABLE_CANARY workload_rc=%s sync_rc=%s verification_rc=%s artifact=%s\n' \
+      "$workload_rc" "$sync_rc" "$verification_rc" "$artifact_uri"
+    (( workload_rc == 0 )) || exit "$workload_rc"
+    (( sync_rc == 0 )) || exit "$sync_rc"
+    (( verification_rc == 0 )) || exit "$verification_rc"
+
+resources:
+  cpu: 2..
+  gpu:
+    vendor: nvidia
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    count: 1
+    memory: 48GB..
+  memory: 8GB..
+  disk: 100GB
+backends: [runpod]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 15m
+max_duration: 15m

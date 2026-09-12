@@ -1,0 +1,129 @@
+experiment:
+  id: mast-agentic-doc-english-stress-v1
+  run_date: 2026-09-02
+  status: bounded_treatment_stopped_after_round_6
+  track: multilingual
+  languages: [en]
+  hypothesis: Iterative requirement-focused retrieval plus isolated document extraction can recover cited answer evidence without placing raw documents in the controller context.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 50
+  query_selection: all released English queries
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_shards: 7
+
+system:
+  retrieval:
+    first_query: untouched organizer question
+    subsequent_query: one focused query for the current missing need
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    top_documents: 500
+    maximum_passages_per_document: 8
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    raw_passages_per_search: 100
+    maximum_input_tokens: 4096
+  controller:
+    model: openai/gpt-5.6-luna-20260709
+    provider: OpenRouter
+    documents_per_search: 5
+    configured_maximum_searches: 8
+    configured_maximum_documents: 40
+    executed_searches: 6
+    executed_maximum_documents: 30
+    document_isolation: true
+    controller_receives_raw_documents: false
+    reflection_after_each_search: true
+  runtimes:
+    query_embedding: local ROCm
+    reranking_rounds_1_to_3: dstack GPU
+    reranking_rounds_4_to_6: direct Runpod GPU fallback
+    direct_runpod_image: runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404
+    cloud_code_bundle_sha256: 81a437a2f48e655a6a6f520de57a5182f0de90d92dc37722736cc4ce7385f1b3
+
+results:
+  answer_ready: 32
+  answer_ready_rate: 0.64
+  follow_up_at_stop: 17
+  premature_insufficient: 1
+  citation_closure_passed: 32
+  citation_closure_total: 32
+  gold_answer_accuracy_evaluated: false
+  searches: 166
+  search_distribution:
+    1: 14
+    2: 12
+    3: 4
+    4: 2
+    6: 18
+  answers_by_round:
+    1: 13
+    2: 12
+    3: 4
+    4: 2
+    5: 0
+    6: 1
+  documents_read: 830
+  full_documents_read: 742
+  passage_bounded_documents_read: 88
+  grounded_facts: 2307
+  rejected_ungrounded_fact_candidates: 140
+  reranker_pairs: 353570
+  llm_cached_valid_responses: 1076
+  incomplete_envelope_retries_used: 26
+  incomplete_envelope_retry_ceiling: 50
+  llm_prompt_tokens: 10154383
+  llm_completion_tokens: 424808
+
+cost:
+  openrouter_reported_usd: 2.345884
+  dstack_recorded_usd: 3.7938
+  direct_runpod_posted_rounds_4_to_5_usd: 1.225883
+  direct_runpod_round_6_status: posted
+  direct_runpod_round_6_usd: 0.707041
+  direct_runpod_round_6_successful_pods_usd: 0.595199
+  direct_runpod_round_6_failed_start_pods_usd: 0.111842
+  known_posted_total_excluding_round_6_runpod_usd: 7.365567
+  total_usd: 8.072608
+  treatment_cap_usd: 8.0
+  cap_overage_usd: 0.072608
+  cap_respected: false
+
+failure_summary:
+  sparse_or_source_specific_fact_missing: 8
+  multi_hop_identity_or_linkage_unresolved: 5
+  contradictory_or_noisy_clues: 4
+  premature_controller_abstention: 1
+  raw_top_100_attribution_completed: false
+
+decision:
+  outcome: revise_before_more_searches
+  evidence: Searches five and six produced only one additional answer while the unresolved set consumed most late document-extraction work and accumulated large fact memories.
+  retain: isolated document extraction, fact grounding, reflection after each search, and private cached artifacts
+  revise: token-aware document windows, requirement-specific document selection, bounded fact memory, contradiction tracking, and the zero-fact abstention rule
+  increase_search_budget: false
+  promote_over_raw_rag_control: false
+
+limitations:
+  canonical_full_control_run: not_run
+  treatment_vs_control_answer_delta: null
+  organizer_gold_scoring: not_run
+  retrieval_stage_failure_attribution: not_run_for_18_unresolved_queries
+  direct_runpod_round_6_exact_billing: recorded
+
+artifacts:
+  private_local: artifacts/private/agentic-doc-english-stress-v1/full-run
+  private_remote: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-agentic-doc-english-stress-v1
+  raw_text_committed: false
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  released_english_queries_consumed: true

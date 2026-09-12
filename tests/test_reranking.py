@@ -233,3 +233,52 @@ def test_rerank_cli_loads_fixed_run_and_writes_sanitized_scores(
     assert private_query not in output
     assert private_passage not in output
     assert '"docid": "d1"' in output
+
+
+def test_rerank_cli_forwards_portable_runtime_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = tmp_path / "pilot.toml"
+    config_path.write_text("# fixture\n", encoding="utf-8")
+    config = SimpleNamespace(artifact_root=tmp_path, rerank_unique_docs=1)
+    seen: dict[str, object] = {}
+
+    class FakeAdapter(FakeReranker):
+        pass
+
+    def fake_from_registry(cls: object, name: str, **kwargs: object) -> FakeAdapter:
+        seen.update(model=name, **kwargs)
+        return FakeAdapter()
+
+    monkeypatch.setattr(cli_module, "load_config", lambda _path: config)
+    monkeypatch.setattr(cli_module, "_load_rerank_run", lambda *_args: ())
+    monkeypatch.setattr(
+        cli_module.QwenReranker,
+        "from_registry",
+        classmethod(fake_from_registry),
+    )
+
+    result = CliRunner().invoke(
+        cli_module.app,
+        [
+            "rerank",
+            "--config",
+            str(config_path),
+            "--run-id",
+            "RUN_ID",
+            "--model",
+            "qwen3-reranker-0.6b",
+            "--device",
+            "cpu",
+            "--batch-size",
+            "2",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert seen == {
+        "model": "qwen3-reranker-0.6b",
+        "device": "cpu",
+        "batch_size": 2,
+        "length_bucketed": True,
+    }

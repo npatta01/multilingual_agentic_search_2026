@@ -1,0 +1,19 @@
+# Keep the GPU image build context limited to files copied by Dockerfile.gpu.
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!src/**
+!configs/
+!configs/**
+!scripts/
+!scripts/**
+!containers/
+!containers/Dockerfile.gpu
+
+# Exclude generated Python files even under the allowed source tree.
+src/**/__pycache__/
+src/**/*.py[co]
+scripts/**/__pycache__/
+scripts/**/*.py[co]

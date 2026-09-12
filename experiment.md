@@ -43,13 +43,55 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- English agentic-search development is now closed on the released questions.
+  The corpus-only raw top-100 path is frozen as the default; parametric fallback
+  is rejected, and fixed-500 subresearch remains an optional English diagnostic
+  rather than a promoted answer path. This permits a bounded native-query
+  multilingual pilot while making no claim that agentic recovery beat the
+  control. See
+  [`reports/experiments/mast-english-agentic-phase-closure-v1/notes.md`](reports/experiments/mast-english-agentic-phase-closure-v1/notes.md).
+- The stricter sequential fixed-500 English development run is complete on all
+  18 cases that the raw-query control did not mark answer-ready. It recovered
+  new grounded facts for 9 cases and ended with 2 internally supported and 16
+  partial cases. Only 33 of 480 read documents yielded accepted evidence. The
+  stricter audit corrected a prior false-positive support label, but did not
+  improve the supported count or retrieval efficiency. Retain the generic
+  subresearcher mechanics and evidence contract; do not promote the current
+  dense-only recovery policy or increase its budget. See
+  [`reports/experiments/mast-fixed500-english-development-closure-v1/notes.md`](reports/experiments/mast-fixed500-english-development-closure-v1/notes.md).
+- The generic evidence-obligation contract spike passed seven heterogeneous
+  synthetic question shapes and a real zero-provider non-entity CLI smoke. It
+  retains immutable intent, versioned needs with acceptance conditions,
+  persistent grounded evidence relations, validated JSON-resumable state,
+  optional cited derivations, hard global 8/40 and five-document ceilings, and
+  optional entity strategies. Independent adversarial review findings were
+  repaired with regression coverage.
+  Stored `en-1174` evidence remained validator-compatible, but the old LLM
+  responses were missing from durable cache, so a current credential-free model
+  replay was not claimed. See
+  [`reports/experiments/mast-generic-evidence-contract-v1/notes.md`](reports/experiments/mast-generic-evidence-contract-v1/notes.md).
+- The budgeted subresearcher calibration is complete on four previously
+  consumed English failures. It recovered answer-relevant identity/linkage
+  evidence for one case and candidate-elimination evidence for one case; two
+  cases recovered nothing new and none became fully supported. Retain isolated
+  extraction, compact packets, adaptive stopping, and mandatory evidence
+  indicators, but revise broad single-worker assignments into narrow delegated
+  needs and test real full-corpus follow-up retrieval before promotion. See
+  [`reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md`](reports/experiments/mast-budgeted-subresearcher-english-v1/notes.md).
+- The all-English agentic document stress test is complete as a bounded
+  exploratory treatment. It produced 32 structurally cited answers from 50
+  queries and stopped after round six because searches five and six added only
+  one answer. The design is not promoted over raw RAG; token-aware document
+  windows, compact fact memory, and unresolved-query attribution come first.
+  See [`reports/experiments/mast-agentic-doc-english-stress-v1/notes.md`](reports/experiments/mast-agentic-doc-english-stress-v1/notes.md).
 - Issue #13's reusable raw-query RAG implementation remains open and is not
   included in this documentation-only Issue #14 closure.
-- No holistic iterative-retrieval implementation is active. The retained
-  coverage-controller idea would need a separately authorized experiment with
-  source-language query realization, retrieval execution, stopping rules, and
-  end-to-end answer evaluation.
-- The final holdout remains unopened.
+- A bounded English iterative-retrieval implementation now exists, with fixed
+  candidate depth, isolated document extraction, compact worker packets, and
+  hard per-case budgets. It has not been promoted for multilingual use or as
+  the default English answer path.
+- All released English queries have now been consumed for exploratory
+  development. The final holdout remains unopened.
 
 ## Tried, learned, rejected, retained
 
@@ -64,19 +106,26 @@ estimate. The final holdout remains unopened.
   with a confidence interval crossing zero. Multilingual failures were often
   caused by candidate-depth and per-document passage caps rather than a proven
   global embedding failure. Nuggetization compressed evidence but did not
-  improve the observed answers over raw top-100.
-- **Rejected:** Qwen 4,096, a permanent dual-index ensemble, and English
-  translation as the primary query path. Do not promote the one-shot planner or
-  nuggetization from the current evidence.
+  improve the observed answers over raw top-100. Bounded subresearchers can
+  recover new evidence without placing raw documents in main context, but the
+  stricter fixed-500 treatment's 6.9% useful-document yield is too low for
+  default use.
+- **Rejected:** Qwen 4,096, a permanent dual-index ensemble, English translation
+  as the primary query path, and parametric/world-knowledge fallback. Do not
+  promote the one-shot planner or nuggetization from the current evidence.
 - **Retained:** Qwen 8B with 2,048/256 passages as the single reversible
   retrieval baseline; Qwen 0.6B reranking; raw top-100 cited RAG as the answer
-  default; and evidence-coverage checking only as a future design candidate.
-  KaLM remains a saved challenger rather than a second production index.
+  default; and the fixed-500 subresearcher implementation only as an optional
+  bounded recovery path. KaLM remains a saved challenger rather than a second
+  production index.
 
 ## Next action
 
-Close Issue #14 after this documentation-only record merges. Handle Issue #13's
-raw-query RAG implementation separately. Do not start agentic retrieval from
-this closure: a future experiment must first freeze source-language follow-up
-queries, coverage and stopping rules, retrieval-recovery metrics, answer-quality
-metrics, call bounds, and cost caps.
+Run a bounded non-English native-query pilot using the frozen corpus-only
+default: untouched query, unchanged retrieval/reranking depths, raw top-100
+answer context, and strict corpus citations. Treat it as an engineering and
+failure-attribution check, not an accuracy estimate. Do not enable translation,
+planning, lexical fusion, or agentic follow-up in that first run; introduce at
+most one treatment after the native-query control is recorded. The released
+English questions remain closed for further tuning, and the final holdout stays
+unopened.

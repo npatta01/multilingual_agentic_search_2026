@@ -1,23 +1,28 @@
 # syntax=docker/dockerfile:1.7
 #
-# Reproducibility record (verified 2026-08-15 against the Docker Hub registry):
-# pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
-# digest: sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
+# Reproducibility record (verified locally 2026-09-06):
+# pytorch/pytorch, Python 3.12.3, PyTorch 2.10.0+cu128
+# digest: sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca
 #
 # The Runpod catalog currently lists the secure-cloud A40 (48 GB) at
 # $0.44/hour, which is sufficient for the fixture and the planned smoke.
-FROM --platform=linux/amd64 docker.io/pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime@sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385
+FROM --platform=linux/amd64 docker.io/pytorch/pytorch@sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca
+
+ARG MAST_SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="mast-retrieval-gpu-batch" \
-      org.opencontainers.image.base.name="pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime" \
-      org.opencontainers.image.base.digest="sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385"
+      org.opencontainers.image.base.name="pytorch/pytorch" \
+      org.opencontainers.image.base.digest="sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca" \
+      org.opencontainers.image.revision="${MAST_SOURCE_REVISION}"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/mast-retrieval/.venv \
-    UV_PYTHON_PREFERENCE=only-managed \
+    UV_NO_MANAGED_PYTHON=1 \
+    UV_PYTHON_DOWNLOADS=never \
     UV_CACHE_DIR=/tmp/uv-cache \
+    UV_HTTP_TIMEOUT=120 \
     UV_NO_DEV=1 \
     UV_NO_SYNC=1 \
     HOME=/tmp \
@@ -25,22 +30,28 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 WORKDIR /opt/mast-retrieval
 
-# uv is pinned independently of the application lock.  The project lock and
-# metadata are copied before source files so dependency layers remain cached.
-RUN python -m pip install --no-cache-dir "uv==0.8.17"
-RUN uv python install 3.12.11
+# uv is pinned independently of the application lock. The project venv reuses
+# the base image's accelerator-enabled Torch through system site packages so
+# the application and Torch execute under the same Python 3.12 interpreter.
+RUN python -m pip install --break-system-packages --root-user-action=ignore \
+        --no-cache-dir "uv==0.8.17" \
+    && uv venv --python /usr/bin/python3 --no-managed-python \
+        --no-python-downloads --system-site-packages \
+        /opt/mast-retrieval/.venv
 COPY pyproject.toml uv.lock ./
 COPY README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project \
+        --no-managed-python --no-python-downloads
 
 COPY src ./src
-COPY configs ./configs
-COPY scripts/runpod_job.sh ./scripts/runpod_job.sh
+COPY configs/*.toml ./configs/
+COPY scripts ./scripts
 
-RUN uv sync --frozen --no-dev \
+RUN uv sync --frozen --no-dev --no-managed-python --no-python-downloads \
+    && python -c 'import sys, torch, transformers; assert sys.version_info[:2] == (3, 12); assert torch.__version__ == "2.10.0+cu128"; assert torch.version.cuda == "12.8"; assert transformers.__version__ == "5.15.1"' \
     && chmod 0755 /opt/mast-retrieval/scripts/runpod_job.sh \
     && sha256sum uv.lock > /opt/mast-retrieval/lockfile.sha256 \
-    && printf '{"schema":"mast-gpu-build-v1","base_image":"pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime","base_digest":"sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385","uv":"0.8.17","python":"3.12.11"}\n' > /opt/mast-retrieval/build-manifest.json \
+    && printf '{"schema":"mast-gpu-build-v2","base_image":"pytorch/pytorch","base_digest":"sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca","source_revision":"%s","uv":"0.8.17","python":"3.12.3","torch":"2.10.0+cu128","cuda":"12.8","transformers":"5.15.1"}\n' "${MAST_SOURCE_REVISION}" > /opt/mast-retrieval/build-manifest.json \
     && mkdir -p /opt/mast-retrieval/artifacts/private \
     && mkdir -p /tmp/uv-cache \
     && chmod -R a+rX /opt/mast-retrieval \

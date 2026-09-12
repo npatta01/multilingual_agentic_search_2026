@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import msgspec
 import numpy as np
 
 from mast_retrieval.chunking import passage_manifest_hash, write_passage_parquet
@@ -161,8 +162,8 @@ def test_loads_typed_private_inputs_without_copying_paths_to_output(
                         "embedding_manifest_path": str(
                             item.embedding_manifest_path
                         ),
-                        "cache_identity": json.loads(
-                            module.msgspec.json.encode(item.cache_identity)
+                        "cache_identity": msgspec.to_builtins(
+                            item.cache_identity
                         ),
                         "passage_uri": item.passage_uri,
                         "embedding_cache_uri": item.embedding_cache_uri,

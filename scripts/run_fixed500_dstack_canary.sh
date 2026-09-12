@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+qids=(en-798 en-255 en-553)
+input_dir="artifacts/private/fixed500-dstack-input"
+run_id="${MAST_CANARY_RUN_ID:-mast-fixed500-sequential-canary-v1}"
+[[ $run_id == mast-fixed500-sequential-canary-v* ]]
+run_dir="artifacts/private/$run_id"
+input_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-fixed500-sequential-canary-v1/input"
+output_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/$run_id/output"
+source_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/sources/source-manifest.json"
+
+runner_args=(
+  --index-inputs "$input_dir/index-inputs.json"
+  --prior-run "$input_dir/prior-run"
+  --run-dir "$run_dir"
+  --device cuda
+  --max-cost-usd 0.35
+)
+for qid in "${qids[@]}"; do
+  runner_args+=(--qid "$qid")
+done
+
+if [[ ${1:-} == --preflight ]]; then
+  [[ $# -eq 1 ]]
+  command -v python >/dev/null
+  python scripts/prepare_fixed500_dstack_canary.py preflight
+  if PYTHONPATH=src python -c 'import semantic_text_splitter' 2>/dev/null; then
+    PYTHONPATH=src python scripts/run_fixed500_english_regression.py --help >/dev/null
+  else
+    command -v uv >/dev/null
+    uv run python scripts/run_fixed500_english_regression.py --help >/dev/null
+  fi
+  printf 'fixed500 dstack wrapper preflight passed qids=%s searches<=21 documents<=105 llm_cost_usd<=0.35\n' "${#qids[@]}"
+  exit 0
+fi
+[[ $# -eq 0 ]]
+: "${HF_TOKEN:?HF_TOKEN is required}"
+: "${OPENROUTER_API_KEY:?OPENROUTER_API_KEY is required}"
+[[ ${HF_CLI_MODE:-} == direct ]]
+command -v hf >/dev/null
+python -c 'import torch; assert torch.cuda.is_available()'
+hf auth whoami >/dev/null
+
+mkdir -p "$input_dir" "$run_dir" artifacts/private/sources
+hf buckets sync "$input_uri" "$input_dir"
+(cd "$input_dir" && sha256sum -c SHA256SUMS)
+hf buckets cp "$source_uri" artifacts/private/sources/source-manifest.json
+
+for shard in 0000 0001 0002 0003 0004 0005 0006; do
+  passage_dir="artifacts/private/passages/shard-$shard"
+  passage_uri="hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/mast-full-corpus-v1/passages/shard-$shard"
+  mkdir -p "$passage_dir"
+  hf buckets sync "$passage_uri" "$passage_dir"
+  python scripts/verify_issue6_passages.py --shard "$shard" >/dev/null
+  mast-retrieval embed --config configs/pilot.toml --model qwen3_8b \
+    --tokens 2048 --shard "$shard" --device cuda --batch-size 256
+done
+
+set +e
+python scripts/run_fixed500_english_regression.py preflight "${runner_args[@]}"
+preflight_rc=$?
+if (( preflight_rc == 0 )); then
+  python scripts/run_fixed500_english_regression.py run "${runner_args[@]}"
+  workload_rc=$?
+else
+  workload_rc=$preflight_rc
+fi
+set -e
+
+if [[ -d $run_dir ]]; then
+  (
+    cd "$run_dir"
+    find . -type f ! -name SHA256SUMS -print0 | sort -z \
+      | xargs -0 sha256sum > SHA256SUMS
+    sha256sum -c SHA256SUMS
+  )
+fi
+set +e
+hf buckets sync "$run_dir" "$output_uri"
+sync_rc=$?
+set -e
+(( workload_rc != 0 )) && exit "$workload_rc"
+exit "$sync_rc"

@@ -293,7 +293,7 @@ class NLLBTranslator:
         if self.tokenizer is not None and self.model is not None:
             return
         try:
-            from transformers import (  # type: ignore[import-not-found]
+            from transformers import (
                 AutoModelForSeq2SeqLM,
                 AutoTokenizer,
             )

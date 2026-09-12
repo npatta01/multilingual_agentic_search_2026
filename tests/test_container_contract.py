@@ -22,6 +22,16 @@ REPORT = (
     / "2026-08-15-mast-retrieval-pilot"
     / "task-10-report.md"
 )
+PORTABLE_CANARIES = (
+    (
+        ROOT / "configs" / "dstack" / "mast-portable-ghcr-hf-runpod-v1.dstack.yml",
+        "runpod",
+    ),
+    (
+        ROOT / "configs" / "dstack" / "mast-portable-ghcr-hf-vastai-v1.dstack.yml",
+        "vastai",
+    ),
+)
 
 
 def _read(path: Path) -> str:
@@ -42,6 +52,58 @@ def test_gpu_image_is_pinned_non_root_and_lockfile_first() -> None:
         "COPY src"
     )
     assert "EXPOSE " not in dockerfile
+
+
+def test_gpu_image_contains_the_agentic_experiment_runner() -> None:
+    dockerfile = _read(DOCKERFILE)
+    dockerignore = _read(ROOT / ".dockerignore")
+
+    assert "COPY scripts ./scripts" in dockerfile
+    assert "!scripts/**" in dockerignore
+
+
+def test_gpu_image_keeps_torch_visible_to_the_project_interpreter() -> None:
+    """Catch a managed venv hiding accelerator Torch from the application."""
+
+    dockerfile = _read(DOCKERFILE)
+    project = _read(ROOT / "pyproject.toml")
+
+    assert "uv python install" not in dockerfile
+    assert "--system-site-packages" in dockerfile
+    assert "--no-managed-python" in dockerfile
+    assert "--no-python-downloads" in dockerfile
+    assert '"transformers==5.15.1"' in project
+    assert "import sys, torch, transformers" in dockerfile
+
+
+def test_portable_canaries_use_one_pinned_image_and_private_hf_storage() -> None:
+    image_references: set[str] = set()
+
+    for config_path, backend in PORTABLE_CANARIES:
+        config = _read(config_path)
+        image_reference = next(
+            line.removeprefix("image: ")
+            for line in config.splitlines()
+            if line.startswith("image: ")
+        )
+        image_references.add(image_reference)
+
+        assert re.fullmatch(
+            r"ghcr\.io/npatta01/mast-retrieval-gpu@sha256:[0-9a-f]{64}",
+            image_reference,
+        )
+        assert "password: ${{ secrets.ghcr_read_token }}" in config
+        assert "HF_TOKEN: ${{ secrets.hf_token }}" in config
+        assert "hf://buckets/Npatta01/mast-2026-artifacts/" in config
+        assert "hf buckets sync \"$result_dir\"" in config
+        assert "hf buckets sync \"$artifact_uri\" \"$download_dir\"" in config
+        assert "sha256sum -c SHA256SUMS" in config
+        assert "python -m pip install" not in config
+        assert "files:" not in config
+        assert "repos:" not in config
+        assert f"backends: [{backend}]" in config
+
+    assert len(image_references) == 1
 
 
 def test_batch_job_requires_explicit_inputs_and_verifies_manifest() -> None:

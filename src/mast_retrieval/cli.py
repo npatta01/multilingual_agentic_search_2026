@@ -47,7 +47,6 @@ from mast_retrieval.experiment import (
     validate_final_holdout,
     write_stage_record,
 )
-from mast_retrieval.lexical import BM25Index, bm25_documents
 from mast_retrieval.manifest import RunManifest, canonical_json, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
@@ -65,6 +64,12 @@ from mast_retrieval.reporting import (
     write_markdown_artifact,
 )
 from mast_retrieval.reranking import rerank_documents
+from mast_retrieval.research import (
+    ResearchRunner,
+    RetrievalBundleManifest,
+    build_retrieval_bundle_from_cache_directory,
+    restore_retrieval_bundle,
+)
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
@@ -91,6 +96,8 @@ from mast_retrieval.workloads import (
 )
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+research_app = typer.Typer(add_completion=False, no_args_is_help=True)
+app.add_typer(research_app, name="research")
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _CONFIG_OPTION = typer.Option(..., "--config", exists=True, readable=True)
 _CANARY_OPTION = typer.Option(
@@ -117,6 +124,173 @@ def validate_config(
         f"valid configuration: stage={loaded.stage} "
         f"retrieved_unique_docs={loaded.retrieved_unique_docs} "
         f"rerank_unique_docs={loaded.rerank_unique_docs}"
+    )
+
+
+@research_app.command("preflight")
+def research_preflight_command(
+    config: Annotated[
+        Path,
+        typer.Option("--config", exists=True, readable=True),
+    ],
+    queries: Annotated[
+        Path,
+        typer.Option("--queries", exists=True, readable=True),
+    ],
+    run_dir: Annotated[Path, typer.Option("--run-dir")],
+) -> None:
+    """Freeze one research run without loading models or calling providers."""
+
+    result = ResearchRunner.from_config(config).preflight(
+        query_source=queries,
+        run_dir=run_dir,
+    )
+    payload = {
+        "schema": result.schema,
+        "status": "preflight_passed",
+        "run_id": result.run_id,
+        "frozen_manifest_sha256": result.frozen_manifest_sha256,
+        "config_sha256": result.config_sha256,
+        "query_source_sha256": result.query_source_sha256,
+        "selected_query_sha256": list(result.selected_query_sha256),
+        "query_count": result.query_count,
+        "maximum_reserved_cost_usd": result.maximum_reserved_cost_usd,
+    }
+    typer.echo(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+
+
+@research_app.command("run")
+def research_run_command(
+    config: Annotated[
+        Path,
+        typer.Option("--config", exists=True, readable=True),
+    ],
+    queries: Annotated[
+        Path,
+        typer.Option("--queries", exists=True, readable=True),
+    ],
+    run_dir: Annotated[Path, typer.Option("--run-dir")],
+) -> None:
+    """Execute or resume a matching preflighted research run."""
+
+    result = ResearchRunner.from_config(config).run(
+        query_source=queries,
+        run_dir=run_dir,
+    )
+    payload = {
+        "schema": result.schema,
+        "status": "complete",
+        "run_id": result.run_id,
+        "frozen_manifest_sha256": result.frozen_manifest_sha256,
+        "case_count": len(result.cases),
+        "usage": {
+            "provider_calls": result.usage.provider_calls,
+            "cache_hits": result.usage.cache_hits,
+            "prompt_tokens": result.usage.prompt_tokens,
+            "completion_tokens": result.usage.completion_tokens,
+            "latency_ms": result.usage.latency_ms,
+            "cost_usd": result.usage.cost_usd,
+            "searches": result.usage.searches,
+            "documents": result.usage.documents,
+        },
+    }
+    typer.echo(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+
+
+@research_app.command("summary")
+def research_summary_command(
+    run_dir: Annotated[
+        Path,
+        typer.Option("--run-dir", exists=True, file_okay=False, readable=True),
+    ],
+) -> None:
+    """Print a completed or preflight summary without constructing runtimes."""
+
+    completed = run_dir / "summary.json"
+    source = completed if completed.is_file() else run_dir / "preflight-summary.json"
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("research summary is unavailable or invalid") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("research summary must be a JSON object")
+    typer.echo(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+
+
+def _bundle_summary(
+    manifest: RetrievalBundleManifest, *, status: str
+) -> dict[str, object]:
+    return {
+        "schema": manifest.schema,
+        "status": status,
+        "bundle_id": manifest.bundle_id,
+        "shard_count": len(manifest.shards),
+        "archive_bytes": sum(shard.size for shard in manifest.shards),
+    }
+
+
+@research_app.command("bundle-build")
+def research_bundle_build_command(
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+    cache_root: Annotated[
+        Path,
+        typer.Option(
+            "--cache-root",
+            exists=True,
+            file_okay=False,
+            readable=True,
+        ),
+    ],
+    output_dir: Annotated[Path, typer.Option("--output-dir")],
+) -> None:
+    """Build a deterministic private bundle from complete embedding caches."""
+
+    manifest = build_retrieval_bundle_from_cache_directory(
+        index_inputs_path=index_inputs,
+        cache_root=cache_root,
+        cache_namespace=os.getenv("MAST_CACHE_NAMESPACE", "mast-2026-v1"),
+        output_dir=output_dir,
+    )
+    typer.echo(
+        json.dumps(
+            _bundle_summary(manifest, status="built"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
+
+
+@research_app.command("bundle-restore")
+def research_bundle_restore_command(
+    bundle_dir: Annotated[
+        Path,
+        typer.Option(
+            "--bundle-dir",
+            exists=True,
+            file_okay=False,
+            readable=True,
+        ),
+    ],
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+) -> None:
+    """Restore a downloaded private bundle without remote or model access."""
+
+    manifest = restore_retrieval_bundle(
+        bundle_dir=bundle_dir,
+        index_inputs_path=index_inputs,
+    )
+    typer.echo(
+        json.dumps(
+            _bundle_summary(manifest, status="restored"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
     )
 
 
@@ -1283,7 +1457,7 @@ def _load_qwen_tokenizer() -> object:
     """Load the canonical Qwen3 tokenizer with truncation-free behavior."""
 
     try:
-        from transformers import AutoTokenizer  # type: ignore[import-not-found]
+        from transformers import AutoTokenizer
     except ImportError as exc:  # pragma: no cover - optional chunk CLI dependency.
         raise RuntimeError(
             "transformers is required for chunking; install the pinned model runtime"
@@ -1620,9 +1794,7 @@ def embed_command(
     had_local_manifest = (output / "embedding-manifest.json").is_file()
     restored = cache.restore(output)
     if had_local_manifest and restored is None:
-        raise ValueError(
-            "local embedding output failed cache provenance validation"
-        )
+        raise ValueError("local embedding output failed cache provenance validation")
     if restored is not None and restored.complete:
         cache_status = "hit"
         if had_local_manifest:
@@ -2034,12 +2206,33 @@ def rerank_command(
     config: Annotated[Path, _CONFIG_OPTION],
     run_id: Annotated[str, typer.Option(..., "--run-id")],
     model: Annotated[str, typer.Option(..., "--model")],
+    device: Annotated[
+        str,
+        typer.Option(
+            "--device",
+            help="Inference device: auto, cpu, cuda (NVIDIA/ROCm), or mps.",
+        ),
+    ] = "auto",
+    batch_size: Annotated[
+        int | None,
+        typer.Option(
+            "--batch-size",
+            min=1,
+            help="Override the portable runtime default batch size.",
+        ),
+    ] = None,
 ) -> None:
     """Rerank exactly the fixed candidate set from one private retrieval run."""
 
     loaded = load_config(config)
     candidates = _load_rerank_run(loaded, run_id)
-    reranker = QwenReranker.from_registry(model)
+    runtime_options: dict[str, Any] = {
+        "device": device,
+        "length_bucketed": True,
+    }
+    if batch_size is not None:
+        runtime_options["batch_size"] = batch_size
+    reranker = QwenReranker.from_registry(model, **runtime_options)
     reranked_rows: list[tuple[str, str | QueryRecord, tuple[RankedDocument, ...]]] = []
     stats: list[dict[str, Any]] = []
     for qid, query, documents in candidates:
@@ -2082,6 +2275,8 @@ def bm25_command(
     canary: Annotated[str, _CANARY_OPTION] = "",
 ) -> None:
     """Run a deterministic lexical control over canonical private passages."""
+
+    from mast_retrieval.lexical import BM25Index, bm25_documents
 
     if condition not in {"native", "mt_en", "oracle_en"}:
         raise ValueError("condition must be native, mt_en, or oracle_en")

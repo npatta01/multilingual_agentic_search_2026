@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import uuid
 from collections.abc import Mapping, Sequence
@@ -71,6 +72,40 @@ class FullIndexManifest(msgspec.Struct, frozen=True):
     total_documents: int
     total_passages: int
     shards: tuple[ShardIndexRecord, ...]
+
+
+def load_shard_index_inputs(path: Path) -> tuple[ShardIndexInput, ...]:
+    """Load private local addresses and typed cache identities."""
+
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        rows = payload["shards"]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("input shard list is empty")
+        result = tuple(
+            ShardIndexInput(
+                shard=str(row["shard"]),
+                source_sha256=str(row["source_sha256"]),
+                passage_path=Path(row["passage_path"]),
+                embedding_manifest_path=Path(row["embedding_manifest_path"]),
+                cache_identity=msgspec.convert(
+                    row["cache_identity"], type=EmbeddingCacheIdentity
+                ),
+                passage_uri=str(row["passage_uri"]),
+                embedding_cache_uri=str(row["embedding_cache_uri"]),
+            )
+            for row in rows
+        )
+    except (
+        OSError,
+        json.JSONDecodeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        msgspec.ValidationError,
+    ) as exc:
+        raise ValueError("private shard input manifest is invalid") from exc
+    return result
 
 
 def _sha256_file(path: Path) -> str:
@@ -283,6 +318,7 @@ __all__ = [
     "ShardIndexInput",
     "ShardIndexRecord",
     "build_full_index_manifest",
+    "load_shard_index_inputs",
     "read_full_index_manifest",
     "write_full_index_manifest",
 ]

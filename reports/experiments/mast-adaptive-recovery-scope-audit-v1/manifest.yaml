@@ -1,0 +1,84 @@
+experiment:
+  id: mast-adaptive-recovery-scope-audit-v1
+  run_date: 2026-09-07
+  status: completed
+  track: multilingual
+  languages: [en]
+  hypothesis: Adaptive requirement reassignment and generic evidence reconciliation improve unresolved English cases without losing grounded anchors.
+
+data:
+  query_source: verified_prior_state
+  released_english_query_count: 50
+  selected_qids: [en-354, en-174]
+  original_query_searched_unchanged: true
+  corpus_count: 100195
+  passage_count: 488083
+
+system:
+  candidate_policy: raw_then_dense
+  embedding_model: Qwen/Qwen3-Embedding-8B@1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B@e61197ed45024b0ed8a2d74b80b4d909f1255473
+  researcher_model: openai/gpt-5.6-luna-20260709
+  source_revisions:
+    two_case: 1eaf1005a7a39349bda042fd1bcfbf2a307924db
+    en174_rerun: d31773395879eaa12f4b52df94c8ca41b1336896
+    en174_worker_scope: 0506869cb3337a7e4f5bad1d7996b15282c152cb
+  configs:
+    - configs/dstack/adaptive-recovery-two-case-v1.dstack.yml
+    - configs/dstack/adaptive-recovery-en174-rerun-v1.dstack.yml
+    - configs/dstack/adaptive-recovery-en174-worker-scope-v1.dstack.yml
+
+artifacts:
+  two_case_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v2-adaptive-two-case/output
+  en174_rerun_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v3-en174-rerun/output
+  en174_worker_scope_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-candidate-selection-english-raw-then-dense-v4-en174-worker-scope/output
+  submission_candidate: null
+
+metrics:
+  two_case:
+    supported: 1
+    partial: 1
+    searches: 8
+    documents_read: 40
+    relevant_documents: 8
+    provider_calls: 71
+  en174_rerun:
+    supported: 0
+    partial: 1
+    searches: 11
+    documents_read: 55
+    relevant_documents: 4
+    provider_calls: 81
+  en174_worker_scope:
+    supported_requirements: 2
+    partial_requirements: 2
+    missing_requirements: 0
+    searches: 12
+    documents_read: 60
+    relevant_documents: 8
+    provider_calls: 89
+    subresearchers: 5
+  en174_corpus_audit:
+    ambolley_passages: 11
+    ambolley_documents: 9
+    robert_palmer_passages: 117
+    robert_palmer_documents: 90
+    ambolley_robert_palmer_documents: 0
+    exact_2013_interview_title_passages: 0
+    ambolley_used_to_listen_passages: 0
+    classification: corpus_incomplete
+
+cost:
+  model_usd: 0.33499712
+  compute_usd: 1.4023
+  total_usd: 1.73729712
+
+decision:
+  outcome: retain_assignment_only_worker_context
+  evidence: Hiding the full question and unrelated facts from workers eliminated cross-requirement drift, let a supported worker stop after one search, and improved en-174 from zero supported and two missing requirements to two supported and none missing. A full 488083-passage audit subsequently proved that the unresolved 2013-interview linkage is absent from the closed corpus; the other partial requirement includes one over-strengthened paraphrase.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

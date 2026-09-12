@@ -114,6 +114,64 @@ class RerankerStats:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class RerankerRuntime:
+    """Portable PyTorch device and precision selected for reranking."""
+
+    device: str
+    backend: str
+    dtype: Any
+    default_batch_size: int
+
+
+def resolve_reranker_runtime(
+    requested_device: str = "auto", *, torch_module: Any = None
+) -> RerankerRuntime:
+    """Resolve one portable Transformers runtime without vendor-specific code."""
+
+    if requested_device not in {"auto", "cpu", "cuda", "mps"}:
+        raise ValueError("reranker device must be auto, cpu, cuda, or mps")
+    if torch_module is None:
+        try:
+            import torch as torch_module  # type: ignore[import-not-found,no-redef]
+        except ImportError as exc:  # pragma: no cover - optional runtime path.
+            raise RuntimeError("torch is required to resolve reranker runtime") from exc
+
+    cuda = getattr(torch_module, "cuda", None)
+    cuda_available = bool(
+        cuda is not None
+        and callable(getattr(cuda, "is_available", None))
+        and cuda.is_available()
+    )
+    mps = getattr(getattr(torch_module, "backends", None), "mps", None)
+    mps_available = bool(
+        mps is not None
+        and callable(getattr(mps, "is_available", None))
+        and mps.is_available()
+    )
+
+    device = requested_device
+    if device == "auto":
+        device = "cuda" if cuda_available else "mps" if mps_available else "cpu"
+    if device == "cuda" and not cuda_available:
+        raise RuntimeError("requested reranker device cuda is unavailable")
+    if device == "mps" and not mps_available:
+        raise RuntimeError("requested reranker device mps is unavailable")
+
+    if device == "cuda":
+        version = getattr(torch_module, "version", None)
+        backend = "rocm" if getattr(version, "hip", None) else "cuda"
+    else:
+        backend = device
+    accelerated = device != "cpu"
+    return RerankerRuntime(
+        device=device,
+        backend=backend,
+        dtype=torch_module.float16 if accelerated else torch_module.float32,
+        default_batch_size=4 if accelerated else 1,
+    )
+
+
 def _require_commit(value: str, label: str) -> None:
     if not isinstance(value, str) or not _COMMIT.fullmatch(value):
         raise ValueError(f"{label} must be an immutable commit hash")
@@ -187,6 +245,7 @@ class QwenReranker:
         max_input_tokens: int | None = None,
         batch_size: int = 8,
         device: str = "cpu",
+        length_bucketed: bool = True,
     ) -> None:
         _require_commit(revision, "reranker revision")
         resolved_tokenizer = tokenizer_revision or revision
@@ -197,12 +256,15 @@ class QwenReranker:
             raise ValueError("reranker instruction must be a non-empty string")
         if type(batch_size) is not int or batch_size <= 0:
             raise ValueError("batch_size must be a positive integer")
+        if type(length_bucketed) is not bool:
+            raise ValueError("length_bucketed must be a boolean")
         self.model_id = model_id
         self.model_revision = revision
         self.tokenizer_revision = resolved_tokenizer
         self.instruction = instruction
         self.device = device
         self.batch_size = batch_size
+        self.length_bucketed = length_bucketed
         self.tokenizer = tokenizer
         self.model = model
         self._max_input_tokens = max_input_tokens
@@ -260,14 +322,20 @@ class QwenReranker:
             "reranker tokenizer revision",
         )
         try:
-            from transformers import (  # type: ignore[import-not-found]
+            import torch
+            from transformers import (
                 AutoModelForCausalLM,
                 AutoTokenizer,
             )
         except ImportError as exc:  # pragma: no cover - optional runtime path.
             raise RuntimeError(
-                "transformers is required to load Qwen rerankers"
+                "torch and transformers are required to load Qwen rerankers"
             ) from exc
+        requested_device = kwargs.pop("device", "auto")
+        runtime = resolve_reranker_runtime(
+            requested_device,
+            torch_module=torch,
+        )
         tokenizer = AutoTokenizer.from_pretrained(
             spec.model_id,
             revision=spec.tokenizer_revision or spec.revision,
@@ -277,9 +345,13 @@ class QwenReranker:
         model = AutoModelForCausalLM.from_pretrained(
             spec.model_id,
             revision=spec.revision,
+            dtype=runtime.dtype,
+            attn_implementation="sdpa",
             trust_remote_code=True,
         )
         kwargs.setdefault("max_input_tokens", spec.max_input_tokens)
+        kwargs.setdefault("batch_size", runtime.default_batch_size)
+        kwargs.setdefault("length_bucketed", True)
         return cls(
             spec.model_id,
             spec.revision,
@@ -287,6 +359,7 @@ class QwenReranker:
             tokenizer=tokenizer,
             model=model,
             instruction=OFFICIAL_INSTRUCTION,
+            device=runtime.device,
             **kwargs,
         )
 
@@ -325,19 +398,21 @@ class QwenReranker:
             raise RuntimeError("reranker model and tokenizer are not loaded")
 
         started = time.perf_counter()
-        prepared: list[tuple[Mapping[str, Any], tuple[int, ...]]] = []
-        for start in range(0, len(passage_texts), self.batch_size):
-            batch = passage_texts[start : start + self.batch_size]
-            prepared.append(self._prepare_batch(query_text, batch))
-        # All batches have been tokenized and checked before the first model
+        rows, input_tokens = self._prepare_rows(query_text, passage_texts)
+        # Every row has been tokenized and checked before the first model
         # invocation, so one over-limit pair cannot cause partial inference.
-        scores: list[float] = []
-        for inputs, _lengths in prepared:
-            scores.extend(self._run_model(inputs))
+        order = list(range(len(rows)))
+        if self.length_bucketed:
+            order.sort(key=lambda index: (input_tokens[index], index))
+        scores = [0.0] * len(rows)
+        for start in range(0, len(order), self.batch_size):
+            batch_indices = order[start : start + self.batch_size]
+            batch_scores = self._run_model(
+                _pad(self.tokenizer, [rows[index] for index in batch_indices])
+            )
+            for index, score in zip(batch_indices, batch_scores, strict=True):
+                scores[index] = score
         elapsed = max(time.perf_counter() - started, np.finfo(float).tiny)
-        input_tokens = tuple(
-            length for _inputs, lengths in prepared for length in lengths
-        )
         self.last_stats = RerankerStats(
             pair_count=len(scores),
             input_tokens=input_tokens,
@@ -352,6 +427,12 @@ class QwenReranker:
     def _prepare_batch(
         self, query: str, passages: Sequence[str]
     ) -> tuple[Mapping[str, Any], tuple[int, ...]]:
+        rows, lengths = self._prepare_rows(query, passages)
+        return _pad(self.tokenizer, rows), lengths
+
+    def _prepare_rows(
+        self, query: str, passages: Sequence[str]
+    ) -> tuple[list[list[int]], tuple[int, ...]]:
         formatted = [self.format_pair(query, passage) for passage in passages]
         tokenized = self.tokenizer(
             formatted,
@@ -376,11 +457,13 @@ class QwenReranker:
                 )
             full_rows.append(ids)
             lengths.append(length)
-        return _pad(self.tokenizer, full_rows), tuple(lengths)
+        return full_rows, tuple(lengths)
 
     def _run_model(self, inputs: Mapping[str, Any]) -> list[float]:
         moved = {key: _move_to(value, self.device) for key, value in inputs.items()}
-        result = _call_without_grad(self.model, moved)
+        # Qwen3 only needs the final position for its yes/no relevance score.
+        # Avoid materializing vocabulary logits for every preceding token.
+        result = _call_without_grad(self.model, moved, logits_to_keep=1)
         logits = (
             result.get("logits")
             if isinstance(result, Mapping)
@@ -484,15 +567,17 @@ def _move_to(value: Any, device: str) -> Any:
     return value.to(device) if hasattr(value, "to") else value
 
 
-def _call_without_grad(model: Any, inputs: Mapping[str, Any]) -> Any:
+def _call_without_grad(
+    model: Any, inputs: Mapping[str, Any], **model_kwargs: Any
+) -> Any:
     try:
-        import torch  # type: ignore[import-not-found]
+        import torch
     except ImportError:
         torch = None
     if torch is None or not any(hasattr(value, "detach") for value in inputs.values()):
-        return model(**inputs)
+        return model(**inputs, **model_kwargs)
     with torch.inference_mode():
-        return model(**inputs)
+        return model(**inputs, **model_kwargs)
 
 
 def _to_numpy(value: Any) -> np.ndarray:
@@ -506,7 +591,9 @@ __all__ = [
     "OFFICIAL_PREFIX",
     "OFFICIAL_SUFFIX",
     "QwenReranker",
+    "RerankerRuntime",
     "RerankerSpec",
     "RerankerStats",
     "load_reranker_registry",
+    "resolve_reranker_runtime",
 ]

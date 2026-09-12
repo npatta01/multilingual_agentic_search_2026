@@ -1,0 +1,170 @@
+experiment:
+  id: mast-focused-dense-subresearcher-failures-v1
+  run_date: 2026-09-04
+  status: completed_mixed_calibration
+  track: multilingual
+  languages: [en]
+  hypothesis: Bounded document-focused subresearchers can recover answer-target evidence on prior English failures while shielding the main context from raw documents.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  query_count: 3
+  query_ids: [en-679, en-865, en-1174]
+  query_selection: consumed English calibration failures
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_documents: 100195
+  corpus_passages: 488083
+  evaluation_is_unbiased: false
+  organizer_gold_used: false
+
+system:
+  code_revision: c48c29dbbf78bbfcda605aa09eea9065c87af20c
+  runner_sha256: 5aafbd0c1331bb3917169573cf194c1bfb53878493b190fe7d0d154f0e74a3a3
+  batch_utility_sha256: cce5260e5cfc0d91b20cf881f0d6e47cdadbab1418f369370e0a899ed91e0bad
+  original_query_provenance_verified: true
+  original_query_searches_in_prior_control_per_case: 1
+  focused_query_generated_by_llm: true
+  focused_query_policy:
+    maximum_words: 16
+    one_anchor_or_source_strategy: true
+    semantic_dense_terms: true
+    web_operators_forbidden: true
+  focused_retrieval:
+    type: exact_streaming_dense_full_corpus
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    top_documents: 500
+    maximum_passages_per_document: 8
+    candidate_passages_across_searches: 14171
+    local_runtime: AMD ROCm
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    final_raw_passages_per_search: 100
+  subresearcher:
+    maximum_searches_per_need: 3
+    documents_per_search: 5
+    reflection_after_each_search: true
+    one_document_per_extraction_call: true
+    maximum_extraction_prompt_characters: 26029
+    maximum_facts_per_document: 8
+    exact_quote_grounding_required: true
+    main_researcher_receives_raw_documents: false
+    main_handoff_complete_every_wave: true
+    transitive_seen_document_ledger: true
+
+results:
+  searches_executed: 7
+  documents_read: 35
+  selected_document_characters_stored: 3763776
+  relevant_documents: 2
+  irrelevant_documents: 33
+  accepted_grounded_facts: 9
+  exact_quote_grounding_failures: 0
+  target_recovered_cases: 1
+  target_unresolved_cases: 2
+  cases:
+    en-679:
+      searches: 3
+      documents: 15
+      accepted_facts: 0
+      final_evidence_status: best_effort
+      target_recovered: false
+      diagnosed_failure: corpus_content_and_linkage_gap
+    en-865:
+      searches: 3
+      documents: 15
+      accepted_facts: 3
+      final_evidence_status: partial
+      target_recovered: false
+      diagnosed_failure: entity_linkage_across_multi_person_sources
+    en-1174:
+      searches: 1
+      documents: 5
+      accepted_facts: 6
+      final_evidence_status: partial
+      target_recovered: true
+      diagnosed_failure: recovered_by_focused_document_reading
+
+latency:
+  local_dense_retrieval_seconds_total: 129.92329132498708
+  cloud_reranker_seconds:
+    wave_1: 554.6400910480879
+    wave_2: 364.52020077360794
+    wave_3: 360.9205678710714
+
+cost:
+  canonical_llm_cost_usd: 0.06220145
+  discarded_planning_cost_usd: 0.001364
+  successful_gpu_cost_usd: 0.2413
+  measured_external_total_usd: 0.30486545
+  bounded_external_total_usd_less_than: 0.467
+  canonical_provider_calls: 64
+  canonical_agent_prompt_tokens: 177315
+  canonical_agent_completion_tokens: 12498
+  exact_noncanonical_failed_call_cost_known: false
+  append_only_call_ledger_required: true
+
+gpu_runs:
+  - name: mast-focused-dense-failures-rerank-v1
+    gpu: NVIDIA A40
+    price_per_hour_usd: 0.49
+    cost_usd: 0.0887
+    status: done
+    exit_status: 0
+  - name: mast-focused-dense-failures-rerank-w2-v1
+    gpu: NVIDIA RTX A6000
+    price_per_hour_usd: 0.53
+    cost_usd: 0.0728
+    status: done
+    exit_status: 0
+  - name: mast-focused-dense-failures-rerank-w3-v1
+    gpu: NVIDIA A40
+    price_per_hour_usd: 0.49
+    cost_usd: 0.0798
+    status: done
+    exit_status: 0
+
+replay:
+  provider_calls_per_case: 0
+  cache_hits_per_case: 9
+  cost_usd_per_case: 0.0
+  normalized_answer_and_packet_hashes_match: true
+
+verification:
+  accepted_fact_count: 9
+  grounded_exact_quote_count: 9
+  complete_handoff_packets: 7
+  original_query_provenance_cases: 3
+  original_query_provenance_verified_cases: 3
+  focused_runner_lint: passed
+  batch_utility_lint: passed
+  subresearcher_tests_passed: 44
+
+artifacts:
+  private_local: artifacts/private/focused-dense-subresearcher-failures-v1
+  private_remote_prefix: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-focused-dense-subresearcher-failures-v1
+  sanitized_report: reports/experiments/mast-focused-dense-subresearcher-failures-v1
+
+decision:
+  outcome: retain_mechanics_add_source_expansion_and_entity_linkage
+  promote_over_raw_rag_control: false
+  next_test: fresh English questions after freezing source-expansion and candidate-specific verification policies
+  run_multilingual_next: false
+
+limitations:
+  consumed_calibration_cases: true
+  treatment_vs_control_answer_delta_scored_against_gold: false
+  exact_failed_development_call_cost_missing: true
+  source_expansion_not_executed: true
+  candidate_specific_parallel_subresearchers_not_executed: true
+  stale_sops_hf_token: true
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  extracted_facts_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

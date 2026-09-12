@@ -1,0 +1,158 @@
+experiment:
+  id: mast-fixed500-agentic-english-regression-v2
+  run_date: 2026-09-05
+  status: complete
+  track: agentic_english
+  languages: [en]
+  hypothesis: Atomic subresearchers with document-isolated extraction recover evidence missed by raw-query RAG without polluting main-researcher context.
+
+data:
+  query_dataset: mast-benchmark/multilingual-queries-2026
+  query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  released_english_queries: 50
+  carried_forward_answer_ready: 32
+  agentic_treatment_queries: 18
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  corpus_shards: 7
+
+control:
+  original_query_searched_unchanged: true
+  top_distinct_documents: 500
+  maximum_passages_per_document: 8
+  reranker_model: Qwen/Qwen3-Reranker-0.6B
+  raw_passages_to_answerer: 100
+
+treatment:
+  dense_retrieval:
+    model: Qwen/Qwen3-Embedding-8B
+    revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+    search_space: full_passage_index
+    dense_device: cuda
+    candidates_per_search: 500
+  reranker:
+    model: Qwen/Qwen3-Reranker-0.6B
+    revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+    passages_per_search: 500
+    runtime: optimized_transformers_cuda
+  document_selection:
+    maximum_unseen_documents_per_search: 5
+    isolated_extraction: true
+  coordinator:
+    model: openai/gpt-5.6-luna-20260709
+    maximum_workers_per_wave: 2
+    maximum_waves: 2
+    exactly_one_parent_need_per_assignment: true
+    raw_documents_in_main_context: false
+  subresearcher:
+    maximum_searches: 3
+    maximum_documents: 15
+    reflection_after_every_search: true
+    returns_compact_evidence_packet: true
+  per_case_global_ceiling:
+    searches_including_control: 13
+    documents_including_control: 65
+  structured_response_repair:
+    maximum_attempts: 2
+    retry_completion_budget_multiplier: 2
+    validate_before_cache: true
+    conservative_fallback_after_failure: true
+    fallback_can_add_facts: false
+
+runtime:
+  cloud:
+    provider: Runpod
+    gpu: NVIDIA A100-SXM4-80GB
+    image: runpod/pytorch:1.0.3-cu1281-torch291-ubuntu2404
+    pytorch: 2.9.1+cu128
+    transformers: 5.15.1
+    hourly_rate_usd: 1.59
+    observed_uptime_seconds: 11488
+    approximate_cost_usd: 5.07
+    deleted_after_run: true
+    final_inventory_empty: true
+  fixed500_benchmark:
+    reranker_pairs_per_second_range: [30.97, 33.85]
+    dense_cpu_seconds: 130.87425830960274
+    dense_cuda_seconds: 31.967262659221888
+
+code:
+  freeze_commit: 4366960
+  foundation_commit: 618d323
+  coordinated_commit: 89d44a5
+  cuda_dense_commit: 7e3f055
+  structured_output_commits:
+    - 82dae67
+    - ff55275
+    - 14c29be
+    - fa9cdd4
+    - d808c86
+    - 182ab85
+
+results:
+  evidence_status:
+    supported: 2
+    partial: 16
+    best_effort: 0
+  cases_with_new_facts: 10
+  cases_without_new_facts: 8
+  accepted_facts: 67
+  relevant_documents: 39
+  irrelevant_documents: 426
+  documents: 465
+  document_yield_fraction: 0.08387096774193549
+  searches: 93
+  reranker_pairs: 46500
+  subresearcher_invocations: 50
+  coordinator_waves: 28
+  provider_calls: 592
+  cache_hits: 93
+  prompt_tokens: 2844157
+  completion_tokens: 136921
+  canonical_reported_model_cost_usd: 0.86264054
+  canonical_summed_wall_seconds: 5432.076191600412
+  debugging_provider_cost_included: false
+  gpu_cost_included_in_model_cost: false
+
+validation:
+  status: passed
+  unique_qids: 18
+  fixed500_searches_checked: 93
+  unique_selected_documents_checked: 465
+  grounded_extracted_facts_checked: 78
+  final_citation_references_checked: 108
+  quote_grounding_errors: 0
+  unknown_citation_errors: 0
+  repeated_document_errors: 0
+  status_invariant_errors: 0
+  original_query_provenance_errors: 0
+  local_remote_artifact_hashes_match: true
+  test_suite: 421_passed_1_skipped
+  ruff: passed
+  mypy: passed
+
+artifacts:
+  gate_private_local: artifacts/private/fixed500-agentic-english-v2/gate-en-174
+  first_seven_private_local: artifacts/private/fixed500-agentic-english-v6/full-remaining-17
+  final_ten_private_local: artifacts/private/fixed500-agentic-english-v7/tail-10
+  debugging_logs_private_local: artifacts/private/fixed500-agentic-english-debug-logs
+  raw_text_committed: false
+
+privacy:
+  plaintext_queries_committed: false
+  raw_documents_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
+  released_english_queries_consumed: true
+  final_holdout_opened: false
+
+limitations:
+  organizer_gold_answers_available: false
+  unbiased_accuracy_claim: false
+  discarded_debugging_attempt_cost_fully_measured: false
+  retrieval_miss_distinguished_from_extractor_false_negative: false
+
+decision:
+  current: retain_as_bounded_recovery_path
+  promote_as_always_on_default: false
+  next: Compare current focused dense candidate generation with a stronger candidate or ranking method on fresh English questions, then score valid-citation answer accuracy, recovery, indicators, calls, latency, and total cost.

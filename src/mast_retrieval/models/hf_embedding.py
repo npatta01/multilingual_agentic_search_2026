@@ -230,7 +230,7 @@ class HFEmbeddingModel:
         tokenizer_ref = spec.tokenizer_revision or spec.revision
         tokenizer_revision = resolve_hub_revision(spec.model_id, tokenizer_ref)
         try:
-            from transformers import (  # type: ignore[import-not-found]
+            from transformers import (
                 AutoModel,
                 AutoTokenizer,
             )

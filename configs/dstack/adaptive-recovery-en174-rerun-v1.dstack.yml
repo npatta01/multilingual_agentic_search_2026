@@ -1,0 +1,48 @@
+type: task
+name: mast-adaptive-recovery-en174-rerun-v1
+
+image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:52aa74cb5e0734374aecddb62f50fa9572c39834028c662e663eea254447d98c
+registry_auth:
+  username: npatta01
+  password: ${{ secrets.ghcr_read_token }}
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /opt/mast-retrieval
+
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  HF_CLI_MODE: direct
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /tmp/mast-cache
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_CANDIDATE_POLICY: raw_then_dense
+  MAST_DEVELOPMENT_RUN_ID: mast-candidate-selection-english-raw-then-dense-v3-en174-rerun
+  MAST_DEVELOPMENT_QIDS: en-174
+  MAST_DEVELOPMENT_MAX_COST_USD: "0.25"
+
+commands:
+  - |
+    set -euo pipefail
+    test "$(uname -m)" = x86_64
+    python -c 'import json, torch; m=json.load(open("/opt/mast-retrieval/build-manifest.json")); assert m["source_revision"] == "d31773395879eaa12f4b52df94c8ca41b1336896"; assert torch.cuda.is_available(); print(m)'
+    bash scripts/run_fixed500_dstack_development.sh --preflight
+    bash scripts/run_fixed500_dstack_development.sh
+
+resources:
+  cpu: 8..
+  gpu:
+    vendor: nvidia
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    count: 1
+    memory: 48GB..
+  memory: 32GB..
+  disk: 100GB
+backends: [runpod]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 15m
+max_duration: 90m

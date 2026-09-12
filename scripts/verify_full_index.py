@@ -16,16 +16,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-import msgspec
 import numpy as np
 
 from mast_retrieval.embedding import load_validated_passages
-from mast_retrieval.embedding_cache import EmbeddingCacheIdentity
 from mast_retrieval.full_index import (
     MAST_DOCUMENTS_BY_SHARD,
     ShardIndexInput,
     build_full_index_manifest,
     write_full_index_manifest,
+)
+from mast_retrieval.full_index import (
+    load_shard_index_inputs as load_shard_inputs,
 )
 from mast_retrieval.quick_screen import rank_exact_manifests
 
@@ -58,39 +59,6 @@ def _atomic_json(path: Path, value: Mapping[str, Any]) -> None:
         os.replace(temporary, target)
     finally:
         temporary.unlink(missing_ok=True)
-
-
-def load_shard_inputs(path: Path) -> tuple[ShardIndexInput, ...]:
-    """Load private local addresses and typed cache identities."""
-
-    try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-        rows = payload["shards"]
-        if not isinstance(rows, list) or not rows:
-            raise ValueError("input shard list is empty")
-        result = tuple(
-            ShardIndexInput(
-                shard=str(row["shard"]),
-                source_sha256=str(row["source_sha256"]),
-                passage_path=Path(row["passage_path"]),
-                embedding_manifest_path=Path(row["embedding_manifest_path"]),
-                cache_identity=msgspec.convert(
-                    row["cache_identity"], type=EmbeddingCacheIdentity
-                ),
-                passage_uri=str(row["passage_uri"]),
-                embedding_cache_uri=str(row["embedding_cache_uri"]),
-            )
-            for row in rows
-        )
-    except (
-        OSError,
-        json.JSONDecodeError,
-        KeyError,
-        TypeError,
-        msgspec.ValidationError,
-    ) as exc:
-        raise ValueError("private shard input manifest is invalid") from exc
-    return result
 
 
 def _ranking_sha256(rankings: Sequence[Sequence[Any]]) -> str:
