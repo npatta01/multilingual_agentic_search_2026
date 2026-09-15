@@ -66,12 +66,30 @@ def load_selected_queries(
         by_qid[row.qid] = row
         rows.append(row)
 
+    selectors = sum(
+        (
+            selector.language is not None,
+            bool(selector.languages),
+            bool(selector.qids),
+        )
+    )
+    if selectors != 1:
+        raise ValueError("query selector must contain exactly one selection")
+
     if selector.language is not None:
         selected = tuple(row for row in rows if row.language == selector.language)
         if not selected:
             raise ValueError(
                 f"query selection is empty for language {selector.language}"
             )
+        return selected
+
+    if selector.languages:
+        allowed = set(selector.languages)
+        selected = tuple(row for row in rows if row.language in allowed)
+        if not selected:
+            listed = ", ".join(selector.languages)
+            raise ValueError(f"query selection is empty for languages {listed}")
         return selected
 
     missing = tuple(qid for qid in selector.qids if qid not in by_qid)

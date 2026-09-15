@@ -46,6 +46,17 @@ def test_explicit_qids_follow_configured_order(tmp_path: Path) -> None:
     assert tuple(row.qid for row in rows) == ("en-1", "hi-1")
 
 
+def test_language_list_selection_preserves_source_order(tmp_path: Path) -> None:
+    source = write_queries(tmp_path)
+
+    rows = load_selected_queries(
+        source,
+        QuerySelector(language=None, languages=("hi", "en"), qids=()),
+    )
+
+    assert tuple(row.qid for row in rows) == ("en-2", "hi-1", "en-1")
+
+
 def test_missing_explicit_qid_is_rejected(tmp_path: Path) -> None:
     source = write_queries(tmp_path)
 

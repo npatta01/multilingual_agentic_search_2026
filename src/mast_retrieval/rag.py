@@ -7,6 +7,7 @@ import json
 import math
 import warnings
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,11 +20,16 @@ from mast_retrieval.types import ScoredPassage
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GENERATION_MODEL = "openai/gpt-5.6-sol-20260709"
 GENERATION_MODEL_ALIAS = "openai/gpt-5.6-sol"
+_RETURNED_MODEL_ALIASES = {
+    GENERATION_MODEL: GENERATION_MODEL_ALIAS,
+    "openai/gpt-5.6-luna-20260709": "openai/gpt-5.6-luna",
+}
 GENERATION_CACHE_SCHEMA = "mast-single-pass-answer-v1"
 MODEL_PRICING_REVISION = "openai-gpt-5.6-sol-2026-08-24"
 MODEL_INPUT_PRICE_USD_PER_MILLION = 4.0
 MODEL_OUTPUT_PRICE_USD_PER_MILLION = 20.0
 REQUEST_FIXED_INPUT_TOKEN_OVERHEAD = 1_024
+GENERATION_MAX_TOKENS = 1_500
 
 SYSTEM_PROMPT = """You answer one multilingual fact-finding question using only the
 supplied English evidence passages.
@@ -38,8 +44,14 @@ Rules:
 - Cite only handles that appear in the evidence bundle.
 - Do not mention or guess document IDs, passage IDs, URLs, or hidden identities.
 - If the evidence is insufficient, use "Insufficient evidence" as the exact
-  answer and explain what is missing.
+  answer, explain what is missing, and return an empty cited_handles array.
 - Return only the requested JSON schema.
+"""
+
+FORCED_ANSWER_INSTRUCTION = """
+- Always return the best-supported exact answer available from the evidence,
+  even when some constraints remain unresolved. Do not abstain or use the
+  phrase "Insufficient evidence" as the exact answer.
 """
 
 ANSWER_RESPONSE_FORMAT: dict[str, Any] = {
@@ -154,6 +166,14 @@ class InvalidProviderResponseError(RuntimeError):
         self.validation_reason = validation_reason
 
 
+class AnswerValidationError(ValueError):
+    """A decoded answer violated one precise local domain rule."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 @dataclass(slots=True)
 class CostBudget:
     """Shared conservative guard for uncached provider calls."""
@@ -216,7 +236,12 @@ def _sha256_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def safe_max_request_cost_usd(body: Mapping[str, Any]) -> float:
+def safe_max_request_cost_usd(
+    body: Mapping[str, Any],
+    *,
+    input_price_usd_per_million: float = MODEL_INPUT_PRICE_USD_PER_MILLION,
+    output_price_usd_per_million: float = MODEL_OUTPUT_PRICE_USD_PER_MILLION,
+) -> float:
     """Return a conservative maximum for one pinned-model request."""
 
     max_tokens = body.get("max_tokens")
@@ -238,9 +263,20 @@ def safe_max_request_cost_usd(body: Mapping[str, Any]) -> float:
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("request input cannot be bounded safely") from exc
     input_tokens = input_bytes + REQUEST_FIXED_INPUT_TOKEN_OVERHEAD
+    for value, name in (
+        (input_price_usd_per_million, "input price"),
+        (output_price_usd_per_million, "output price"),
+    ):
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+            or value < 0
+        ):
+            raise ValueError(f"{name} is invalid")
     return (
-        input_tokens * MODEL_INPUT_PRICE_USD_PER_MILLION
-        + max_tokens * MODEL_OUTPUT_PRICE_USD_PER_MILLION
+        input_tokens * float(input_price_usd_per_million)
+        + max_tokens * float(output_price_usd_per_million)
     ) / 1_000_000
 
 
@@ -310,25 +346,81 @@ def build_evidence_bundle(
     )
 
 
-def validate_answer(bundle: EvidenceBundle, answer: Answer) -> Answer:
+def validate_answer(
+    bundle: EvidenceBundle,
+    answer: Answer,
+    *,
+    allow_abstention: bool = True,
+) -> Answer:
     """Reject empty answers and citations outside the sealed evidence domain."""
 
-    _require_nonempty(answer.exact_answer, "exact_answer")
-    _require_nonempty(answer.explanation, "explanation")
+    try:
+        _require_nonempty(answer.exact_answer, "exact_answer")
+    except ValueError:
+        raise AnswerValidationError(
+            "empty_exact_answer", "exact_answer is empty"
+        ) from None
+    try:
+        _require_nonempty(answer.explanation, "explanation")
+    except ValueError:
+        raise AnswerValidationError(
+            "empty_explanation", "explanation is empty"
+        ) from None
     if len(answer.exact_answer) > 300:
-        raise ValueError("exact_answer exceeds 300 characters")
+        raise AnswerValidationError(
+            "exact_answer_too_long", "exact_answer exceeds 300 characters"
+        )
     if len(answer.explanation) > 1200:
-        raise ValueError("explanation exceeds 1200 characters")
-    if not answer.cited_handles:
-        raise ValueError("answer must cite at least one evidence handle")
+        raise AnswerValidationError(
+            "explanation_too_long", "explanation exceeds 1200 characters"
+        )
+    canonical_handles = tuple(
+        _canonical_citation_handle(handle) for handle in answer.cited_handles
+    )
+    answer = msgspec.structs.replace(answer, cited_handles=canonical_handles)
+    is_abstention = answer.exact_answer.strip().casefold() == "insufficient evidence"
+    if is_abstention and not allow_abstention:
+        raise AnswerValidationError(
+            "abstention_not_allowed",
+            "a best-supported exact answer is required",
+        )
+    if not answer.cited_handles and not is_abstention:
+        raise AnswerValidationError(
+            "missing_citation", "answer must cite at least one evidence handle"
+        )
     if len(answer.cited_handles) > 100:
-        raise ValueError("answer cites more than one hundred evidence handles")
+        raise AnswerValidationError(
+            "too_many_citations", "answer cites more than one hundred evidence handles"
+        )
     if len(set(answer.cited_handles)) != len(answer.cited_handles):
-        raise ValueError("answer contains a duplicate evidence handle")
+        raise AnswerValidationError(
+            "duplicate_citation_handle", "answer contains a duplicate evidence handle"
+        )
     allowed = {row.handle for row in bundle.passages}
     if any(handle not in allowed for handle in answer.cited_handles):
-        raise ValueError("answer cites an unknown evidence handle")
+        raise AnswerValidationError(
+            "unknown_citation_handle", "answer cites an unknown evidence handle"
+        )
     return answer
+
+
+def _canonical_citation_handle(value: str) -> str:
+    """Remove presentation syntax without translating identifier namespaces."""
+
+    canonical = value.strip()
+    if canonical.startswith("[") and canonical.endswith("]"):
+        canonical = canonical[1:-1].strip()
+    return canonical
+
+
+def _answer_response_format(bundle: EvidenceBundle) -> dict[str, Any]:
+    """Bind citations to the exact opaque identifiers in this packet."""
+
+    response_format = deepcopy(ANSWER_RESPONSE_FORMAT)
+    response_format["json_schema"]["schema"]["properties"]["cited_handles"][
+        "items"
+    ]["enum"] = [row.handle for row in bundle.passages]
+    return response_format
 
 
 def _evidence_prompt(bundle: EvidenceBundle) -> str:
@@ -341,31 +433,61 @@ def build_generation_request(
     *,
     model: str = GENERATION_MODEL,
     repair: bool = False,
+    max_tokens: int = GENERATION_MAX_TOKENS,
+    provider_options: Mapping[str, Any] | None = None,
+    reasoning_effort: str | None = "medium",
+    seed: int | None = 42,
+    allow_abstention: bool = True,
 ) -> dict[str, Any]:
     """Build the complete cache-identifying OpenRouter request body."""
 
+    if type(max_tokens) is not int or max_tokens <= 0:
+        raise ValueError("answer max_tokens must be a positive integer")
+
+    allowed_handles = ", ".join(row.handle for row in bundle.passages)
     prompt = SYSTEM_PROMPT
+    if not allow_abstention:
+        prompt = prompt.replace(
+            '- If the evidence is insufficient, use "Insufficient evidence" as the '
+            "exact\n  answer, explain what is missing, and return an empty "
+            "cited_handles array.\n",
+            FORCED_ANSWER_INSTRUCTION,
+        )
+    prompt += (
+        "\nAllowed cited_handles values for this question, exactly as bare handle "
+        f"strings: {allowed_handles}. Do not add brackets, whitespace, passage IDs, "
+        "or document IDs.\n"
+    )
     if repair:
         prompt += (
             "\nThis is the single permitted repair attempt. The prior response was "
-            "invalid. Return a complete schema-valid answer using only listed "
-            "handles.\n"
+            "invalid. Recheck cited_handles against the exact allowed list above, "
+            "then return a complete schema-valid answer.\n"
         )
-    return {
+    provider = (
+        {
+            "order": ["OpenAI"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+        }
+        if provider_options is None
+        else dict(provider_options)
+    )
+    result: dict[str, Any] = {
         "model": model,
         "messages": [
             {"role": "system", "content": prompt},
             {"role": "user", "content": _evidence_prompt(bundle)},
         ],
-        "response_format": ANSWER_RESPONSE_FORMAT,
-        "reasoning": {"effort": "medium"},
-        "max_tokens": 1500,
-        "provider": {
-            "order": ["OpenAI"],
-            "allow_fallbacks": False,
-            "require_parameters": True,
-        },
+        "response_format": _answer_response_format(bundle),
+        "max_tokens": max_tokens,
+        "provider": provider,
     }
+    if reasoning_effort is not None:
+        result["reasoning"] = {"effort": reasoning_effort}
+    if seed is not None:
+        result["seed"] = seed
+    return result
 
 
 def _response_content(raw: Mapping[str, Any]) -> bytes:
@@ -415,14 +537,37 @@ def generate_cached_answer(
     cache: LLMResponseCache,
     provider_call: ProviderCall,
     model: str = GENERATION_MODEL,
+    max_tokens: int = GENERATION_MAX_TOKENS,
     budget: CostBudget | None = None,
+    input_price_usd_per_million: float = MODEL_INPUT_PRICE_USD_PER_MILLION,
+    output_price_usd_per_million: float = MODEL_OUTPUT_PRICE_USD_PER_MILLION,
+    provider_options: Mapping[str, Any] | None = None,
+    expected_provider: str = "OpenAI",
+    reasoning_effort: str | None = "medium",
+    seed: int | None = 42,
+    allow_abstention: bool = True,
 ) -> GenerationResult:
     """Read before calling, with one bounded repair for invalid model output."""
 
     provider_calls = 0
     reported_cost = 0.0
-    for repair in (False, True):
-        body = build_generation_request(bundle, model=model, repair=repair)
+    attempts = tuple(
+        (
+            repair,
+            build_generation_request(
+                bundle,
+                model=model,
+                repair=repair,
+                max_tokens=max_tokens,
+                provider_options=provider_options,
+                reasoning_effort=reasoning_effort,
+                seed=seed,
+                allow_abstention=allow_abstention,
+            ),
+        )
+        for repair in (False, True)
+    )
+    for repair, body in attempts:
         identity = _identity(body, model)
         try:
             cached = cache.read(identity, GenerationRecord)
@@ -434,16 +579,29 @@ def generate_cached_answer(
             )
             cached = None
         if cached is not None:
-            validate_answer(bundle, cached.answer)
+            validated_answer = validate_answer(
+                bundle,
+                cached.answer,
+                allow_abstention=allow_abstention,
+            )
+            if validated_answer != cached.answer:
+                cached = msgspec.structs.replace(cached, answer=validated_answer)
             return GenerationResult(
                 cached,
-                cache_hit=provider_calls == 0,
+                cache_hit=True,
                 repair_used=repair,
-                provider_calls=provider_calls,
-                new_reported_cost_usd=reported_cost,
+                provider_calls=0,
+                new_reported_cost_usd=0.0,
                 l2_published=None,
             )
-        reservation = safe_max_request_cost_usd(body)
+
+    for repair, body in attempts:
+        identity = _identity(body, model)
+        reservation = safe_max_request_cost_usd(
+            body,
+            input_price_usd_per_million=input_price_usd_per_million,
+            output_price_usd_per_million=output_price_usd_per_million,
+        )
         if budget is not None:
             try:
                 budget.ensure_call_allowed(reservation)
@@ -473,15 +631,21 @@ def generate_cached_answer(
                 exc.provider_calls = provider_calls
                 exc.reported_cost_usd = reported_cost
                 raise
+        validation_reason = "invalid_answer"
         try:
             answer = msgspec.json.decode(_response_content(raw), type=Answer)
-            validate_answer(bundle, answer)
+            answer = validate_answer(
+                bundle,
+                answer,
+                allow_abstention=allow_abstention,
+            )
             returned_model = raw.get("model")
             provider = raw.get("provider")
             accepted_models = {model}
-            if model == GENERATION_MODEL:
-                accepted_models.add(GENERATION_MODEL_ALIAS)
-            if returned_model not in accepted_models or provider != "OpenAI":
+            returned_alias = _RETURNED_MODEL_ALIASES.get(model)
+            if returned_alias is not None:
+                accepted_models.add(returned_alias)
+            if returned_model not in accepted_models or provider != expected_provider:
                 raise ValueError("answer provider returned unexpected provenance")
             record = GenerationRecord(
                 model_requested=model,
@@ -509,13 +673,25 @@ def generate_cached_answer(
                 new_reported_cost_usd=reported_cost,
                 l2_published=l2_published,
             )
-        except (msgspec.DecodeError, msgspec.ValidationError, ValueError):
+        except AnswerValidationError as exc:
+            validation_reason = exc.code
+        except msgspec.DecodeError:
+            validation_reason = "invalid_json"
+        except msgspec.ValidationError:
+            validation_reason = "invalid_answer_schema"
+        except ValueError as exc:
+            validation_reason = (
+                "unexpected_provenance"
+                if str(exc) == "answer provider returned unexpected provenance"
+                else "invalid_response_content"
+            )
+        if validation_reason != "invalid_answer":
             if repair:
                 raise InvalidProviderResponseError(
                     "answer provider returned two invalid responses",
                     provider_calls=provider_calls,
                     reported_cost_usd=reported_cost,
-                    validation_reason="invalid_answer",
+                    validation_reason=validation_reason,
                 ) from None
     raise AssertionError("unreachable")
 
@@ -528,11 +704,11 @@ def build_submission_record(
 ) -> dict[str, Any]:
     """Map a valid answer into one honest one-round organizer record."""
 
-    validate_answer(bundle, generation.answer)
+    answer = validate_answer(bundle, generation.answer)
     handle_to_docid = {row.handle: row.docid for row in bundle.passages}
     cited_docids = list(
         dict.fromkeys(
-            handle_to_docid[value] for value in generation.answer.cited_handles
+            handle_to_docid[value] for value in answer.cited_handles
         )
     )
     result: dict[str, Any] = {
@@ -573,8 +749,8 @@ def build_submission_record(
                     separators=(",", ":"),
                 ),
                 "output": (
-                    f"Explanation: {generation.answer.explanation} "
-                    f"Exact Answer: {generation.answer.exact_answer}"
+                    f"Explanation: {answer.explanation} "
+                    f"Exact Answer: {answer.exact_answer}"
                 ),
             },
         ],
@@ -651,6 +827,7 @@ __all__ = [
     "OPENROUTER_URL",
     "SYSTEM_PROMPT",
     "Answer",
+    "AnswerValidationError",
     "CostBudget",
     "CostCapExceeded",
     "EvidenceBundle",

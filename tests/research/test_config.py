@@ -72,6 +72,33 @@ def test_english_smoke_selects_one_consumed_query() -> None:
     assert config.models.answer == "openai/gpt-5.6-sol-20260709"
 
 
+def test_luna_baseline_config_has_one_packet_reader_and_fifty_passages() -> None:
+    config = load_research_config(
+        Path("configs/research/luna-baseline-canary.toml")
+    )
+
+    assert config.queries.qids == ("de-58", "hi-354", "sw-58", "ar-1212")
+    assert config.models.answer == "openai/gpt-5.6-luna-20260709"
+    assert config.reranking.candidate_passages == 500
+    assert config.reranking.answer_passages == 50
+    assert config.reader.model == "openai/gpt-5.6-luna-20260709"
+    assert config.reader.provider == "OpenAI"
+    assert config.reader.request_byte_budget == 440_000
+
+
+def test_language_list_selector_is_retained_in_order(tmp_path: Path) -> None:
+    text = VALID_CONFIG.replace(
+        'language = "en"',
+        'languages = ["de", "hi", "sw"]',
+        1,
+    )
+
+    config = load_research_config(write_config(tmp_path, text))
+
+    assert config.queries.language is None
+    assert config.queries.languages == ("de", "hi", "sw")
+
+
 @pytest.mark.parametrize(
     ("query_table", "message"),
     [
