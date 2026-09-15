@@ -1,0 +1,12 @@
+{
+  "compute_cost_usd": 15.6821,
+  "observed_at": "2026-09-15T18:08:00Z",
+  "run_count": 38,
+  "schema": "mast-dstack-compute-cost-v1",
+  "selection": "dstack run names beginning mast-luna-reader-baseline or matching mast-luna-g[346]-",
+  "status_counts": {
+    "done": 5,
+    "failed": 16,
+    "terminated": 17
+  }
+}

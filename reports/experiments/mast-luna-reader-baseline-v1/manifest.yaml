@@ -1,7 +1,7 @@
 experiment:
   id: mast-luna-reader-baseline-v1
   run_date: 2026-09-15
-  status: running
+  status: complete
   tracks: [multilingual, indic]
   languages: [ar, bn, cy, de, en, es, fi, fr, gu, hi, kn, ml, or, pa, ru, sw, ta, te, th, ur, zh]
   hypothesis: A question-aware Luna reader over the native query's top 50 reranked passages gives a stronger single-search baseline than sending raw passages directly to the answer generator.
@@ -18,7 +18,16 @@ data:
   index_inputs_sha256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
 
 system:
-  code_revision: f0f42ff84523ec33ccfc5db3973e0bb5ab0bc3ae
+  code_revisions:
+    original_sealed_partitions: f0f42ff84523ec33ccfc5db3973e0bb5ab0bc3ae
+    forced_answer_recovery: 6c40f68
+  module_sets:
+    original:
+      rag_sha256: 88a0b9c1a75999cb452fc9cd401c3a25ea78a2cc68998810b133117b423d2faf
+      runner_sha256: f6cb0fc67e956d6c2af7e48a63413ee0a05e4560e453453b3c88ee8ea8169577
+    recovery:
+      rag_sha256: dbb1adc576ef8193a96c72593a59ea636b7a9251ca4205b723349669d78c6539
+      runner_sha256: 1b0cd3ae968cc9973c109d1176309a07d9f8a03a0ccad6b2c18a275dfa41fcc9
   retrieval_query: untouched_native_language_question
   candidate_documents: 500
   candidate_passages: 500
@@ -29,6 +38,8 @@ system:
   reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
   reader_model: openai/gpt-5.6-luna-20260709
   reader_calls_per_case: 1
+  reader_request_byte_budget: 440000
+  oversized_packet_recovery_budget: 1000000
   answer_model: openai/gpt-5.6-luna-20260709
   answer_calls_per_case: 1
   followup_searches: 0
@@ -40,6 +51,21 @@ system:
     - configs/research/luna-baseline-group-5.toml
     - configs/research/luna-baseline-group-6.toml
     - configs/research/luna-baseline-group-7.toml
+  recovery_config_paths:
+    - configs/research/luna-baseline-group-3-remainder.toml
+    - configs/research/luna-baseline-group-3-final.toml
+    - configs/research/luna-baseline-group-3-tail-a.toml
+    - configs/research/luna-baseline-group-3-tail-b.toml
+    - configs/research/luna-baseline-group-3-tail-c.toml
+    - configs/research/luna-baseline-group-4-remainder.toml
+    - configs/research/luna-baseline-group-4-tail-a.toml
+    - configs/research/luna-baseline-group-4-tail-b.toml
+    - configs/research/luna-baseline-group-4-tail-c.toml
+    - configs/research/luna-baseline-group-4-tail-d.toml
+    - configs/research/luna-baseline-group-6-remainder.toml
+    - configs/research/luna-baseline-group-6-tail-a.toml
+    - configs/research/luna-baseline-group-6-tail-b.toml
+    - configs/research/luna-baseline-group-6-tail-c.toml
 
 canary:
   query_count: 4
@@ -61,22 +87,43 @@ artifacts:
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-5-v1/output
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-6-v1/output
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-7-v1/output
-  submission_candidate: null
+  local_merged_cases: artifacts/private/mast-luna-reader-baseline-merged-v1
+  submission_candidates:
+    multilingual:
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v1/mast-luna-reader-baseline-multilingual-v1.tar.gz
+      sha256: 7df8ff401bfed6167c290bec8111ff0cb07669530c8ea22859512abda8772a73
+      rows: 750
+      languages: 15
+    indic:
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v1/mast-luna-reader-baseline-indic-v1.tar.gz
+      sha256: b4870c6e16fef7db69768b50b3443d296f5dcb8a0aa16b9770b5e9fd26af3f40
+      rows: 450
+      languages: 9
+  strict_validation_files: 24
 
 metrics:
-  completed_cases: null
-  validated_reader_rate: null
-  raw_fallback_rate: null
-  unresolved_need_rate: null
-  mean_provider_calls: null
+  completed_cases: 1050
+  validated_reader_rate: 0.827619
+  raw_fallback_rate: 0.172381
+  unresolved_need_rate: 0.621905
+  reader_repair_rate: 0.331429
+  answer_repair_rate: 0.021905
+  answer_fallback_rate: 0.005714
+  mean_provider_calls: 2.278095
+  provider_calls: 2392
+  prompt_tokens: 128984296
+  completion_tokens: 2192621
 
 cost:
-  model_usd: null
-  compute_usd: null
+  full_run_model_usd: 34.5740693
+  canary_model_usd: 0.10930245
+  recorded_model_usd: 34.68337175
+  compute_usd: 15.6821
+  recorded_total_usd: 50.36547175
 
 decision:
-  outcome: running
-  evidence: The canary validates the implementation and reveals target-evidence misses that motivate a separate follow-up retrieval arm.
+  outcome: retain_as_baseline_only
+  evidence: All 1,050 rows are structurally valid, but 62.2 percent retain an explicit unresolved evidence need; the next arm should spend extra retrieval only on those cases.
 
 privacy:
   plaintext_queries_committed: false

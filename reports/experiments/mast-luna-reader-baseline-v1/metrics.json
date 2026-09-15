@@ -1,0 +1,68 @@
+{
+  "answer_fallback_case_count": 6,
+  "answer_fallback_rate": 0.005714,
+  "answer_repair_case_count": 23,
+  "answer_repair_rate": 0.021905,
+  "case_count": 1050,
+  "evidence_status_counts": {
+    "supported": 1050
+  },
+  "invariants": {
+    "all_cases_have_50_passages": true,
+    "all_cases_have_one_original_search": true,
+    "all_cases_keep_query_language": true,
+    "all_requests_within_budget": true,
+    "unique_query_ids": true
+  },
+  "language_case_counts": {
+    "ar": 50,
+    "bn": 50,
+    "cy": 50,
+    "de": 50,
+    "en": 50,
+    "es": 50,
+    "fi": 50,
+    "fr": 50,
+    "gu": 50,
+    "hi": 50,
+    "kn": 50,
+    "ml": 50,
+    "or": 50,
+    "pa": 50,
+    "ru": 50,
+    "sw": 50,
+    "ta": 50,
+    "te": 50,
+    "th": 50,
+    "ur": 50,
+    "zh": 50
+  },
+  "language_count": 21,
+  "mean_provider_calls": 2.278095,
+  "raw_fallback_rate": 0.172381,
+  "reader_outcome_counts": {
+    "invalid_output_raw_fallback": 181,
+    "validated": 869
+  },
+  "reader_repair_case_count": 348,
+  "reader_repair_rate": 0.331429,
+  "request_bytes": {
+    "maximum": 440358,
+    "mean": 330363.64,
+    "minimum": 139612
+  },
+  "schema": "mast-luna-reader-baseline-metrics-v1",
+  "unresolved_need_case_count": 653,
+  "unresolved_need_rate": 0.621905,
+  "usage": {
+    "cache_hits": 79,
+    "completion_tokens": 2192621,
+    "cost_usd": 34.5740693,
+    "documents": 13237,
+    "latency_ms": 72876096,
+    "prompt_tokens": 128984296,
+    "provider_calls": 2392,
+    "searches": 1050
+  },
+  "validated_reader_rate": 0.827619
+}
