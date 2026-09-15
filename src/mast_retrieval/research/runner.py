@@ -207,7 +207,11 @@ def _validate_reader_audit(
         "answer_usage",
         "answer_model",
     }
-    if set(audit) != required or audit.get("qid") != expected_submission_qid:
+    optional = {"answer_fallback_reason"}
+    if (
+        frozenset(audit) not in {frozenset(required), frozenset(required | optional)}
+        or audit.get("qid") != expected_submission_qid
+    ):
         raise ValueError("reader audit is invalid")
     if config.reader is None:
         raise ValueError("reader audit has no reader configuration")
@@ -223,6 +227,11 @@ def _validate_reader_audit(
         raise ValueError("validated reader audit cannot contain validation errors")
     if reader_outcome == "invalid_output_raw_fallback" and not validation_errors:
         raise ValueError("reader fallback audit requires validation errors")
+    answer_fallback_reason = audit.get("answer_fallback_reason")
+    if answer_fallback_reason is not None and (
+        not isinstance(answer_fallback_reason, str) or not answer_fallback_reason
+    ):
+        raise ValueError("answer fallback reason is invalid")
     source_payload = audit["reader_record"]
     assembled_payload = audit["assembled_bundle"]
     try:
@@ -999,6 +1008,7 @@ class ResearchRunner:
                     "cost_usd": generation.new_reported_cost_usd,
                 },
                 "answer_model": generation.record.model_requested,
+                "answer_fallback_reason": generation.fallback_reason,
             }
         return result, audit, submission
 
@@ -1069,6 +1079,12 @@ class ResearchRunner:
             }
             if self.config.mode == "luna_reader_rag"
             else {},
+            "answer_fallback_count": sum(
+                audit is not None and audit.get("answer_fallback_reason") is not None
+                for _, audit, _ in completed.values()
+            )
+            if self.config.mode == "luna_reader_rag"
+            else 0,
         }
         _atomic_bytes(
             resolved_run_dir / "summary.json",

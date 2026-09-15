@@ -69,6 +69,7 @@ def summarize(
     unresolved_count = 0
     reader_repair_count = 0
     answer_repair_count = 0
+    answer_fallback_count = 0
     request_sizes: list[int] = []
 
     for case in cases:
@@ -164,6 +165,12 @@ def summarize(
             raise ValueError(f"case {qid} has invalid answer call count")
         reader_repair_count += reader_calls > 1
         answer_repair_count += answer_calls > 1
+        fallback_reason = audit.get("answer_fallback_reason")
+        if fallback_reason is not None and (
+            not isinstance(fallback_reason, str) or not fallback_reason
+        ):
+            raise ValueError(f"case {qid} has an invalid answer fallback reason")
+        answer_fallback_count += fallback_reason is not None
 
         evidence_counts[str(result.get("evidence_status", ""))] += 1
         usage = _mapping(result.get("usage"), label="usage")
@@ -197,6 +204,8 @@ def summarize(
         "reader_repair_rate": _rate(reader_repair_count, case_count),
         "answer_repair_case_count": answer_repair_count,
         "answer_repair_rate": _rate(answer_repair_count, case_count),
+        "answer_fallback_case_count": answer_fallback_count,
+        "answer_fallback_rate": _rate(answer_fallback_count, case_count),
         "mean_provider_calls": round(
             float(usage_totals["provider_calls"]) / case_count, 6
         ),

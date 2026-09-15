@@ -150,6 +150,7 @@ def test_summarize_checks_invariants_and_aggregates(tmp_path: Path) -> None:
     assert metrics["unresolved_need_case_count"] == 1
     assert metrics["reader_repair_case_count"] == 1
     assert metrics["answer_repair_case_count"] == 0
+    assert metrics["answer_fallback_case_count"] == 0
     assert metrics["usage"]["provider_calls"] == 9
     assert metrics["request_bytes"]["maximum"] == 1000
     assert metrics["invariants"] == {

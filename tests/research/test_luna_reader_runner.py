@@ -177,6 +177,17 @@ class _RawAnswerer(_Answerer):
         )
 
 
+class _FallbackAnswerer(_Answerer):
+    def __call__(self, bundle: EvidenceBundle, _budget: CostBudget) -> GenerationResult:
+        result = super().__call__(bundle, _budget)
+        return replace(
+            result,
+            repair_used=True,
+            provider_calls=2,
+            fallback_reason="unknown_citation_handle",
+        )
+
+
 class _InvalidReader:
     def __call__(
         self, _bundle: EvidenceBundle, _budget: CostBudget
@@ -275,6 +286,49 @@ def test_v1_run_writes_and_replays_reader_audit_and_submission(
     assert replay.run(query_source=query_source, run_dir=run_dir) == expected
     assert len(reader.inputs) == 1
     assert len(answerer.inputs) == 1
+
+
+def test_v1_persists_forced_answer_fallback_reason(tmp_path: Path) -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    config = replace(config, queries=replace(config.queries, qids=("de-58",)))
+    answerer = _FallbackAnswerer()
+    research = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=_Reader(),
+        answerer=answerer,
+        cache_identity="test-cache",
+    )
+    question = "Welche Person war beteiligt?"
+    query_source = tmp_path / "queries.jsonl"
+    query_source.write_text(
+        json.dumps({"qid": "de-58", "query": question}) + "\n",
+        encoding="utf-8",
+    )
+    run_dir = tmp_path / "private-run"
+
+    research.preflight(query_source=query_source, run_dir=run_dir)
+    research.run(query_source=query_source, run_dir=run_dir)
+
+    envelope = json.loads(
+        (run_dir / "cases" / "de-58.json").read_text(encoding="utf-8")
+    )
+    assert (
+        envelope["reader_audit"]["answer_fallback_reason"]
+        == "unknown_citation_handle"
+    )
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["answer_fallback_count"] == 1
+
+    replay = ResearchRunner(
+        config=config,
+        config_path=None,
+        retriever=None,
+        reader=None,
+        answerer=None,
+        cache_identity="test-cache",
+    )
+    replay.run(query_source=query_source, run_dir=run_dir)
 
 
 def test_v1_uses_audited_raw_fallback_after_two_invalid_reader_outputs(

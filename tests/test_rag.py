@@ -342,6 +342,26 @@ def test_two_foreign_handle_responses_preserve_specific_failure_reason() -> None
     assert raised.value.validation_reason == "unknown_citation_handle"
 
 
+def test_forced_answer_salvages_two_domain_invalid_responses() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="test"),
+        provider_call=lambda body: (_raw("Ada", ["DOC_999"]), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.provider_calls == 2
+    assert result.repair_used
+    assert result.fallback_reason == "unknown_citation_handle"
+    assert result.record.answer == Answer(
+        exact_answer="Ada",
+        explanation="The cited evidence directly identifies the answer.",
+        cited_handles=("DOC_001",),
+    )
+
+
 def test_shared_budget_refuses_repair_before_it_can_exceed_cap() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 

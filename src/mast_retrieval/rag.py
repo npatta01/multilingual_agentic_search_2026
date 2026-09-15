@@ -128,6 +128,7 @@ class GenerationResult:
     provider_calls: int
     new_reported_cost_usd: float
     l2_published: bool | None
+    fallback_reason: str | None = None
 
 
 class CostCapExceeded(RuntimeError):
@@ -521,6 +522,89 @@ def _usage(raw: Mapping[str, Any]) -> dict[str, Any]:
     return dict(usage)
 
 
+def _salvage_forced_answer(
+    bundle: EvidenceBundle,
+    *,
+    raw: Mapping[str, Any],
+    model: str,
+    expected_provider: str,
+    latency: float,
+    usage: dict[str, Any],
+    validation_reason: str,
+    provider_calls: int,
+    reported_cost_usd: float,
+) -> GenerationRecord:
+    """Make a grounded last-resort record after two malformed forced answers."""
+
+    returned_model = raw.get("model")
+    provider = raw.get("provider")
+    accepted_models = {model}
+    returned_alias = _RETURNED_MODEL_ALIASES.get(model)
+    if returned_alias is not None:
+        accepted_models.add(returned_alias)
+    if returned_model not in accepted_models or provider != expected_provider:
+        raise InvalidProviderResponseError(
+            "answer provider returned unexpected provenance",
+            provider_calls=provider_calls,
+            reported_cost_usd=reported_cost_usd,
+            validation_reason="unexpected_provenance",
+        )
+
+    candidate: Mapping[str, Any] = {}
+    try:
+        decoded = json.loads(_response_content(raw))
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        decoded = None
+    if isinstance(decoded, dict):
+        candidate = decoded
+
+    exact_answer = candidate.get("exact_answer")
+    if not isinstance(exact_answer, str) or not exact_answer.strip():
+        exact_answer = bundle.passages[0].text
+    exact_answer = exact_answer.strip()
+    if exact_answer.casefold() == "insufficient evidence":
+        exact_answer = bundle.passages[0].text.strip()
+    exact_answer = exact_answer[:300].strip()
+
+    explanation = candidate.get("explanation")
+    if not isinstance(explanation, str) or not explanation.strip():
+        explanation = (
+            "The answer provider returned malformed structured output; this "
+            "last-resort answer uses the highest-ranked supplied evidence."
+        )
+    explanation = explanation.strip()[:1200].strip()
+
+    allowed = {row.handle for row in bundle.passages}
+    cited: list[str] = []
+    raw_citations = candidate.get("cited_handles")
+    if isinstance(raw_citations, list):
+        for value in raw_citations:
+            if not isinstance(value, str):
+                continue
+            handle = _canonical_citation_handle(value)
+            if handle in allowed and handle not in cited:
+                cited.append(handle)
+    if not cited:
+        cited.append(bundle.passages[0].handle)
+    answer = validate_answer(
+        bundle,
+        Answer(
+            exact_answer=exact_answer,
+            explanation=explanation,
+            cited_handles=tuple(cited[:100]),
+        ),
+        allow_abstention=False,
+    )
+    return GenerationRecord(
+        model_requested=model,
+        model_returned=str(returned_model),
+        provider=str(provider),
+        latency_seconds=float(latency),
+        usage={**usage, "forced_fallback_reason": validation_reason},
+        answer=answer,
+    )
+
+
 def _identity(body: Mapping[str, Any], model: str) -> LLMCacheIdentity:
     return LLMCacheIdentity(
         schema=GENERATION_CACHE_SCHEMA,
@@ -687,6 +771,40 @@ def generate_cached_answer(
             )
         if validation_reason != "invalid_answer":
             if repair:
+                if (
+                    not allow_abstention
+                    and validation_reason != "unexpected_provenance"
+                ):
+                    record = _salvage_forced_answer(
+                        bundle,
+                        raw=raw,
+                        model=model,
+                        expected_provider=expected_provider,
+                        latency=latency,
+                        usage=usage,
+                        validation_reason=validation_reason,
+                        provider_calls=provider_calls,
+                        reported_cost_usd=reported_cost,
+                    )
+                    try:
+                        l2_published = cache.write(identity, record, GenerationRecord)
+                    except ArtifactStoreError:
+                        l2_published = False
+                    warnings.warn(
+                        "answer provider exhausted structured repairs; using a "
+                        "grounded forced-answer fallback",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
+                    return GenerationResult(
+                        record,
+                        cache_hit=False,
+                        repair_used=True,
+                        provider_calls=provider_calls,
+                        new_reported_cost_usd=reported_cost,
+                        l2_published=l2_published,
+                        fallback_reason=validation_reason,
+                    )
                 raise InvalidProviderResponseError(
                     "answer provider returned two invalid responses",
                     provider_calls=provider_calls,
