@@ -105,8 +105,8 @@ def _deterministic_tar_gz(files: Mapping[str, bytes]) -> bytes:
 
 
 def assemble(run_dirs: Sequence[Path], output_dir: Path) -> dict[str, Any]:
-    if len(run_dirs) != 3:
-        raise ValueError("exactly three partition run directories are required")
+    if not run_dirs:
+        raise ValueError("at least one partition run directory is required")
     resolved_output = Path(output_dir).absolute().resolve(strict=False)
     ArtifactStore.require_ignored_git_location(resolved_output)
 

@@ -33,9 +33,13 @@ system:
   answer_calls_per_case: 1
   followup_searches: 0
   config_paths:
-    - configs/research/luna-baseline-part-a.toml
-    - configs/research/luna-baseline-part-b.toml
-    - configs/research/luna-baseline-part-c.toml
+    - configs/research/luna-baseline-group-1.toml
+    - configs/research/luna-baseline-group-2.toml
+    - configs/research/luna-baseline-group-3.toml
+    - configs/research/luna-baseline-group-4.toml
+    - configs/research/luna-baseline-group-5.toml
+    - configs/research/luna-baseline-group-6.toml
+    - configs/research/luna-baseline-group-7.toml
 
 canary:
   query_count: 4
@@ -50,9 +54,13 @@ canary:
 artifacts:
   canary_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-canary-v1/output
   partition_private_uris:
-    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-a-v1/output
-    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-b-v1/output
-    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-c-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-1-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-2-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-3-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-4-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-5-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-6-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-7-v1/output
   submission_candidate: null
 
 metrics:

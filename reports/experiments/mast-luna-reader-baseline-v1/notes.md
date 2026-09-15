@@ -32,4 +32,4 @@ Retain this configuration as Baseline V1 and complete all query-language rows. T
 
 ## Artifacts
 
-The successful canary and the three full partitions are stored under the private Hugging Face Bucket URIs recorded in `manifest.yaml`. Local downloads remain under ignored `artifacts/private/` paths. This directory contains only sanitized aggregate evidence.
+The successful canary and the seven full partitions are stored under the private Hugging Face Bucket URIs recorded in `manifest.yaml`. Local downloads remain under ignored `artifacts/private/` paths. This directory contains only sanitized aggregate evidence.

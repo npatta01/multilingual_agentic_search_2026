@@ -50,9 +50,13 @@ def _row(language: str, index: int) -> dict[str, object]:
 def test_assemble_writes_complete_deterministic_track_archives(tmp_path: Path) -> None:
     module = _load_script()
     groups = (
-        ("ar", "bn", "cy", "de", "en", "es", "fi"),
-        ("fr", "gu", "hi", "kn", "ml", "or", "pa"),
-        ("ru", "sw", "ta", "te", "th", "ur", "zh"),
+        ("ar", "bn", "cy"),
+        ("de", "en", "es"),
+        ("fi", "fr", "gu"),
+        ("hi", "kn", "ml"),
+        ("or", "pa", "ru"),
+        ("sw", "ta", "te"),
+        ("th", "ur", "zh"),
     )
     run_dirs = []
     for group_index, languages in enumerate(groups):
