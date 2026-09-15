@@ -59,4 +59,4 @@ max_price: 1.00
 retry:
   on_events: [no-capacity]
   duration: 20m
-max_duration: 8h
+max_duration: 12h
