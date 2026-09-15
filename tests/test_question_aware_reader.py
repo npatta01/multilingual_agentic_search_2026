@@ -15,7 +15,9 @@ from mast_retrieval.question_aware_reader import (
     _materialize_reader_facts,
     _ReaderFactPayload,
     _ReaderSpanPayload,
+    _result_identity,
     build_reader_request,
+    cache_validated_reader_result,
     generate_cached_reader,
     validate_evidence_bundle,
 )
@@ -223,3 +225,149 @@ def test_cached_generation_calls_openai_once_then_reads_validated_record() -> No
     assert second.provider_calls == 0
     assert second.record == first.record
     assert calls == 1
+
+
+def test_repaired_generation_replays_without_repeating_invalid_provider_call() -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-repair-replay-test")
+    responses = iter(
+        (
+            provider_response({"status": "ok", "facts": []}),
+            provider_response(valid_payload()),
+        )
+    )
+
+    first = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (next(responses), 0.1),
+        reading_scope="packet",
+    )
+
+    def unexpected(_: object) -> tuple[dict[str, object], float]:
+        raise AssertionError("repaired reader replay called provider")
+
+    replay = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=unexpected,
+        reading_scope="packet",
+    )
+
+    assert first.repair_used
+    assert first.provider_calls == 2
+    assert replay.cache_hit
+    assert replay.repair_used
+    assert replay.provider_calls == 0
+    assert replay.record == first.record
+
+
+def test_legacy_repair_attempt_cache_backfills_direct_result_cache() -> None:
+    source = source_bundle()
+    store = MemoryStore()
+    cache = LLMResponseCache(store, namespace="reader-repair-backfill-test")
+    responses = iter(
+        (
+            provider_response({"status": "ok", "facts": []}),
+            provider_response(valid_payload()),
+        )
+    )
+    first = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (next(responses), 0.1),
+        reading_scope="packet",
+    )
+    initial = build_reader_request(source, reading_scope="packet")
+    store.evict_local(
+        _result_identity(initial, READER_MODEL).object_key(cache.namespace)
+    )
+    calls = 0
+
+    def invalid_initial(_: object) -> tuple[dict[str, object], float]:
+        nonlocal calls
+        calls += 1
+        return provider_response({"status": "ok", "facts": []}), 0.1
+
+    migrated = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=invalid_initial,
+        reading_scope="packet",
+    )
+    replay = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (_ for _ in ()).throw(
+            AssertionError("backfilled reader cache called provider")
+        ),
+        reading_scope="packet",
+    )
+
+    assert first.repair_used
+    assert migrated.cache_hit is False
+    assert migrated.repair_used
+    assert migrated.provider_calls == 1
+    assert replay.cache_hit
+    assert replay.provider_calls == 0
+    assert calls == 1
+
+
+def test_audited_reader_record_can_be_migrated_without_provider_replay() -> None:
+    source = source_bundle()
+    source_cache = LLMResponseCache(MemoryStore(), namespace="reader-source-test")
+    generated = generate_cached_reader(
+        source,
+        cache=source_cache,
+        provider_call=lambda _: (provider_response(valid_payload()), 0.1),
+        reading_scope="packet",
+    )
+    migrated_cache = LLMResponseCache(
+        MemoryStore(), namespace="reader-offline-migration-test"
+    )
+
+    assert cache_validated_reader_result(
+        source,
+        generated.record,
+        cache=migrated_cache,
+        repair_used=True,
+        reading_scope="packet",
+    )
+
+    replay = generate_cached_reader(
+        source,
+        cache=migrated_cache,
+        provider_call=lambda _: (_ for _ in ()).throw(
+            AssertionError("offline migrated cache called provider")
+        ),
+        reading_scope="packet",
+    )
+    assert replay.cache_hit
+    assert replay.repair_used
+    assert replay.record == generated.record
+
+
+def test_reader_migration_rejects_record_from_different_requested_model() -> None:
+    source = source_bundle()
+    generated = generate_cached_reader(
+        source,
+        cache=LLMResponseCache(MemoryStore(), namespace="reader-model-source-test"),
+        provider_call=lambda _: (provider_response(valid_payload()), 0.1),
+        reading_scope="packet",
+    )
+    foreign = msgspec.structs.replace(
+        generated.record,
+        model_requested="openai/gpt-5.6-sol-20260709",
+        model_returned="openai/gpt-5.6-sol-20260709",
+    )
+
+    with pytest.raises(ValueError, match="requested model"):
+        cache_validated_reader_result(
+            source,
+            foreign,
+            cache=LLMResponseCache(
+                MemoryStore(), namespace="reader-model-mismatch-test"
+            ),
+            repair_used=True,
+            reading_scope="packet",
+        )

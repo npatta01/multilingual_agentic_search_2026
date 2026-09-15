@@ -89,6 +89,15 @@ def _raw(answer: str, citations: list[str]) -> dict[str, Any]:
     }
 
 
+def _raw_text(content: str) -> dict[str, Any]:
+    return {
+        "model": GENERATION_MODEL,
+        "provider": "OpenAI",
+        "choices": [{"message": {"content": content}}],
+        "usage": {"cost": 0.02, "prompt_tokens": 200, "completion_tokens": 30},
+    }
+
+
 def test_evidence_bundle_assigns_deterministic_opaque_handles_without_deduping() -> (
     None
 ):
@@ -358,8 +367,111 @@ def test_forced_answer_salvages_two_domain_invalid_responses() -> None:
     assert result.record.answer == Answer(
         exact_answer="Ada",
         explanation="The cited evidence directly identifies the answer.",
-        cited_handles=("DOC_001",),
+        cited_handles=(),
     )
+
+
+def test_cached_forced_answer_preserves_fallback_provenance_without_call() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    cache = LLMResponseCache(MemoryStore(), namespace="forced-replay-test")
+    first = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("Ada", ["DOC_999"]), 0.1),
+        allow_abstention=False,
+    )
+
+    def unexpected(_: object) -> tuple[dict[str, Any], float]:
+        raise AssertionError("cached forced answer called provider")
+
+    replay = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=unexpected,
+        allow_abstention=False,
+    )
+
+    assert replay.cache_hit
+    assert replay.provider_calls == 0
+    assert replay.repair_used
+    assert replay.fallback_reason == first.fallback_reason
+    assert replay.record == first.record
+
+
+def test_forced_fallback_uses_model_text_instead_of_inventing_passage_answer() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="forced-text-test"),
+        provider_call=lambda body: (_raw_text("Ada"), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.fallback_reason == "invalid_json"
+    assert result.record.answer.exact_answer == "Ada"
+    assert result.record.answer.cited_handles == ()
+
+
+def test_forced_fallback_does_not_turn_repeated_abstention_into_passage_text() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    cache = LLMResponseCache(MemoryStore(), namespace="forced-abstention-test")
+    result = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("Insufficient evidence", []), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.fallback_reason == "abstention_not_allowed"
+    assert result.record.answer.exact_answer == "Insufficient evidence"
+    assert result.record.answer.cited_handles == ()
+
+    replay = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("unexpected", ["DOC_001"]), 0.1),
+        allow_abstention=False,
+    )
+    assert replay.cache_hit
+    assert replay.record.answer == result.record.answer
+
+
+def test_legacy_forced_cache_entry_drops_unverified_injected_citation() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+    from mast_retrieval.rag import _identity
+
+    bundle = _bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="legacy-forced-cache-test")
+    record = GenerationRecord(
+        model_requested=GENERATION_MODEL,
+        model_returned=GENERATION_MODEL,
+        provider="OpenAI",
+        latency_seconds=0.1,
+        usage={"cost": 0.02, "forced_fallback_reason": "unknown_citation_handle"},
+        answer=Answer(
+            exact_answer="Ada",
+            explanation="Legacy forced fallback.",
+            cited_handles=("DOC_001",),
+        ),
+    )
+    repair_request = build_generation_request(
+        bundle, repair=True, allow_abstention=False
+    )
+    cache.write(_identity(repair_request, GENERATION_MODEL), record, GenerationRecord)
+
+    result = generate_cached_answer(
+        bundle,
+        cache=cache,
+        provider_call=lambda body: (_raw("unexpected", ["DOC_001"]), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.cache_hit
+    assert result.fallback_reason == "unknown_citation_handle"
+    assert result.record.answer.cited_handles == ()
 
 
 def test_shared_budget_refuses_repair_before_it_can_exceed_cap() -> None:

@@ -5,10 +5,13 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import msgspec
+
 from mast_retrieval.question_aware_reader import (
     READER_RECORD_SCHEMA,
     ReaderFact,
     ReaderGenerationResult,
+    ReaderNeed,
     ReaderOutputInvalid,
     ReaderRecord,
     ReaderSpan,
@@ -17,6 +20,7 @@ from mast_retrieval.question_aware_reader import (
 from mast_retrieval.rag import (
     Answer,
     CostBudget,
+    CostCapExceeded,
     EvidenceBundle,
     GenerationRecord,
     GenerationResult,
@@ -188,6 +192,49 @@ class _FallbackAnswerer(_Answerer):
         )
 
 
+class _ChargingFailingAnswerer(_Answerer):
+    def __call__(self, bundle: EvidenceBundle, budget: CostBudget) -> GenerationResult:
+        self.inputs.append(bundle)
+        budget.ensure_call_allowed(0.01)
+        budget.record_call()
+        budget.charge(0.01, reserved_cost_usd=0.01)
+        raise RuntimeError("synthetic provider failure")
+
+
+class _ChargingAnswerer(_Answerer):
+    def __call__(self, bundle: EvidenceBundle, budget: CostBudget) -> GenerationResult:
+        budget.ensure_call_allowed(0.01)
+        budget.record_call()
+        budget.charge(0.01, reserved_cost_usd=0.01)
+        return super().__call__(bundle, budget)
+
+
+class _ReaderWithUnresolvedNeed(_Reader):
+    def __call__(
+        self, bundle: EvidenceBundle, budget: CostBudget
+    ) -> ReaderGenerationResult:
+        generated = super().__call__(bundle, budget)
+        first_need = ReaderNeed(
+            need_id="N001",
+            need="The source does not establish the date.",
+            acceptance_condition="A source explicitly states the date.",
+            focused_query="person date",
+        )
+        second_need = ReaderNeed(
+            need_id="N002",
+            need="The source does not establish the date.",
+            acceptance_condition="A contemporaneous source states the date.",
+            focused_query="person contemporaneous date",
+        )
+        return replace(
+            generated,
+            record=msgspec.structs.replace(
+                generated.record,
+                unresolved_needs=(first_need, second_need),
+            ),
+        )
+
+
 class _InvalidReader:
     def __call__(
         self, _bundle: EvidenceBundle, _budget: CostBudget
@@ -319,6 +366,7 @@ def test_v1_persists_forced_answer_fallback_reason(tmp_path: Path) -> None:
     )
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     assert summary["answer_fallback_count"] == 1
+    assert summary["evidence_status_counts"]["best_effort"] == 1
 
     replay = ResearchRunner(
         config=config,
@@ -329,6 +377,125 @@ def test_v1_persists_forced_answer_fallback_reason(tmp_path: Path) -> None:
         cache_identity="test-cache",
     )
     replay.run(query_source=query_source, run_dir=run_dir)
+
+
+def test_v1_marks_reader_unresolved_needs_as_partial() -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    reader = _ReaderWithUnresolvedNeed()
+    runner = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=reader,
+        answerer=_Answerer(),
+        cache_identity="test-cache",
+    )
+    question = "Welche Person war beteiligt?"
+    query = SelectedQuery("de-58", "de", question, _sha(question))
+
+    result, _audit, _submission = runner._run_case(
+        query=query,
+        retriever=_Retriever(),
+        reader=reader,
+        answerer=_Answerer(),
+        budget=CostBudget(10),
+    )
+
+    assert result.evidence_status == "partial"
+    assert result.unresolved_needs == (
+        "The source does not establish the date.",
+    )
+
+
+def test_retry_journal_preserves_failed_attempt_provider_cost(tmp_path: Path) -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    config = replace(config, queries=replace(config.queries, qids=("de-58",)))
+    question = "Welche Person war beteiligt?"
+    query_source = tmp_path / "queries.jsonl"
+    query_source.write_text(
+        json.dumps({"qid": "de-58", "query": question}) + "\n",
+        encoding="utf-8",
+    )
+    run_dir = tmp_path / "private-run"
+    failing = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=_Reader(),
+        answerer=_ChargingFailingAnswerer(),
+        cache_identity="test-cache",
+    )
+    failing.preflight(query_source=query_source, run_dir=run_dir)
+
+    try:
+        failing.run(query_source=query_source, run_dir=run_dir)
+    except RuntimeError as exc:
+        assert "synthetic provider failure" in str(exc)
+    else:
+        raise AssertionError("synthetic failure was swallowed")
+
+    succeeding = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=_Reader(),
+        answerer=_ChargingAnswerer(),
+        cache_identity="test-cache",
+    )
+    succeeding.run(query_source=query_source, run_dir=run_dir)
+
+    attempts = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((run_dir / "attempts").glob("*.json"))
+    ]
+    assert [row["status"] for row in attempts] == ["failed", "complete"]
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["attempt_usage"] == {
+        "attempt_count": 2,
+        "failed_attempt_count": 1,
+        "provider_calls": 2,
+        "reported_cost_usd": 0.02,
+    }
+
+
+def test_retry_budget_carries_prior_attempt_spend(tmp_path: Path) -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    config = replace(config, queries=replace(config.queries, qids=("de-58",)))
+    query_source = tmp_path / "queries.jsonl"
+    query_source.write_text(
+        json.dumps({"qid": "de-58", "query": "Welche Person?"}) + "\n",
+        encoding="utf-8",
+    )
+    run_dir = tmp_path / "private-run"
+    runner = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=_Reader(),
+        answerer=_ChargingFailingAnswerer(),
+        cache_identity="test-cache",
+    )
+    runner.preflight(query_source=query_source, run_dir=run_dir)
+    frozen_path = run_dir / "frozen.json"
+    frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
+    frozen["maximum_reserved_cost_usd"] = 0.015
+    frozen_path.write_text(json.dumps(frozen), encoding="utf-8")
+
+    try:
+        runner.run(query_source=query_source, run_dir=run_dir)
+    except RuntimeError as exc:
+        assert "synthetic provider failure" in str(exc)
+    else:
+        raise AssertionError("first synthetic failure was swallowed")
+
+    try:
+        runner.run(query_source=query_source, run_dir=run_dir)
+    except CostCapExceeded:
+        pass
+    else:
+        raise AssertionError("retry exceeded the cumulative frozen cost cap")
+
+    usage = json.loads(
+        sorted((run_dir / "attempts").glob("*.json"))[1].read_text(encoding="utf-8")
+    )
+    assert usage["provider_calls"] == 0
+    assert usage["reported_cost_usd"] == 0.0
 
 
 def test_v1_uses_audited_raw_fallback_after_two_invalid_reader_outputs(

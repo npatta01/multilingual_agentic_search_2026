@@ -18,7 +18,7 @@ The question-aware reader produced a validated evidence record for 869 cases (82
 
 The main weakness is coverage: 653 cases (62.19%) retained at least one explicit unresolved evidence need after reading the top 50. This does not prove that all 653 final answers are wrong, but it shows that a single retrieval query often fails to establish every clue needed by the question.
 
-The full run used 2,392 provider calls, 128,984,296 prompt tokens, and 2,192,621 completion tokens. Recorded model cost was $34.5740693 for the full run and $0.10930245 for the canary. The complete dstack lineage, including failed, stopped, and tail-recovery jobs, cost $15.6821. Total recorded experiment spend was $50.36547175.
+The completed case envelopes contain 2,392 provider calls, 128,984,296 prompt tokens, 2,192,621 completion tokens, and $34.5740693 of reported model cost. The canary envelopes add $0.10930245. These provider figures exclude failed attempts that ended before a case envelope was written, so they are lower bounds rather than total provider usage. The complete dstack lineage, including failed, stopped, and tail-recovery jobs, cost $15.6821. The resulting $50.36547175 recorded experiment spend is also a lower bound. The runner now writes an attempt-level call and cost journal before returning or raising so future retry totals remain auditable.
 
 ## Observations
 
@@ -28,13 +28,13 @@ An eight-language spot check found four plausible, directly supported exact answ
 
 Two live validation defects were fixed before the successful canary: OpenRouter's canonical Luna model alias was rejected despite matching the pinned model, and a uniquely matched exact quote used a one-based occurrence label. The final resolver accepts a canonical model alias and ignores the occurrence label only when the exact quote has one unambiguous source location.
 
-During the full run, malformed answer outputs initially stopped two partitions even though Luna had supplied a usable answer. Recovery runs preserve the decoded answer when abstention is disabled and attach a valid supplied citation if necessary; only six of 1,050 cases needed this fallback. One Gujarati packet exceeded the original 440,000-byte guard, so the affected recovery shards used a 1,000,000-byte guard while preserving all 50 passages. The frozen module hashes and request budgets remain recorded in each private case artifact.
+During the full run, malformed answer outputs initially stopped two partitions even though Luna had supplied usable text. Six of 1,050 cases used the old forced fallback, which attached the first passage handle when the model supplied no valid citation. That citation was structurally valid but did not prove support. The repaired implementation preserves usable model text, emits no invented citation, marks the case `best_effort`, and strips the injected handle when replaying a legacy fallback cache entry. The archived six cases must be regenerated before this candidate is submitted. One Gujarati packet exceeded the original 440,000-byte guard, so the affected recovery shards used a 1,000,000-byte guard while preserving all 50 passages. The frozen module hashes and request budgets remain recorded in each private case artifact.
 
-Tail shards intentionally contained fewer than 50 rows and therefore exited with status 2 when the pinned organizer validator checked per-language coverage. Their research summaries were complete and their checksums passed. After merging the disjoint shards into 50-row language files, all 24 required track-language validations passed in strict mode.
+Tail shards intentionally contained fewer than 50 rows and therefore exited with status 2 when the pinned organizer validator checked per-language coverage. Their research summaries were complete and their checksums passed. Partial recovery configs now skip complete-language validation; strict coverage validation runs after the disjoint shards are merged. The hardened merge verifies every result, submission, reader-audit hash, source frozen-manifest hash, and compatible model/retrieval contract. Replaying it over the 21 actual source runs reproduced all 1,050 case hashes and every language-file hash.
 
 ## Limitations
 
-The structural `supported` status only proves that cited reader facts have exact source provenance. It does not prove that those facts cover every question constraint or directly support the final target. Manual canary review therefore remains separate from structural validation.
+The original aggregate marked every case `supported` whenever the final answer had a structurally valid citation. That legacy status does not prove that the evidence covered every question constraint or directly supported the final target. The repaired runner marks explicit reader gaps `partial` and malformed-reader or forced-answer fallbacks `best_effort`. Manual canary review remains separate from structural validation.
 
 Answer accuracy cannot be measured for the full private test set. Unresolved-needs rate, fallback rate, cost, and qualitative spot checks are the available diagnostics.
 

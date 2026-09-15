@@ -50,6 +50,7 @@ from mast_retrieval.rag import (
 from mast_retrieval.research.config import ResearchConfig, load_research_config
 from mast_retrieval.research.contracts import (
     DocumentAudit,
+    EvidenceStatus,
     ResearchCaseResult,
     ResearchPreflight,
     ResearchRunResult,
@@ -115,6 +116,61 @@ def _sha256_file(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def _write_attempt_usage(
+    run_dir: Path,
+    *,
+    status: str,
+    budget: CostBudget,
+    cases_before: int,
+    cases_after: int,
+    starting_spent_usd: float,
+) -> None:
+    attempts_dir = run_dir / "attempts"
+    attempt_index = sum(path.is_file() for path in attempts_dir.glob("*.json")) + 1
+    payload = {
+        "schema": "mast-research-attempt-usage-v1",
+        "attempt_index": attempt_index,
+        "status": status,
+        "provider_calls": budget.provider_calls,
+        "reported_cost_usd": budget.spent_usd - starting_spent_usd,
+        "cases_before": cases_before,
+        "cases_after": cases_after,
+    }
+    _atomic_bytes(
+        attempts_dir / f"attempt-{attempt_index:04d}.json",
+        _canonical_json(payload) + b"\n",
+    )
+
+
+def _read_attempt_usage(run_dir: Path) -> dict[str, int | float]:
+    attempts: list[Mapping[str, Any]] = []
+    for path in sorted((run_dir / "attempts").glob("*.json")):
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("attempt usage artifact failed validation") from exc
+        if (
+            not isinstance(value, dict)
+            or value.get("schema") != "mast-research-attempt-usage-v1"
+            or value.get("status") not in {"complete", "failed"}
+            or type(value.get("provider_calls")) is not int
+            or value["provider_calls"] < 0
+            or not isinstance(value.get("reported_cost_usd"), (int, float))
+            or isinstance(value.get("reported_cost_usd"), bool)
+            or value["reported_cost_usd"] < 0
+        ):
+            raise ValueError("attempt usage artifact failed validation")
+        attempts.append(value)
+    return {
+        "attempt_count": len(attempts),
+        "failed_attempt_count": sum(row["status"] == "failed" for row in attempts),
+        "provider_calls": sum(int(row["provider_calls"]) for row in attempts),
+        "reported_cost_usd": sum(
+            float(row["reported_cost_usd"]) for row in attempts
+        ),
+    }
 
 
 def _reader_request_bytes(
@@ -283,6 +339,7 @@ def _validate_reader_audit(
             reader_record,
             source_bundle,
             expected_provider=config.reader.provider,
+            expected_model=config.reader.model,
             expected_reading_scope="packet",
         )
     elif source_payload is not None:
@@ -854,7 +911,11 @@ class ResearchRunner:
                 if assembly.bundle is not None:
                     answer_bundle = assembly.bundle
         generation = answerer(answer_bundle, budget)
-        answer = validate_answer(answer_bundle, generation.record.answer)
+        answer = validate_answer(
+            answer_bundle,
+            generation.record.answer,
+            allow_uncited_substantive=generation.fallback_reason is not None,
+        )
         usage_record = generation.record.usage
         documents = tuple(dict.fromkeys(row.docid for row in answer_bundle.passages))
         cited = set(answer.cited_handles)
@@ -870,6 +931,22 @@ class ResearchRunner:
             for docid in documents
         )
         insufficient = answer.exact_answer.casefold() == "insufficient evidence"
+        reader_needs = (
+            tuple(
+                dict.fromkeys(
+                    need.need
+                    for need in reader_generation.record.unresolved_needs
+                )
+            )
+            if reader_generation is not None
+            else ()
+        )
+        if insufficient or generation.fallback_reason is not None or reader_failure:
+            evidence_status: EvidenceStatus = "best_effort"
+        elif reader_needs:
+            evidence_status = "partial"
+        else:
+            evidence_status = "supported"
         usage = ResearchUsage(
             provider_calls=(
                 generation.provider_calls
@@ -920,11 +997,11 @@ class ResearchRunner:
             qid=query.qid,
             answer=answer.exact_answer,
             citations=answer.cited_handles,
-            evidence_status="best_effort" if insufficient else "supported",
+            evidence_status=evidence_status,
             unresolved_needs=(
                 ("The supplied corpus evidence was insufficient.",)
                 if insufficient
-                else ()
+                else reader_needs
             ),
             searches=(ranked.search_audit,),
             documents_read=audits,
@@ -1029,22 +1106,40 @@ class ResearchRunner:
         incomplete = tuple(query for query in queries if query.qid not in completed)
         if incomplete:
             retriever, reader, answerer = self._ensure_adapters()
-            budget = CostBudget(float(frozen["maximum_reserved_cost_usd"]))
-            for query in incomplete:
-                case, reader_audit, submission = self._run_case(
-                    query=query,
-                    retriever=retriever,
-                    reader=reader,
-                    answerer=answerer,
+            prior_attempt_usage = _read_attempt_usage(resolved_run_dir)
+            prior_spent_usd = float(prior_attempt_usage["reported_cost_usd"])
+            budget = CostBudget(
+                float(frozen["maximum_reserved_cost_usd"]),
+                spent_usd=prior_spent_usd,
+            )
+            cases_before = len(completed)
+            attempt_status = "failed"
+            try:
+                for query in incomplete:
+                    case, reader_audit, submission = self._run_case(
+                        query=query,
+                        retriever=retriever,
+                        reader=reader,
+                        answerer=answerer,
+                        budget=budget,
+                    )
+                    self._write_case(
+                        self._case_path(resolved_run_dir, query.qid),
+                        case,
+                        reader_audit=reader_audit,
+                        submission=submission,
+                    )
+                    completed[query.qid] = (case, reader_audit, submission)
+                attempt_status = "complete"
+            finally:
+                _write_attempt_usage(
+                    resolved_run_dir,
+                    status=attempt_status,
                     budget=budget,
+                    cases_before=cases_before,
+                    cases_after=len(completed),
+                    starting_spent_usd=prior_spent_usd,
                 )
-                self._write_case(
-                    self._case_path(resolved_run_dir, query.qid),
-                    case,
-                    reader_audit=reader_audit,
-                    submission=submission,
-                )
-                completed[query.qid] = (case, reader_audit, submission)
         cases = tuple(completed[query.qid][0] for query in queries)
         submissions = tuple(completed[query.qid][2] for query in queries)
         self._write_submission_files(resolved_run_dir, submissions)
@@ -1070,6 +1165,7 @@ class ResearchRunner:
                 for status in ("supported", "partial", "best_effort")
             },
             "usage": msgspec.to_builtins(result.usage),
+            "attempt_usage": _read_attempt_usage(resolved_run_dir),
             "reader_outcome_counts": {
                 outcome: sum(
                     audit is not None and audit.get("reader_outcome") == outcome

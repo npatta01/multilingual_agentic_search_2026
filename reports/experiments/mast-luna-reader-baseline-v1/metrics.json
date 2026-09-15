@@ -64,5 +64,10 @@
     "provider_calls": 2392,
     "searches": 1050
   },
+  "usage_accounting": {
+    "failed_attempts_included": false,
+    "scope": "completed_case_envelopes_only",
+    "total_provider_usage_is_lower_bound": true
+  },
   "validated_reader_rate": 0.827619
 }

@@ -43,6 +43,7 @@ READER_MODEL = LUNA_READER_MODEL
 READER_MODEL_REVISION = LUNA_READER_MODEL
 READER_PROVIDER = LUNA_READER_PROVIDER
 READER_CACHE_SCHEMA = "mast-question-aware-reader-v1"
+READER_RESULT_CACHE_SCHEMA = "mast-question-aware-reader-result-v1"
 READER_RECORD_SCHEMA = "mast-question-aware-reader-record-v1"
 READER_MAX_TOKENS = LUNA_READER_MAX_TOKENS
 READER_MAX_FACTS = 64
@@ -184,6 +185,13 @@ class ReaderGenerationResult:
     new_prompt_tokens: int = 0
     new_completion_tokens: int = 0
     new_latency_seconds: float = 0.0
+
+
+class _ReaderCachedResult(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    """Validated operation result with repair provenance for direct replay."""
+
+    record: ReaderRecord
+    repair_used: bool
 
 
 class ReaderOutputInvalid(ValueError):
@@ -652,6 +660,7 @@ def validate_reader_record(
     bundle: EvidenceBundle,
     *,
     expected_provider: str | None = None,
+    expected_model: str | None = None,
     expected_reading_scope: ReaderScope | None = None,
 ) -> None:
     """Revalidate facts, offsets, hashes, status, and request provenance."""
@@ -674,6 +683,8 @@ def validate_reader_record(
         _validate_document_batch_scope(bundle)
     if expected_provider is None:
         expected_provider = READER_PROVIDER
+    if expected_model is not None and record.model_requested != expected_model:
+        raise ValueError("reader record requested model does not match request")
     accepted_models = {record.model_requested}
     if record.model_requested == LUNA_READER_MODEL:
         accepted_models.add(LUNA_READER_MODEL_ALIAS)
@@ -886,6 +897,16 @@ def _identity(body: Mapping[str, Any], model: str) -> LLMCacheIdentity:
     )
 
 
+def _result_identity(body: Mapping[str, Any], model: str) -> LLMCacheIdentity:
+    return LLMCacheIdentity(
+        schema=READER_RESULT_CACHE_SCHEMA,
+        provider="openrouter",
+        base_url=OPENROUTER_URL,
+        model=model,
+        request={"operation_request": body},
+    )
+
+
 def _validation_error(exc: Exception) -> str:
     message = " ".join(str(exc).split())[:220]
     if "exact quote" in message:
@@ -924,8 +945,54 @@ def generate_cached_reader(
     completion_tokens = 0
     latency_seconds = 0.0
     validation_errors: list[str] = []
+    initial_body = build_reader_request(
+        bundle,
+        established_evidence=established_evidence,
+        focused_need=focused_need,
+        repair=False,
+        validation_errors=(),
+        model=model,
+        model_revision=model_revision,
+        provider=provider,
+        max_tokens=max_tokens,
+        input_price_usd_per_million=input_price_usd_per_million,
+        output_price_usd_per_million=output_price_usd_per_million,
+        reading_scope=reading_scope,
+    )
+    result_identity = _result_identity(initial_body, model)
+    try:
+        cached_result = cache.read(result_identity, _ReaderCachedResult)
+    except ArtifactStoreError:
+        warnings.warn(
+            "reader result cache read failed; proceeding with a bounded miss",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        cached_result = None
+    if cached_result is not None:
+        try:
+            validate_reader_record(
+                cached_result.record,
+                bundle,
+                expected_provider=provider,
+                expected_model=model,
+                expected_reading_scope=reading_scope,
+            )
+        except ValueError:
+            cache.store.evict_local(
+                result_identity.object_key(cache.namespace)
+            )
+        else:
+            return ReaderGenerationResult(
+                cached_result.record,
+                cache_hit=True,
+                repair_used=cached_result.repair_used,
+                provider_calls=0,
+                new_reported_cost_usd=0.0,
+                l2_published=None,
+            )
     for repair in (False, True):
-        body = build_reader_request(
+        body = initial_body if not repair else build_reader_request(
             bundle,
             established_evidence=established_evidence,
             focused_need=focused_need,
@@ -955,18 +1022,27 @@ def generate_cached_reader(
                     cached,
                     bundle,
                     expected_provider=provider,
+                    expected_model=model,
                     expected_reading_scope=reading_scope,
                 )
             except ValueError:
                 cache.store.evict_local(identity.object_key(cache.namespace))
             else:
+                try:
+                    l2_published = cache.write(
+                        result_identity,
+                        _ReaderCachedResult(record=cached, repair_used=repair),
+                        _ReaderCachedResult,
+                    )
+                except ArtifactStoreError:
+                    l2_published = False
                 return ReaderGenerationResult(
                     cached,
                     cache_hit=provider_calls == 0,
                     repair_used=repair,
                     provider_calls=provider_calls,
                     new_reported_cost_usd=reported_cost,
-                    l2_published=None,
+                    l2_published=l2_published,
                     new_prompt_tokens=prompt_tokens,
                     new_completion_tokens=completion_tokens,
                     new_latency_seconds=latency_seconds,
@@ -985,6 +1061,8 @@ def generate_cached_reader(
                 exc.reported_cost_usd = reported_cost
                 raise
         try:
+            if budget is not None:
+                budget.record_call()
             raw, latency = provider_call(body)
         except RuntimeError as exc:
             raise ReaderTransportFailure(
@@ -1047,6 +1125,7 @@ def generate_cached_reader(
                 record,
                 bundle,
                 expected_provider=provider,
+                expected_model=model,
                 expected_reading_scope=reading_scope,
             )
         except (msgspec.DecodeError, msgspec.ValidationError, ValueError) as exc:
@@ -1063,7 +1142,13 @@ def generate_cached_reader(
             continue
 
         try:
-            l2_published = cache.write(identity, record, ReaderRecord)
+            attempt_published = cache.write(identity, record, ReaderRecord)
+            result_published = cache.write(
+                result_identity,
+                _ReaderCachedResult(record=record, repair_used=repair),
+                _ReaderCachedResult,
+            )
+            l2_published = attempt_published and result_published
         except ArtifactStoreError:
             l2_published = False
         if not l2_published:
@@ -1086,6 +1171,53 @@ def generate_cached_reader(
     raise AssertionError("unreachable")
 
 
+def cache_validated_reader_result(
+    bundle: EvidenceBundle,
+    record: ReaderRecord,
+    *,
+    cache: LLMResponseCache,
+    repair_used: bool,
+    established_evidence: Sequence[ReaderFact] = (),
+    focused_need: ReaderNeed | None = None,
+    model: str = READER_MODEL,
+    model_revision: str = READER_MODEL_REVISION,
+    provider: str = READER_PROVIDER,
+    max_tokens: int = READER_MAX_TOKENS,
+    input_price_usd_per_million: float = READER_INPUT_PRICE_USD_PER_MILLION,
+    output_price_usd_per_million: float = READER_OUTPUT_PRICE_USD_PER_MILLION,
+    reading_scope: ReaderScope = "document_batch",
+) -> bool:
+    """Migrate one audited reader record into the direct operation cache."""
+
+    validate_evidence_bundle(bundle)
+    validate_reader_record(
+        record,
+        bundle,
+        expected_provider=provider,
+        expected_model=model,
+        expected_reading_scope=reading_scope,
+    )
+    initial_body = build_reader_request(
+        bundle,
+        established_evidence=established_evidence,
+        focused_need=focused_need,
+        repair=False,
+        validation_errors=(),
+        model=model,
+        model_revision=model_revision,
+        provider=provider,
+        max_tokens=max_tokens,
+        input_price_usd_per_million=input_price_usd_per_million,
+        output_price_usd_per_million=output_price_usd_per_million,
+        reading_scope=reading_scope,
+    )
+    return cache.write(
+        _result_identity(initial_body, model),
+        _ReaderCachedResult(record=record, repair_used=repair_used),
+        _ReaderCachedResult,
+    )
+
+
 __all__ = [
     "LUNA_READER_INPUT_PRICE_USD_PER_MILLION",
     "LUNA_READER_MAX_TOKENS",
@@ -1098,6 +1230,7 @@ __all__ = [
     "GPT_OSS_READER_OUTPUT_PRICE_USD_PER_MILLION",
     "GPT_OSS_READER_PROVIDER",
     "READER_CACHE_SCHEMA",
+    "READER_RESULT_CACHE_SCHEMA",
     "READER_MODEL",
     "READER_MODEL_REVISION",
     "READER_PROVIDER",
@@ -1113,6 +1246,7 @@ __all__ = [
     "ReaderTransportFailure",
     "assemble_reader_bundle",
     "build_reader_request",
+    "cache_validated_reader_result",
     "generate_cached_reader",
     "source_packet_sha256",
     "validate_evidence_bundle",

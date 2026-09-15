@@ -181,6 +181,7 @@ class CostBudget:
 
     cap_usd: float
     spent_usd: float = 0.0
+    provider_calls: int = 0
 
     def __post_init__(self) -> None:
         if (
@@ -205,6 +206,11 @@ class CostBudget:
                 spent_usd=self.spent_usd,
                 reserved_cost_usd=float(maximum_cost_usd),
             )
+
+    def record_call(self) -> None:
+        """Record one provider request immediately before transport."""
+
+        self.provider_calls += 1
 
     def charge(self, cost_usd: float, *, reserved_cost_usd: float) -> None:
         if (
@@ -352,6 +358,7 @@ def validate_answer(
     answer: Answer,
     *,
     allow_abstention: bool = True,
+    allow_uncited_substantive: bool = False,
 ) -> Answer:
     """Reject empty answers and citations outside the sealed evidence domain."""
 
@@ -385,7 +392,11 @@ def validate_answer(
             "abstention_not_allowed",
             "a best-supported exact answer is required",
         )
-    if not answer.cited_handles and not is_abstention:
+    if (
+        not answer.cited_handles
+        and not is_abstention
+        and not allow_uncited_substantive
+    ):
         raise AnswerValidationError(
             "missing_citation", "answer must cite at least one evidence handle"
         )
@@ -534,7 +545,7 @@ def _salvage_forced_answer(
     provider_calls: int,
     reported_cost_usd: float,
 ) -> GenerationRecord:
-    """Make a grounded last-resort record after two malformed forced answers."""
+    """Preserve the provider's last usable text without inventing support."""
 
     returned_model = raw.get("model")
     provider = raw.get("provider")
@@ -551,8 +562,10 @@ def _salvage_forced_answer(
         )
 
     candidate: Mapping[str, Any] = {}
+    response_text = ""
     try:
-        decoded = json.loads(_response_content(raw))
+        response_text = _response_content(raw).decode("utf-8").strip()
+        decoded = json.loads(response_text)
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
         decoded = None
     if isinstance(decoded, dict):
@@ -560,10 +573,8 @@ def _salvage_forced_answer(
 
     exact_answer = candidate.get("exact_answer")
     if not isinstance(exact_answer, str) or not exact_answer.strip():
-        exact_answer = bundle.passages[0].text
+        exact_answer = response_text or "Unable to determine from supplied evidence."
     exact_answer = exact_answer.strip()
-    if exact_answer.casefold() == "insufficient evidence":
-        exact_answer = bundle.passages[0].text.strip()
     exact_answer = exact_answer[:300].strip()
 
     explanation = candidate.get("explanation")
@@ -584,8 +595,6 @@ def _salvage_forced_answer(
             handle = _canonical_citation_handle(value)
             if handle in allowed and handle not in cited:
                 cited.append(handle)
-    if not cited:
-        cited.append(bundle.passages[0].handle)
     answer = validate_answer(
         bundle,
         Answer(
@@ -593,14 +602,19 @@ def _salvage_forced_answer(
             explanation=explanation,
             cited_handles=tuple(cited[:100]),
         ),
-        allow_abstention=False,
+        allow_abstention=True,
+        allow_uncited_substantive=True,
     )
     return GenerationRecord(
         model_requested=model,
         model_returned=str(returned_model),
         provider=str(provider),
         latency_seconds=float(latency),
-        usage={**usage, "forced_fallback_reason": validation_reason},
+        usage={
+            **usage,
+            "forced_fallback_reason": validation_reason,
+            "forced_fallback_citations_validated": bool(cited),
+        },
         answer=answer,
     )
 
@@ -663,10 +677,25 @@ def generate_cached_answer(
             )
             cached = None
         if cached is not None:
+            fallback_reason = cached.usage.get("forced_fallback_reason")
+            if not isinstance(fallback_reason, str) or not fallback_reason:
+                fallback_reason = None
+            if (
+                fallback_reason is not None
+                and cached.usage.get("forced_fallback_citations_validated") is not True
+                and cached.answer.cited_handles
+            ):
+                cached = msgspec.structs.replace(
+                    cached,
+                    answer=msgspec.structs.replace(
+                        cached.answer, cited_handles=()
+                    ),
+                )
             validated_answer = validate_answer(
                 bundle,
                 cached.answer,
-                allow_abstention=allow_abstention,
+                allow_abstention=allow_abstention or fallback_reason is not None,
+                allow_uncited_substantive=fallback_reason is not None,
             )
             if validated_answer != cached.answer:
                 cached = msgspec.structs.replace(cached, answer=validated_answer)
@@ -677,6 +706,7 @@ def generate_cached_answer(
                 provider_calls=0,
                 new_reported_cost_usd=0.0,
                 l2_published=None,
+                fallback_reason=fallback_reason,
             )
 
     for repair, body in attempts:
@@ -693,6 +723,8 @@ def generate_cached_answer(
                 exc.provider_calls = provider_calls
                 exc.reported_cost_usd = reported_cost
                 raise
+        if budget is not None:
+            budget.record_call()
         raw, latency = provider_call(body)
         provider_calls += 1
         try:
@@ -792,7 +824,7 @@ def generate_cached_answer(
                         l2_published = False
                     warnings.warn(
                         "answer provider exhausted structured repairs; using a "
-                        "grounded forced-answer fallback",
+                        "best-effort forced-answer fallback",
                         RuntimeWarning,
                         stacklevel=2,
                     )
@@ -822,7 +854,14 @@ def build_submission_record(
 ) -> dict[str, Any]:
     """Map a valid answer into one honest one-round organizer record."""
 
-    answer = validate_answer(bundle, generation.answer)
+    forced_fallback_reason = generation.usage.get("forced_fallback_reason")
+    answer = validate_answer(
+        bundle,
+        generation.answer,
+        allow_uncited_substantive=(
+            isinstance(forced_fallback_reason, str) and bool(forced_fallback_reason)
+        ),
+    )
     handle_to_docid = {row.handle: row.docid for row in bundle.passages}
     cited_docids = list(
         dict.fromkeys(
