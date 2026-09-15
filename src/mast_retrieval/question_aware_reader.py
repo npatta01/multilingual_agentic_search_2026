@@ -23,6 +23,7 @@ from mast_retrieval.rag import (
 )
 
 LUNA_READER_MODEL = "openai/gpt-5.6-luna-20260709"
+LUNA_READER_MODEL_ALIAS = "openai/gpt-5.6-luna"
 LUNA_READER_PROVIDER = "OpenAI"
 LUNA_READER_MAX_TOKENS = 65_536
 LUNA_READER_INPUT_PRICE_USD_PER_MILLION = 0.20
@@ -198,7 +199,11 @@ class ReaderOutputInvalid(ValueError):
         latency_seconds: float,
         validation_errors: tuple[str, ...],
     ) -> None:
-        super().__init__("reader provider returned two invalid responses")
+        detail = "; ".join(validation_errors)
+        super().__init__(
+            "reader provider returned two invalid responses"
+            + (f": {detail}" if detail else "")
+        )
         self.provider_calls = provider_calls
         self.reported_cost_usd = reported_cost_usd
         self.prompt_tokens = prompt_tokens
@@ -655,9 +660,12 @@ def validate_reader_record(
         _validate_document_batch_scope(bundle)
     if expected_provider is None:
         expected_provider = READER_PROVIDER
+    accepted_models = {record.model_requested}
+    if record.model_requested == LUNA_READER_MODEL:
+        accepted_models.add(LUNA_READER_MODEL_ALIAS)
     if (
         record.provider != expected_provider
-        or record.model_returned != record.model_requested
+        or record.model_returned not in accepted_models
     ):
         raise ValueError("reader record model provenance is invalid")
     if not math.isfinite(record.latency_seconds) or record.latency_seconds < 0:
@@ -1000,7 +1008,10 @@ def generate_cached_reader(
                 unresolved_needs = decoded_packet.unresolved_needs
             returned_model = raw.get("model")
             returned_provider = raw.get("provider")
-            if returned_model != model or returned_provider != provider:
+            accepted_models = {model}
+            if model == LUNA_READER_MODEL:
+                accepted_models.add(LUNA_READER_MODEL_ALIAS)
+            if returned_model not in accepted_models or returned_provider != provider:
                 raise ValueError("reader provider returned unexpected provenance")
             facts = _materialize_reader_facts(facts_payload, bundle)
             record = ReaderRecord(

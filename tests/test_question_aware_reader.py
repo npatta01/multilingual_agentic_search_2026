@@ -80,7 +80,7 @@ def source_bundle() -> EvidenceBundle:
 
 def provider_response(content: dict[str, object]) -> dict[str, object]:
     return {
-        "model": READER_MODEL,
+        "model": "openai/gpt-5.6-luna",
         "provider": READER_PROVIDER,
         "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.01},
         "choices": [
