@@ -9,6 +9,7 @@ from mast_retrieval.question_aware_reader import (
     READER_RECORD_SCHEMA,
     ReaderFact,
     ReaderGenerationResult,
+    ReaderOutputInvalid,
     ReaderRecord,
     ReaderSpan,
     source_packet_sha256,
@@ -152,6 +153,44 @@ class _Answerer:
         )
 
 
+class _RawAnswerer(_Answerer):
+    def __call__(self, bundle: EvidenceBundle, _budget: CostBudget) -> GenerationResult:
+        self.inputs.append(bundle)
+        return GenerationResult(
+            record=GenerationRecord(
+                model_requested="openai/gpt-5.6-luna-20260709",
+                model_returned="openai/gpt-5.6-luna",
+                provider="OpenAI",
+                latency_seconds=0.1,
+                usage={"prompt_tokens": 50, "completion_tokens": 10, "cost": 0.002},
+                answer=Answer(
+                    exact_answer="best supported answer",
+                    explanation="The highest-ranked raw passage supplies it.",
+                    cited_handles=("DOC_001",),
+                ),
+            ),
+            cache_hit=False,
+            repair_used=False,
+            provider_calls=1,
+            new_reported_cost_usd=0.002,
+            l2_published=True,
+        )
+
+
+class _InvalidReader:
+    def __call__(
+        self, _bundle: EvidenceBundle, _budget: CostBudget
+    ) -> ReaderGenerationResult:
+        raise ReaderOutputInvalid(
+            provider_calls=2,
+            reported_cost_usd=0.02,
+            prompt_tokens=200,
+            completion_tokens=40,
+            latency_seconds=0.4,
+            validation_errors=("exact_quote_not_found: match_count=0",),
+        )
+
+
 def test_v1_reads_all_fifty_passages_once_then_calls_luna_ag_once() -> None:
     config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
     reader = _Reader()
@@ -236,3 +275,58 @@ def test_v1_run_writes_and_replays_reader_audit_and_submission(
     assert replay.run(query_source=query_source, run_dir=run_dir) == expected
     assert len(reader.inputs) == 1
     assert len(answerer.inputs) == 1
+
+
+def test_v1_uses_audited_raw_fallback_after_two_invalid_reader_outputs(
+    tmp_path: Path,
+) -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    answerer = _RawAnswerer()
+    research = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=_InvalidReader(),
+        answerer=answerer,
+        cache_identity="test-cache",
+    )
+    question = "Welche Person war beteiligt?"
+    query = SelectedQuery("de-58", "de", question, _sha(question))
+
+    result, audit, submission = research._run_case(
+        query=query,
+        retriever=_Retriever(),
+        reader=_InvalidReader(),
+        answerer=answerer,
+        budget=CostBudget(10),
+    )
+
+    assert len(answerer.inputs) == 1
+    assert len(answerer.inputs[0].passages) == 50
+    assert answerer.inputs[0].passages[0].handle == "DOC_001"
+    assert result.answer == "best supported answer"
+    assert result.usage.provider_calls == 3
+    assert result.usage.cost_usd == 0.022
+    assert audit is not None
+    assert audit["reader_outcome"] == "invalid_output_raw_fallback"
+    assert audit["reader_record"] is None
+    assert audit["validation_errors"] == [
+        "exact_quote_not_found: match_count=0"
+    ]
+    assert submission["tool_call_counts"] == {"search": 1}
+
+    case_path = tmp_path / "de-58.json"
+    research._write_case(
+        case_path,
+        result,
+        reader_audit=audit,
+        submission=submission,
+    )
+    replayed, replayed_audit, replayed_submission = research._read_case(
+        case_path,
+        config=config,
+    )
+    assert replayed == result
+    assert replayed_audit is not None
+    assert replayed_audit["reader_outcome"] == "invalid_output_raw_fallback"
+    assert replayed_audit["source_packet_sha256"] == audit["source_packet_sha256"]
+    assert replayed_submission == submission

@@ -20,6 +20,7 @@ from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.llm_cache import LLMResponseCache
 from mast_retrieval.question_aware_reader import (
     ReaderGenerationResult,
+    ReaderOutputInvalid,
     ReaderRecord,
     assemble_reader_bundle,
     build_reader_request,
@@ -199,6 +200,8 @@ def _validate_reader_audit(
         "request_bytes",
         "request_byte_budget",
         "reader_record",
+        "reader_outcome",
+        "validation_errors",
         "assembled_bundle",
         "reader_usage",
         "answer_usage",
@@ -208,6 +211,18 @@ def _validate_reader_audit(
         raise ValueError("reader audit is invalid")
     if config.reader is None:
         raise ValueError("reader audit has no reader configuration")
+    reader_outcome = audit["reader_outcome"]
+    validation_errors = audit["validation_errors"]
+    if reader_outcome not in {"validated", "invalid_output_raw_fallback"}:
+        raise ValueError("reader audit outcome is invalid")
+    if not isinstance(validation_errors, list) or any(
+        not isinstance(value, str) or not value for value in validation_errors
+    ):
+        raise ValueError("reader audit validation errors are invalid")
+    if reader_outcome == "validated" and validation_errors:
+        raise ValueError("validated reader audit cannot contain validation errors")
+    if reader_outcome == "invalid_output_raw_fallback" and not validation_errors:
+        raise ValueError("reader fallback audit requires validation errors")
     source_payload = audit["reader_record"]
     assembled_payload = audit["assembled_bundle"]
     try:
@@ -248,18 +263,21 @@ def _validate_reader_audit(
         raise ValueError("reader audit request byte count is invalid")
     if audit["request_byte_budget"] != config.reader.request_byte_budget:
         raise ValueError("reader audit request budget is invalid")
-    try:
-        reader_record = msgspec.json.decode(
-            _canonical_json(source_payload), type=ReaderRecord
+    if reader_outcome == "validated":
+        try:
+            reader_record = msgspec.json.decode(
+                _canonical_json(source_payload), type=ReaderRecord
+            )
+        except (TypeError, ValueError, msgspec.DecodeError, msgspec.ValidationError):
+            raise ValueError("reader audit record is invalid") from None
+        validate_reader_record(
+            reader_record,
+            source_bundle,
+            expected_provider=config.reader.provider,
+            expected_reading_scope="packet",
         )
-    except (TypeError, ValueError, msgspec.DecodeError, msgspec.ValidationError):
-        raise ValueError("reader audit record is invalid") from None
-    validate_reader_record(
-        reader_record,
-        source_bundle,
-        expected_provider=config.reader.provider,
-        expected_reading_scope="packet",
-    )
+    elif source_payload is not None:
+        raise ValueError("reader fallback audit cannot contain a reader record")
     if assembled_payload is not None:
         try:
             assembled_bundle = msgspec.json.decode(
@@ -270,6 +288,11 @@ def _validate_reader_audit(
         validate_evidence_bundle(assembled_bundle)
         if assembled_bundle.qid != source_bundle.qid:
             raise ValueError("reader audit assembled bundle has wrong qid")
+        if (
+            reader_outcome == "invalid_output_raw_fallback"
+            and assembled_bundle != source_bundle
+        ):
+            raise ValueError("reader fallback audit must retain the raw source bundle")
     for field in ("reader_usage", "answer_usage"):
         usage = audit[field]
         if not isinstance(usage, dict):
@@ -799,23 +822,28 @@ class ResearchRunner:
             passage_limit=self.config.reranking.answer_passages,
         )
         reader_generation: ReaderGenerationResult | None = None
+        reader_failure: ReaderOutputInvalid | None = None
         answer_bundle = bundle
         if self.config.mode == "luna_reader_rag":
             if reader is None:
                 raise ValueError("luna_reader_rag reader adapter is unavailable")
-            reader_generation = reader(bundle, budget)
-            if reader_generation.record.qid != query.qid:
-                raise ValueError("reader result does not match the selected query")
+            try:
+                reader_generation = reader(bundle, budget)
+            except ReaderOutputInvalid as exc:
+                reader_failure = exc
+            else:
+                if reader_generation.record.qid != query.qid:
+                    raise ValueError("reader result does not match the selected query")
 
-            assembly = assemble_reader_bundle(
-                bundle,
-                reader_generation.record,
-                expected_provider=self.config.reader.provider
-                if self.config.reader is not None
-                else None,
-            )
-            if assembly.bundle is not None:
-                answer_bundle = assembly.bundle
+                assembly = assemble_reader_bundle(
+                    bundle,
+                    reader_generation.record,
+                    expected_provider=self.config.reader.provider
+                    if self.config.reader is not None
+                    else None,
+                )
+                if assembly.bundle is not None:
+                    answer_bundle = assembly.bundle
         generation = answerer(answer_bundle, budget)
         answer = validate_answer(answer_bundle, generation.record.answer)
         usage_record = generation.record.usage
@@ -837,6 +865,7 @@ class ResearchRunner:
             provider_calls=(
                 generation.provider_calls
                 + (reader_generation.provider_calls if reader_generation else 0)
+                + (reader_failure.provider_calls if reader_failure else 0)
             ),
             cache_hits=(
                 int(generation.cache_hit)
@@ -845,10 +874,12 @@ class ResearchRunner:
             prompt_tokens=(
                 _usage_int(usage_record, "prompt_tokens")
                 + (reader_generation.new_prompt_tokens if reader_generation else 0)
+                + (reader_failure.prompt_tokens if reader_failure else 0)
             ),
             completion_tokens=(
                 _usage_int(usage_record, "completion_tokens")
                 + (reader_generation.new_completion_tokens if reader_generation else 0)
+                + (reader_failure.completion_tokens if reader_failure else 0)
             ),
             latency_ms=(
                 ranked.search_audit.latency_ms
@@ -856,6 +887,11 @@ class ResearchRunner:
                 + (
                     max(0, round(reader_generation.new_latency_seconds * 1000))
                     if reader_generation
+                    else 0
+                )
+                + (
+                    max(0, round(reader_failure.latency_seconds * 1000))
+                    if reader_failure
                     else 0
                 )
             ),
@@ -866,6 +902,7 @@ class ResearchRunner:
                     if reader_generation
                     else 0.0
                 )
+                + (reader_failure.reported_cost_usd if reader_failure else 0.0)
             ),
             searches=1,
             documents=len(documents),
@@ -896,10 +933,31 @@ class ResearchRunner:
         )
         validate_submission_record(submission)
         audit = None
-        if reader_generation is not None:
+        if reader_generation is not None or reader_failure is not None:
             reader_config = self.config.reader
             if reader_config is None:
                 raise ValueError("reader result has no reader configuration")
+            if reader_generation is not None:
+                reader_record = msgspec.to_builtins(reader_generation.record)
+                reader_outcome = "validated"
+                validation_errors: list[str] = []
+                reader_calls = reader_generation.provider_calls
+                reader_cache_hit = reader_generation.cache_hit
+                reader_prompt_tokens = reader_generation.new_prompt_tokens
+                reader_completion_tokens = reader_generation.new_completion_tokens
+                reader_latency_seconds = reader_generation.new_latency_seconds
+                reader_cost_usd = reader_generation.new_reported_cost_usd
+            else:
+                assert reader_failure is not None
+                reader_record = None
+                reader_outcome = "invalid_output_raw_fallback"
+                validation_errors = list(reader_failure.validation_errors)
+                reader_calls = reader_failure.provider_calls
+                reader_cache_hit = False
+                reader_prompt_tokens = reader_failure.prompt_tokens
+                reader_completion_tokens = reader_failure.completion_tokens
+                reader_latency_seconds = reader_failure.latency_seconds
+                reader_cost_usd = reader_failure.reported_cost_usd
             request_bytes = _reader_request_bytes(
                 bundle,
                 model=reader_config.model,
@@ -915,17 +973,20 @@ class ResearchRunner:
                 "input_passage_count": len(bundle.passages),
                 "request_bytes": request_bytes,
                 "request_byte_budget": reader_config.request_byte_budget,
-                "reader_record": msgspec.to_builtins(reader_generation.record),
+                "reader_record": reader_record,
+                "reader_outcome": reader_outcome,
+                "validation_errors": validation_errors,
                 "assembled_bundle": msgspec.to_builtins(answer_bundle),
                 "reader_usage": {
-                    "provider_calls": reader_generation.provider_calls,
-                    "cache_hit": reader_generation.cache_hit,
-                    "prompt_tokens": reader_generation.new_prompt_tokens,
-                    "completion_tokens": reader_generation.new_completion_tokens,
+                    "provider_calls": reader_calls,
+                    "cache_hit": reader_cache_hit,
+                    "prompt_tokens": reader_prompt_tokens,
+                    "completion_tokens": reader_completion_tokens,
                     "latency_ms": max(
-                        0, round(reader_generation.new_latency_seconds * 1000)
+                        0,
+                        round(reader_latency_seconds * 1000),
                     ),
-                    "cost_usd": reader_generation.new_reported_cost_usd,
+                    "cost_usd": reader_cost_usd,
                 },
                 "answer_usage": {
                     "provider_calls": generation.provider_calls,
@@ -999,6 +1060,15 @@ class ResearchRunner:
                 for status in ("supported", "partial", "best_effort")
             },
             "usage": msgspec.to_builtins(result.usage),
+            "reader_outcome_counts": {
+                outcome: sum(
+                    audit is not None and audit.get("reader_outcome") == outcome
+                    for _, audit, _ in completed.values()
+                )
+                for outcome in ("validated", "invalid_output_raw_fallback")
+            }
+            if self.config.mode == "luna_reader_rag"
+            else {},
         }
         _atomic_bytes(
             resolved_run_dir / "summary.json",
