@@ -175,6 +175,23 @@ def test_materialized_fact_preserves_source_hash_and_offsets() -> None:
     assert source.passages[1].text[span.start_char : span.end_char] == quote
 
 
+def test_unique_exact_quote_ignores_one_based_occurrence_label() -> None:
+    source = source_bundle()
+    quote = "Passage 1 says Ada supplied 1 kg in 1843, excluding the battery."
+
+    facts = _materialize_reader_facts(
+        (
+            _ReaderFactPayload(
+                "Ada supplied 1 kg in 1843, excluding the battery.",
+                (_ReaderSpanPayload("P_001", quote, 1),),
+            ),
+        ),
+        source,
+    )
+
+    assert facts[0].spans[0].start_char == 0
+
+
 def test_cached_generation_calls_openai_once_then_reads_validated_record() -> None:
     source = source_bundle()
     cache = LLMResponseCache(MemoryStore(), namespace="reader-v1-test")

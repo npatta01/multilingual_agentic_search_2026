@@ -386,7 +386,14 @@ def _response_schema(
                 "minLength": 1,
                 "maxLength": READER_MAX_QUOTE_CHARS,
             },
-            "occurrence": {"type": "integer", "minimum": 0},
+            "occurrence": {
+                "type": "integer",
+                "minimum": 0,
+                "description": (
+                    "Zero-based index among exact matches in this passage; use 0 "
+                    "when the quote occurs once."
+                ),
+            },
         },
     }
     fact_schema: dict[str, Any] = {
@@ -581,12 +588,19 @@ def _materialize_reader_facts(
             if type(raw_span.occurrence) is not int or raw_span.occurrence < 0:
                 raise ValueError("reader quote occurrence is invalid")
             occurrences = _exact_occurrences(source.text, quote)
-            if raw_span.occurrence >= len(occurrences):
+            if not occurrences:
                 raise ValueError(
-                    "reader exact quote was not found at requested occurrence "
-                    "[exact_quote_not_found]"
+                    "reader exact quote is not a source substring "
+                    "[exact_quote_not_found match_count=0]"
                 )
-            start = occurrences[raw_span.occurrence]
+            occurrence = 0 if len(occurrences) == 1 else raw_span.occurrence
+            if occurrence >= len(occurrences):
+                raise ValueError(
+                    "reader quote occurrence is out of zero-based range "
+                    f"[occurrence={raw_span.occurrence} "
+                    f"match_count={len(occurrences)}]"
+                )
+            start = occurrences[occurrence]
             end = start + len(quote)
             span_key = (source.passage_id, start, end)
             if span_key in seen_spans:
