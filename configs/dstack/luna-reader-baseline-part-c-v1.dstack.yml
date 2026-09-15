@@ -47,12 +47,13 @@ resources:
   cpu: 8..
   gpu:
     vendor: nvidia
-    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    name: [A6000, L40, L40S, RTX6000Ada, A100]
     count: 1
     memory: 48GB..
   memory: 48GB..
   disk: 100GB
 backends: [runpod]
+regions: [EU-SE-1]
 spot_policy: on-demand
 max_price: 1.00
 retry:
