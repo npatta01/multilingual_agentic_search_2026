@@ -1,0 +1,77 @@
+experiment:
+  id: mast-luna-reader-baseline-v1
+  run_date: 2026-09-15
+  status: running
+  tracks: [multilingual, indic]
+  languages: [ar, bn, cy, de, en, es, fi, fr, gu, hi, kn, ml, or, pa, ru, sw, ta, te, th, ur, zh]
+  hypothesis: A question-aware Luna reader over the native query's top 50 reranked passages gives a stronger single-search baseline than sending raw passages directly to the answer generator.
+
+data:
+  multilingual_query_dataset: mast-benchmark/multilingual-queries-2026
+  multilingual_query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  indic_query_dataset: mast-benchmark/indic-queries-2026
+  indic_query_revision: 8136627a451329a860ecde6a67029136c4233f4f
+  selected_query_union_count: 1050
+  private_query_source_sha256: ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  index_inputs_sha256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
+
+system:
+  code_revision: f0f42ff84523ec33ccfc5db3973e0bb5ab0bc3ae
+  retrieval_query: untouched_native_language_question
+  candidate_documents: 500
+  candidate_passages: 500
+  answer_passages: 50
+  embedding_model: Qwen/Qwen3-Embedding-8B
+  embedding_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B
+  reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  reader_model: openai/gpt-5.6-luna-20260709
+  reader_calls_per_case: 1
+  answer_model: openai/gpt-5.6-luna-20260709
+  answer_calls_per_case: 1
+  followup_searches: 0
+  config_paths:
+    - configs/research/luna-baseline-part-a.toml
+    - configs/research/luna-baseline-part-b.toml
+    - configs/research/luna-baseline-part-c.toml
+
+canary:
+  query_count: 4
+  pipeline_completed: 4
+  provider_calls: 9
+  model_cost_usd: 0.10930245
+  compute_cost_usd: 0.0919
+  manually_fully_resolved: 2
+  manually_unresolved_target: 2
+  manually_verified_wrong: 1
+
+artifacts:
+  canary_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-canary-v1/output
+  partition_private_uris:
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-a-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-b-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-part-c-v1/output
+  submission_candidate: null
+
+metrics:
+  completed_cases: null
+  validated_reader_rate: null
+  raw_fallback_rate: null
+  unresolved_need_rate: null
+  mean_provider_calls: null
+
+cost:
+  model_usd: null
+  compute_usd: null
+
+decision:
+  outcome: running
+  evidence: The canary validates the implementation and reveals target-evidence misses that motivate a separate follow-up retrieval arm.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false
