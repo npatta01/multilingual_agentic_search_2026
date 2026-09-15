@@ -1,0 +1,39 @@
+schema = "mast-research-v1"
+mode = "luna_reader_rag"
+
+[queries]
+qids = ["gu-553", "gu-560", "gu-58", "gu-582", "gu-618", "gu-679", "gu-684", "gu-720", "gu-798", "gu-865", "gu-894", "gu-942", "gu-943", "gu-963", "gu-968"]
+
+[retrieval]
+original_query_required = true
+candidate_documents = 500
+passages_per_document = 8
+
+[models]
+embedding = "Qwen/Qwen3-Embedding-8B"
+embedding_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+reranker = "Qwen/Qwen3-Reranker-0.6B"
+reranker_revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+answer = "openai/gpt-5.6-luna-20260709"
+
+[reranking]
+candidate_passages = 500
+answer_passages = 50
+
+[reader]
+model = "openai/gpt-5.6-luna-20260709"
+revision = "openai/gpt-5.6-luna-20260709"
+provider = "OpenAI"
+request_byte_budget = 1000000
+max_tokens = 65536
+
+[answer]
+language = "en"
+require_citations = true
+always_return_answer = true
+allow_live_web = false
+allow_parametric_knowledge = false
+
+[artifacts]
+private = true
+index_inputs = "artifacts/private/research-input/index-inputs.json"
