@@ -53,7 +53,6 @@ resources:
   memory: 48GB..
   disk: 100GB
 backends: [runpod]
-regions: [EU-SE-1]
 spot_policy: on-demand
 max_price: 1.00
 retry:
