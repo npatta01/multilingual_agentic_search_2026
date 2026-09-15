@@ -1,0 +1,39 @@
+schema = "mast-research-v1"
+mode = "luna_reader_rag"
+
+[queries]
+qids = ["fi-354", "fi-362", "fi-366", "fi-371", "fi-391", "fi-408", "fi-464", "fi-469", "fi-50", "fi-52", "fi-549", "fi-55", "fi-553", "fi-560", "fi-58", "fi-582", "fi-618", "fi-679", "fi-684", "fi-720", "fi-798", "fi-865", "fi-894", "fi-942", "fi-943", "fi-963", "fi-968", "fr-10", "fr-1025", "fr-1037", "fr-1073", "fr-1105", "fr-1110", "fr-1135", "fr-1174", "fr-1182", "fr-1184", "fr-1208", "fr-1212", "fr-1264", "fr-149", "fr-156", "fr-159", "fr-166", "fr-174", "fr-186", "fr-235", "fr-255", "fr-262", "fr-320", "fr-354", "fr-362", "fr-366", "fr-371", "fr-391", "fr-408", "fr-464", "fr-469", "fr-50", "fr-52", "fr-549", "fr-55", "fr-553", "fr-560", "fr-58", "fr-582", "fr-618", "fr-679", "fr-684", "fr-720", "fr-798", "fr-865", "fr-894", "fr-942", "fr-943", "fr-963", "fr-968", "gu-10", "gu-1025", "gu-1037", "gu-1073", "gu-1105", "gu-1110", "gu-1135", "gu-1174", "gu-1182", "gu-1184", "gu-1208", "gu-1212", "gu-1264", "gu-149", "gu-156", "gu-159", "gu-166", "gu-174", "gu-186", "gu-235", "gu-255", "gu-262", "gu-320", "gu-354", "gu-362", "gu-366", "gu-371", "gu-391", "gu-408", "gu-464", "gu-469", "gu-50", "gu-52", "gu-549", "gu-55", "gu-553", "gu-560", "gu-58", "gu-582", "gu-618", "gu-679", "gu-684", "gu-720", "gu-798", "gu-865", "gu-894", "gu-942", "gu-943", "gu-963", "gu-968"]
+
+[retrieval]
+original_query_required = true
+candidate_documents = 500
+passages_per_document = 8
+
+[models]
+embedding = "Qwen/Qwen3-Embedding-8B"
+embedding_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+reranker = "Qwen/Qwen3-Reranker-0.6B"
+reranker_revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+answer = "openai/gpt-5.6-luna-20260709"
+
+[reranking]
+candidate_passages = 500
+answer_passages = 50
+
+[reader]
+model = "openai/gpt-5.6-luna-20260709"
+revision = "openai/gpt-5.6-luna-20260709"
+provider = "OpenAI"
+request_byte_budget = 440000
+max_tokens = 65536
+
+[answer]
+language = "en"
+require_citations = true
+always_return_answer = true
+allow_live_web = false
+allow_parametric_knowledge = false
+
+[artifacts]
+private = true
+index_inputs = "artifacts/private/research-input/index-inputs.json"
