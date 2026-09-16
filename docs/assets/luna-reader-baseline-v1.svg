@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1200 1800" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2160" viewBox="0 0 1200 2160" role="img" aria-labelledby="title desc">
   <title id="title">MAST Luna reader baseline V1</title>
-  <desc id="desc">A vertical infographic showing one independent native-language query flowing through dense retrieval, passage reranking, a question-aware Luna reader, evidence validation, Luna answer generation, and an English answer. It also shows the raw-passage fallback, measured results, the corrected V2 artifact, and the proposed targeted follow-up arm.</desc>
+  <desc id="desc">A vertical infographic showing one independent native-language query flowing through dense retrieval, passage reranking, a question-aware Luna reader with one permitted repair, Luna answer generation, and an English answer. It distinguishes 755 fact-producing reader records from 295 raw-passage answer inputs, qualifies reader validation and unresolved needs, records the corrected V2 artifact, and labels the proposed targeted follow-up arm as unexecuted.</desc>
   <defs>
     <linearGradient id="header" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#102A43"/>
@@ -26,7 +26,7 @@
     </marker>
     <style>
       .font { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-      .title { font-size: 48px; font-weight: 750; letter-spacing: -1px; }
+      .title { font-size: 42px; font-weight: 750; letter-spacing: -1px; }
       .subtitle { font-size: 23px; font-weight: 450; }
       .section { font-size: 28px; font-weight: 750; fill: #102A43; }
       .body { font-size: 21px; font-weight: 450; fill: #334E68; }
@@ -38,12 +38,12 @@
     </style>
   </defs>
 
-  <rect width="1200" height="1800" fill="#F6F8FB"/>
+  <rect width="1200" height="2120" fill="#F6F8FB"/>
   <rect width="1200" height="205" fill="url(#header)"/>
   <g class="font">
     <rect x="70" y="40" width="310" height="38" rx="19" fill="#D9E8FF" opacity="0.98"/>
     <text x="225" y="65" text-anchor="middle" font-size="15" font-weight="800" fill="#174EA6" letter-spacing="1.1">EXECUTED BASELINE V1</text>
-    <text x="70" y="132" class="title" fill="white">One query. One reader. One answer.</text>
+    <text x="70" y="132" class="title" fill="white">One original query. Read the packet. Return an answer.</text>
     <text x="70" y="174" class="subtitle" fill="#D9E8FF">MAST multilingual retrieval • corrected submission artifact V2</text>
 
     <g transform="translate(70 232)" filter="url(#shadow)">
@@ -73,87 +73,96 @@
     <line x1="600" y1="512" x2="600" y2="550" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
 
     <g transform="translate(70 562)" filter="url(#shadow)">
-      <rect width="1060" height="194" rx="22" fill="white" stroke="#CAD8E6"/>
+      <rect width="1060" height="220" rx="22" fill="white" stroke="#CAD8E6"/>
       <circle cx="58" cy="58" r="28" fill="#2457A6"/>
       <text x="58" y="59" class="number">2</text>
       <text x="108" y="48" class="section">Retrieve broadly, then rank passages</text>
-      <text x="108" y="82" class="body">The fixed English corpus is already indexed as passages.</text>
+      <text x="108" y="82" class="small">Rank documents by their best dense passage; retain up to 8 passages per document.</text>
+      <text x="108" y="106" class="small">Globally select the best 500 retained passages, rerank them, and keep 50.</text>
 
-      <g transform="translate(108 111)">
-        <rect width="393" height="58" rx="14" fill="#EEF6FF"/>
+      <g transform="translate(108 132)">
+        <rect width="393" height="64" rx="14" fill="#EEF6FF"/>
         <text x="22" y="26" class="tiny">QWEN3 EMBEDDING 8B</text>
-        <text x="22" y="47" class="small">dense top 500 documents</text>
+        <text x="22" y="49" class="small">dense top 500 documents</text>
       </g>
-      <path d="M520 140 h54" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
-      <g transform="translate(594 111)">
-        <rect width="394" height="58" rx="14" fill="#EEF6FF"/>
+      <path d="M520 164 h54" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
+      <g transform="translate(594 132)">
+        <rect width="394" height="64" rx="14" fill="#EEF6FF"/>
         <text x="22" y="26" class="tiny">QWEN3 RERANKER 0.6B</text>
-        <text x="22" y="47" class="small">rank 500 passages → keep top 50</text>
+        <text x="22" y="49" class="small">rerank 500 passages → keep top 50</text>
       </g>
     </g>
 
-    <line x1="600" y1="756" x2="600" y2="794" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
+    <line x1="600" y1="782" x2="600" y2="820" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
 
-    <g transform="translate(70 806)" filter="url(#shadow)">
-      <rect width="1060" height="252" rx="22" fill="url(#reader)" stroke="#8CB4E8" stroke-width="2"/>
+    <g transform="translate(70 832)" filter="url(#shadow)">
+      <rect width="1060" height="300" rx="22" fill="url(#reader)" stroke="#8CB4E8" stroke-width="2"/>
       <circle cx="58" cy="58" r="28" fill="#2457A6"/>
       <text x="58" y="59" class="number">3</text>
       <text x="108" y="48" class="section">Question-aware Luna reader</text>
-      <text x="108" y="82" class="body">Reads the full question and all 50 passages together in one large-context call.</text>
+      <rect x="760" y="24" width="228" height="31" rx="15" fill="#D9E8FF"/>
+      <text x="874" y="45" text-anchor="middle" font-size="14" font-weight="750" fill="#174EA6">348 second new reader calls</text>
+      <text x="108" y="79" class="body">Reads the full question and all 50 complete passages together.</text>
+      <text x="108" y="104" class="small">One repair is allowed; 348 cases made two new reader calls.</text>
 
-      <g transform="translate(108 112)">
+      <g transform="translate(108 120)">
         <rect width="398" height="72" rx="15" fill="white"/>
         <text x="21" y="29" class="tiny">INPUT</text>
         <text x="21" y="55" class="small">question + ranked passage packet</text>
       </g>
-      <path d="M525 148 h48" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
-      <g transform="translate(593 112)">
+      <path d="M525 156 h48" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
+      <g transform="translate(593 120)">
         <rect width="395" height="72" rx="15" fill="white"/>
         <text x="21" y="29" class="tiny">OUTPUT</text>
-        <text x="21" y="55" class="small">cited facts + unresolved needs</text>
+        <text x="21" y="55" font-size="16" font-weight="500" fill="#486581">source-anchored facts + optional needs</text>
       </g>
 
-      <g transform="translate(108 201)">
-        <rect width="310" height="34" rx="17" fill="#DDF5E8"/>
-        <circle cx="18" cy="17" r="6" fill="#16845B"/>
-        <text x="34" y="23" font-size="16" font-weight="700" fill="#116149">869 validated packets</text>
+      <g transform="translate(108 204)">
+        <rect width="470" height="42" rx="18" fill="#DDF5E8"/>
+        <circle cx="18" cy="21" r="6" fill="#16845B"/>
+        <text x="34" y="19" font-size="15" font-weight="750" fill="#116149">869 valid reader records</text>
+        <text x="34" y="35" font-size="13" font-weight="600" fill="#116149">755 with facts • 114 without facts</text>
       </g>
-      <g transform="translate(438 201)">
-        <rect width="395" height="34" rx="17" fill="#FFF0D6"/>
-        <circle cx="18" cy="17" r="6" fill="#C77800"/>
-        <text x="34" y="23" font-size="16" font-weight="700" fill="#925700">181 raw top-50 fallbacks</text>
+      <g transform="translate(598 204)">
+        <rect width="390" height="42" rx="18" fill="#FFF0D6"/>
+        <circle cx="18" cy="21" r="6" fill="#C77800"/>
+        <text x="34" y="19" font-size="15" font-weight="750" fill="#925700">181 invalid reader records</text>
+        <text x="34" y="35" font-size="13" font-weight="600" fill="#925700">after the permitted repair</text>
       </g>
-      <text x="852" y="224" class="tiny">one repair allowed</text>
+      <rect x="108" y="258" width="880" height="28" rx="14" fill="#FFFFFF" opacity="0.94"/>
+      <text x="548" y="277" text-anchor="middle" font-size="15" font-weight="700" fill="#334E68">Answer input: 755 reader-fact bundles • 295 raw top-50 packets (114 + 181)</text>
     </g>
 
-    <line x1="600" y1="1058" x2="600" y2="1096" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
+    <line x1="600" y1="1132" x2="600" y2="1170" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
 
-    <g transform="translate(70 1108)" filter="url(#shadow)">
-      <rect width="1060" height="157" rx="22" fill="white" stroke="#CAD8E6"/>
+    <g transform="translate(70 1182)" filter="url(#shadow)">
+      <rect width="1060" height="220" rx="22" fill="white" stroke="#CAD8E6"/>
       <circle cx="58" cy="58" r="28" fill="#2457A6"/>
       <text x="58" y="59" class="number">4</text>
       <text x="108" y="48" class="section">Luna answer generator</text>
-      <text x="108" y="82" class="body">Uses validated evidence; receives the raw top-50 packet only when reader validation fails.</text>
+      <text x="108" y="82" class="body">Uses extracted facts in 755 cases and the raw top-50 packet in 295 cases.</text>
       <rect x="108" y="105" width="329" height="32" rx="16" fill="#EAF7F0"/>
-      <text x="272" y="127" text-anchor="middle" font-size="16" font-weight="700" fill="#116149">concise English exact answer</text>
+      <text x="272" y="127" text-anchor="middle" font-size="16" font-weight="700" fill="#116149">English exact answer requested</text>
       <rect x="453" y="105" width="255" height="32" rx="16" fill="#EFF5FF"/>
-      <text x="580" y="127" text-anchor="middle" font-size="16" font-weight="700" fill="#174EA6">corpus citations</text>
+      <text x="580" y="127" text-anchor="middle" font-size="15" font-weight="700" fill="#174EA6">citations; 6 V2 uncited</text>
       <rect x="724" y="105" width="264" height="32" rx="16" fill="#FFF0D6"/>
-      <text x="856" y="127" text-anchor="middle" font-size="16" font-weight="700" fill="#925700">always return an answer</text>
+      <text x="856" y="127" text-anchor="middle" font-size="15" font-weight="700" fill="#925700">best-effort fallback</text>
+      <text x="108" y="174" class="small">Answer stage also permits one repair; 23 cases used a second new provider call.</text>
+      <text x="108" y="199" class="tiny">Reader and answer cache hits can avoid new provider calls.</text>
     </g>
 
-    <line x1="600" y1="1265" x2="600" y2="1303" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
+    <line x1="600" y1="1402" x2="600" y2="1440" stroke="#49729E" stroke-width="4" marker-end="url(#arrow)"/>
 
-    <g transform="translate(70 1315)" filter="url(#shadow)">
-      <rect width="1060" height="90" rx="22" fill="#13795B"/>
-      <circle cx="58" cy="45" r="27" fill="#DDF5E8"/>
+    <g transform="translate(70 1452)" filter="url(#shadow)">
+      <rect width="1060" height="100" rx="22" fill="#13795B"/>
+      <circle cx="58" cy="50" r="27" fill="#DDF5E8"/>
       <path d="M45 45 l9 9 18-21" fill="none" stroke="#13795B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="108" y="39" font-size="27" font-weight="780" fill="white">Organizer-format answer row</text>
-      <text x="108" y="68" font-size="18" font-weight="500" fill="#DDF5E8">reasoning events • search call • retrieved document IDs • final English answer</text>
+      <text x="108" y="41" font-size="27" font-weight="780" fill="white">Organizer-format answer row</text>
+      <text x="108" y="72" font-size="17" font-weight="500" fill="#DDF5E8">fixed procedure note • one recorded query-retrieval event • 500 IDs • answer and cited IDs</text>
     </g>
 
-    <text x="70" y="1462" class="section">What the full run showed</text>
-    <g transform="translate(70 1484)">
+    <text x="70" y="1610" class="section">What the full run showed</text>
+    <g transform="translate(70 1632)">
       <g>
         <rect width="244" height="106" rx="18" fill="white" stroke="#D8E2EC"/>
         <text x="122" y="48" class="metric">1,050</text>
@@ -162,27 +171,42 @@
       <g transform="translate(272)">
         <rect width="244" height="106" rx="18" fill="white" stroke="#D8E2EC"/>
         <text x="122" y="48" class="metric">82.76%</text>
-        <text x="122" y="77" class="metric-label">VALIDATED READER</text>
+        <text x="122" y="77" class="metric-label">VALID READER RECORDS</text>
       </g>
       <g transform="translate(544)">
         <rect width="244" height="106" rx="18" fill="#FFF9EF" stroke="#F1D59E"/>
         <text x="122" y="48" class="metric" fill="#925700">62.19%</text>
-        <text x="122" y="77" class="metric-label" fill="#925700">UNRESOLVED NEED</text>
+        <text x="122" y="75" font-size="14" font-weight="650" fill="#925700" text-anchor="middle">WITH RECORDED</text>
+        <text x="122" y="92" font-size="14" font-weight="650" fill="#925700" text-anchor="middle">READER NEEDS</text>
       </g>
       <g transform="translate(816)">
         <rect width="244" height="106" rx="18" fill="white" stroke="#D8E2EC"/>
         <text x="122" y="48" class="metric">50</text>
-        <text x="122" y="77" class="metric-label">PASSAGES PER CASE</text>
+        <text x="122" y="75" font-size="14" font-weight="650" fill="#486581" text-anchor="middle">READER INPUT</text>
+        <text x="122" y="92" font-size="14" font-weight="650" fill="#486581" text-anchor="middle">PASSAGES</text>
       </g>
     </g>
 
-    <g transform="translate(70 1617)">
-      <rect width="1060" height="68" rx="18" fill="#FFF4E3" stroke="#EDC77E"/>
-      <text x="25" y="29" font-size="17" font-weight="800" fill="#925700">V2 ARTIFACT CORRECTION</text>
-      <text x="25" y="52" font-size="17" font-weight="500" fill="#6B4E16">6 unsupported fallback citations removed • 0 provider calls • 1,044 envelopes unchanged byte-for-byte</text>
+    <g transform="translate(70 1756)">
+      <rect width="1060" height="70" rx="18" fill="#EAF2FB" stroke="#AAC3DE"/>
+      <text x="25" y="29" font-size="16" font-weight="800" fill="#174EA6">WHAT “VALID” MEANS</text>
+      <text x="25" y="52" font-size="16" font-weight="500" fill="#334E68">Schema, provenance, and exact-source spans passed checks; this does not establish answer correctness.</text>
     </g>
 
-    <g transform="translate(70 1707)">
+    <g transform="translate(70 1846)">
+      <rect width="1060" height="90" rx="18" fill="#FFF9EF" stroke="#F1D59E"/>
+      <text x="25" y="30" font-size="16" font-weight="800" fill="#925700">RECORDED NEEDS ARE A DIAGNOSTIC</text>
+      <text x="25" y="55" font-size="16" font-weight="500" fill="#6B4E16">653 cases have needs in valid reader audits; 181 invalid-reader cases have no valid needs assessment.</text>
+      <text x="25" y="77" font-size="16" font-weight="500" fill="#6B4E16">No recorded need does not establish complete evidence.</text>
+    </g>
+
+    <g transform="translate(70 1956)">
+      <rect width="1060" height="68" rx="18" fill="#FFF4E3" stroke="#EDC77E"/>
+      <text x="25" y="29" font-size="17" font-weight="800" fill="#925700">V2 ARTIFACT CORRECTION</text>
+      <text x="25" y="52" font-size="17" font-weight="500" fill="#6B4E16">6 injected citations removed; answer text preserved • 0 provider calls • 1,044 envelopes byte-identical</text>
+    </g>
+
+    <g transform="translate(70 2044)">
       <rect width="1060" height="70" rx="18" fill="#F7F2FF" stroke="#8661C1" stroke-width="2" stroke-dasharray="10 8"/>
       <text x="25" y="28" font-size="17" font-weight="800" fill="#60419A">NEXT ARM — NOT PART OF V1</text>
       <text x="25" y="53" font-size="17" font-weight="550" fill="#60419A">When evidence is incomplete: focused follow-up query → read new passages → update the evidence packet</text>

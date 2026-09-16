@@ -37,11 +37,18 @@ system:
   reranker_model: Qwen/Qwen3-Reranker-0.6B
   reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
   reader_model: openai/gpt-5.6-luna-20260709
-  reader_calls_per_case: 1
+  reader_stages_per_case: 1
+  reader_provider_call_policy: initial_request_plus_one_malformed_output_repair
+  reader_new_provider_calls_in_completed_case_artifacts:
+    zero_new_calls: 36
+    one_new_call: 666
+    two_new_calls: 348
   reader_request_byte_budget: 440000
   oversized_packet_recovery_budget: 1000000
   answer_model: openai/gpt-5.6-luna-20260709
-  answer_calls_per_case: 1
+  answer_stages_per_case: 1
+  answer_provider_call_policy: initial_request_plus_one_malformed_output_repair
+  answer_second_new_provider_call_cases_in_completed_case_artifacts: 23
   followup_searches: 0
   active_config_paths:
     - configs/research/luna-baseline-canary.toml
@@ -104,7 +111,12 @@ artifacts:
 metrics:
   completed_cases: 1050
   validated_reader_rate: 0.827619
+  # Historical metric: invalid reader records after the permitted repair.
+  # The answer stage received raw top-50 input in 295 cases overall
+  # (114 valid no-fact records plus these 181 invalid records).
   raw_fallback_rate: 0.172381
+  raw_answer_input_cases: 295
+  raw_answer_input_rate: 0.280952
   unresolved_need_rate: 0.621905
   reader_repair_rate: 0.331429
   answer_repair_rate: 0.021905
@@ -123,7 +135,7 @@ cost:
 
 decision:
   outcome: retain_as_baseline_only
-  evidence: All 1,050 rows are structurally valid, but 62.2 percent retain an explicit unresolved evidence need; the next arm should spend extra retrieval only on those cases.
+  evidence: All 1,050 rows are structurally valid. Valid reader audits record an unresolved evidence need for 653 cases, while 181 invalid-reader cases have no valid needs assessment; the next arm should test targeted retrieval on these diagnostic groups before scaling.
 
 privacy:
   plaintext_queries_committed: false
