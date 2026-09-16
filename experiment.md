@@ -52,6 +52,7 @@ estimate. The final holdout remains unopened.
   unsupported fallback citations without new provider calls, preserved the
   other 1,044 case envelopes byte-for-byte, and passed strict validation for
   all 24 track-language files and both archives. See the
+  [visual overview](docs/luna-reader-baseline.md),
   [`notes`](reports/experiments/mast-luna-reader-baseline-v1/notes.md),
   [`manifest`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml),
   [`metrics`](reports/experiments/mast-luna-reader-baseline-v1/metrics.json),

@@ -4,6 +4,8 @@
 
 The one-search Luna reader baseline completed all 1,050 query-language rows. The corrected V2 candidates contain 750 multilingual-track rows and 450 Indic-track rows. All 24 track-language files and both final archives pass the pinned strict organizer validator.
 
+[Visual pipeline and result summary](../../../docs/luna-reader-baseline.md)
+
 ## Method
 
 Each query-language row is independent. The system searches the untouched native-language question, densely retrieves 500 documents, reranks 500 indexed passages with Qwen3-Reranker-0.6B, sends the top 50 passages and full question to one Luna reader, and sends the validated reader facts to one Luna answer generator. No evidence is shared across languages and no follow-up query is issued.

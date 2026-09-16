@@ -31,6 +31,8 @@ See [`experiment.md`](experiment.md) for the decision ledger and
 - [`experiment.md`](experiment.md) — human decision ledger.
 - [`reports/experiments/README.md`](reports/experiments/README.md) —
   per-experiment record convention.
+- [`docs/luna-reader-baseline.md`](docs/luna-reader-baseline.md) — visual map of
+  the current single-query baseline and the proposed follow-up arm.
 - [`reports/experiments/mast-luna-reader-baseline-v1/notes.md`](reports/experiments/mast-luna-reader-baseline-v1/notes.md)
   — current single-query Luna baseline method, results, and limitations.
 - [`reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml)
