@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import tarfile
 import uuid
 from collections.abc import Mapping, Sequence
@@ -38,6 +39,7 @@ TRACK_LANGUAGES = {
     ),
     "indic_queries": ("bn", "gu", "hi", "kn", "ml", "or", "pa", "ta", "te"),
 }
+_ARTIFACT_VERSION = re.compile(r"^v[1-9][0-9]*$")
 
 
 def _sha256(data: bytes) -> str:
@@ -104,9 +106,16 @@ def _deterministic_tar_gz(files: Mapping[str, bytes]) -> bytes:
     return output.getvalue()
 
 
-def assemble(run_dirs: Sequence[Path], output_dir: Path) -> dict[str, Any]:
+def assemble(
+    run_dirs: Sequence[Path],
+    output_dir: Path,
+    *,
+    artifact_version: str = "v1",
+) -> dict[str, Any]:
     if not run_dirs:
         raise ValueError("at least one partition run directory is required")
+    if not _ARTIFACT_VERSION.fullmatch(artifact_version):
+        raise ValueError("artifact version must look like v1 or v2")
     resolved_output = Path(output_dir).absolute().resolve(strict=False)
     ArtifactStore.require_ignored_git_location(resolved_output)
 
@@ -133,7 +142,9 @@ def assemble(run_dirs: Sequence[Path], output_dir: Path) -> dict[str, Any]:
     for track, languages in tracks.items():
         members = {f"{language}.jsonl": by_language[language] for language in languages}
         archive = _deterministic_tar_gz(members)
-        archive_name = f"mast-luna-reader-baseline-{track}-v1.tar.gz"
+        archive_name = (
+            f"mast-luna-reader-baseline-{track}-{artifact_version}.tar.gz"
+        )
         _atomic_bytes(resolved_output / archive_name, archive)
         manifest_tracks[track] = {
             "archive": archive_name,
@@ -149,6 +160,7 @@ def assemble(run_dirs: Sequence[Path], output_dir: Path) -> dict[str, Any]:
 
     manifest = {
         "schema": "mast-luna-reader-baseline-submissions-v1",
+        "artifact_version": artifact_version,
         "tracks": manifest_tracks,
     }
     _atomic_bytes(
@@ -162,8 +174,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-dir", action="append", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--artifact-version", default="v1")
     args = parser.parse_args()
-    manifest = assemble(args.run_dir, args.output_dir)
+    manifest = assemble(
+        args.run_dir,
+        args.output_dir,
+        artifact_version=args.artifact_version,
+    )
     print(
         json.dumps(
             {

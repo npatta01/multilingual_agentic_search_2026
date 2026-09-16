@@ -5,7 +5,8 @@
   "answer_repair_rate": 0.021905,
   "case_count": 1050,
   "evidence_status_counts": {
-    "supported": 1050
+    "best_effort": 6,
+    "supported": 1044
   },
   "invariants": {
     "all_cases_have_50_passages": true,
@@ -68,6 +69,11 @@
     "failed_attempts_included": false,
     "scope": "completed_case_envelopes_only",
     "total_provider_usage_is_lower_bound": true
+  },
+  "fallback_artifact_correction": {
+    "corrected_case_count": 6,
+    "provider_calls": 0,
+    "unaffected_case_envelopes_byte_identical": 1044
   },
   "validated_reader_rate": 0.827619
 }

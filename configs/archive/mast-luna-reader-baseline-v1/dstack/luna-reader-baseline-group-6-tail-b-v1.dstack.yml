@@ -9,14 +9,14 @@ entrypoint: /bin/bash -c
 shell: bash
 working_dir: /dstack/run/mast
 files:
-  - ../../src:/dstack/run/mast/src
-  - ../../scripts/run_luna_reader_baseline_dstack.sh:/dstack/run/mast/scripts/run_luna_reader_baseline_dstack.sh
-  - ../../scripts/resume_research_batch.py:/dstack/run/mast/scripts/resume_research_batch.py
-  - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
-  - ../../configs/research/luna-baseline-group-6-tail-b.toml:/dstack/run/mast/configs/research/luna-baseline-group-6-tail-b.toml
-  - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
-  - ../../uv.lock:/dstack/run/mast/uv.lock
-  - ../../README.md:/dstack/run/mast/README.md
+  - ../../../../src:/dstack/run/mast/src
+  - ../../../../scripts/run_luna_reader_baseline_dstack.sh:/dstack/run/mast/scripts/run_luna_reader_baseline_dstack.sh
+  - ../../../../scripts/resume_research_batch.py:/dstack/run/mast/scripts/resume_research_batch.py
+  - ../../../../configs/models.toml:/dstack/run/mast/configs/models.toml
+  - ../../../../configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-6-tail-b.toml:/dstack/run/mast/configs/research/luna-baseline-group-6-tail-b.toml
+  - ../../../../pyproject.toml:/dstack/run/mast/pyproject.toml
+  - ../../../../uv.lock:/dstack/run/mast/uv.lock
+  - ../../../../README.md:/dstack/run/mast/README.md
 
 env:
   HF_TOKEN: ${{ secrets.hf_token }}

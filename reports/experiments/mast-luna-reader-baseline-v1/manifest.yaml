@@ -43,29 +43,22 @@ system:
   answer_model: openai/gpt-5.6-luna-20260709
   answer_calls_per_case: 1
   followup_searches: 0
-  config_paths:
-    - configs/research/luna-baseline-group-1.toml
-    - configs/research/luna-baseline-group-2.toml
-    - configs/research/luna-baseline-group-3.toml
-    - configs/research/luna-baseline-group-4.toml
-    - configs/research/luna-baseline-group-5.toml
-    - configs/research/luna-baseline-group-6.toml
-    - configs/research/luna-baseline-group-7.toml
-  recovery_config_paths:
-    - configs/research/luna-baseline-group-3-remainder.toml
-    - configs/research/luna-baseline-group-3-final.toml
-    - configs/research/luna-baseline-group-3-tail-a.toml
-    - configs/research/luna-baseline-group-3-tail-b.toml
-    - configs/research/luna-baseline-group-3-tail-c.toml
-    - configs/research/luna-baseline-group-4-remainder.toml
-    - configs/research/luna-baseline-group-4-tail-a.toml
-    - configs/research/luna-baseline-group-4-tail-b.toml
-    - configs/research/luna-baseline-group-4-tail-c.toml
-    - configs/research/luna-baseline-group-4-tail-d.toml
-    - configs/research/luna-baseline-group-6-remainder.toml
-    - configs/research/luna-baseline-group-6-tail-a.toml
-    - configs/research/luna-baseline-group-6-tail-b.toml
-    - configs/research/luna-baseline-group-6-tail-c.toml
+  active_config_paths:
+    - configs/research/luna-baseline-canary.toml
+    - configs/research/luna-baseline-full.toml
+  archived_config_root: configs/archive/mast-luna-reader-baseline-v1
+  archived_partition_config_paths:
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-1.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-2.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-3.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-4.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-5.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-6.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-7.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-a.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-b.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-c.toml
+  archived_recovery_config_count: 14
 
 canary:
   query_count: 4
@@ -87,19 +80,26 @@ artifacts:
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-5-v1/output
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-6-v1/output
     - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-7-v1/output
-  local_merged_cases: artifacts/private/mast-luna-reader-baseline-merged-v1
+  local_merged_cases: artifacts/private/mast-luna-reader-baseline-merged-v2
+  fallback_artifact_correction:
+    source_manifest_sha256: dad150b654936208368ea7f1f6a602843b6eef5ecbeb32bd558691b12d59ed4a
+    corrected_case_count: 6
+    corrected_qids: [ml-1184, ml-582, sw-255, sw-942, ta-1184, te-1182]
+    provider_calls: 0
+    unaffected_case_envelopes_byte_identical: 1044
   submission_candidates:
     multilingual:
-      path: artifacts/private/mast-luna-reader-baseline-submissions-v1/mast-luna-reader-baseline-multilingual-v1.tar.gz
-      sha256: 7df8ff401bfed6167c290bec8111ff0cb07669530c8ea22859512abda8772a73
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v2/mast-luna-reader-baseline-multilingual-v2.tar.gz
+      sha256: a98bab591a908d83f95f9084156aaf635a0810326542c73407bee0d25b3a8f09
       rows: 750
       languages: 15
     indic:
-      path: artifacts/private/mast-luna-reader-baseline-submissions-v1/mast-luna-reader-baseline-indic-v1.tar.gz
-      sha256: b4870c6e16fef7db69768b50b3443d296f5dcb8a0aa16b9770b5e9fd26af3f40
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v2/mast-luna-reader-baseline-indic-v2.tar.gz
+      sha256: 2a18fb825626434f0e0367114420ecbc5239fdee2b48f0c05f940f89ec115e19
       rows: 450
       languages: 9
   strict_validation_files: 24
+  strict_validation_archives: 2
 
 metrics:
   completed_cases: 1050

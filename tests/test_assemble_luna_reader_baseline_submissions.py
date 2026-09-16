@@ -83,3 +83,13 @@ def test_assemble_writes_complete_deterministic_track_archives(tmp_path: Path) -
         path = tmp_path / "output" / f"mast-luna-reader-baseline-{track}-v1.tar.gz"
         with tarfile.open(path, "r:gz") as archive:
             assert len(archive.getnames()) == expected
+
+    versioned = module.assemble(
+        run_dirs, tmp_path / "output-v2", artifact_version="v2"
+    )
+    assert versioned["artifact_version"] == "v2"
+    assert (
+        tmp_path
+        / "output-v2"
+        / "mast-luna-reader-baseline-multilingual-v2.tar.gz"
+    ).is_file()

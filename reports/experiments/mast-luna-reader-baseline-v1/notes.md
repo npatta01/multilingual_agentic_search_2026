@@ -2,7 +2,7 @@
 
 ## Summary
 
-The one-search Luna reader baseline completed all 1,050 query-language rows. The final candidates contain 750 multilingual-track rows and 450 Indic-track rows, and all 24 track-language files pass the pinned strict organizer validator.
+The one-search Luna reader baseline completed all 1,050 query-language rows. The corrected V2 candidates contain 750 multilingual-track rows and 450 Indic-track rows. All 24 track-language files and both final archives pass the pinned strict organizer validator.
 
 ## Method
 
@@ -14,7 +14,7 @@ Every reader fact contains exact source spans with passage hashes and offsets. A
 
 The full run completed 1,050 of 1,050 cases, with exactly 50 cases in each of 21 languages. Every case used one untouched native-language search and exactly 50 reranked passages. All query IDs are unique and every reader request stayed within its recorded byte budget.
 
-The question-aware reader produced a validated evidence record for 869 cases (82.76%) and used the raw top-50 fallback for 181 cases (17.24%). A reader repair was needed in 348 cases (33.14%). The answer stage used 23 repairs (2.19%) and six forced-answer fallbacks (0.57%). It always returned an answer as required.
+The question-aware reader produced a validated evidence record for 869 cases (82.76%) and used the raw top-50 fallback for 181 cases (17.24%). A reader repair was needed in 348 cases (33.14%). The answer stage used 23 repairs (2.19%) and six forced-answer fallbacks (0.57%). It always returned an answer as required. In the corrected artifacts, those six cases are marked `best_effort` and carry no citation because the model supplied none.
 
 The main weakness is coverage: 653 cases (62.19%) retained at least one explicit unresolved evidence need after reading the top 50. This does not prove that all 653 final answers are wrong, but it shows that a single retrieval query often fails to establish every clue needed by the question.
 
@@ -28,7 +28,7 @@ An eight-language spot check found four plausible, directly supported exact answ
 
 Two live validation defects were fixed before the successful canary: OpenRouter's canonical Luna model alias was rejected despite matching the pinned model, and a uniquely matched exact quote used a one-based occurrence label. The final resolver accepts a canonical model alias and ignores the occurrence label only when the exact quote has one unambiguous source location.
 
-During the full run, malformed answer outputs initially stopped two partitions even though Luna had supplied usable text. Six of 1,050 cases used the old forced fallback, which attached the first passage handle when the model supplied no valid citation. That citation was structurally valid but did not prove support. The repaired implementation preserves usable model text, emits no invented citation, marks the case `best_effort`, and strips the injected handle when replaying a legacy fallback cache entry. The archived six cases must be regenerated before this candidate is submitted. One Gujarati packet exceeded the original 440,000-byte guard, so the affected recovery shards used a 1,000,000-byte guard while preserving all 50 passages. The frozen module hashes and request budgets remain recorded in each private case artifact.
+During the full run, malformed answer outputs initially stopped two partitions even though Luna had supplied usable text. Six of 1,050 cases used the old forced fallback, which attached the first passage handle when the model supplied no valid citation. That citation was structurally valid but did not prove support. The V2 artifact migration rebuilt those six envelopes from their sealed reader audits, preserved the model answer text, removed the injected citation, marked each case `best_effort`, and made zero provider calls. All other 1,044 case envelopes are byte-identical to V1. One Gujarati packet exceeded the original 440,000-byte guard, so the affected recovery shards used a 1,000,000-byte guard while preserving all 50 passages. The frozen module hashes and request budgets remain recorded in each private case artifact.
 
 Tail shards intentionally contained fewer than 50 rows and therefore exited with status 2 when the pinned organizer validator checked per-language coverage. Their research summaries were complete and their checksums passed. Partial recovery configs now skip complete-language validation; strict coverage validation runs after the disjoint shards are merged. The hardened merge verifies every result, submission, reader-audit hash, source frozen-manifest hash, and compatible model/retrieval contract. Replaying it over the 21 actual source runs reproduced all 1,050 case hashes and every language-file hash.
 
@@ -44,4 +44,4 @@ Retain this configuration as Baseline V1. Use the reader's unresolved-needs reco
 
 ## Artifacts
 
-The successful canary and original partitions are stored under the private Hugging Face Bucket URIs recorded in `manifest.yaml`. Recovery shards and local snapshots were merged into `artifacts/private/mast-luna-reader-baseline-merged-v1`. The candidate archives and 24 strict-validation reports are under `artifacts/private/mast-luna-reader-baseline-submissions-v1`. These private paths remain ignored; this report contains only sanitized aggregate evidence.
+The successful canary and original partitions are stored under the private Hugging Face Bucket URIs recorded in `manifest.yaml`. The sealed V1 merge remains private provenance. The corrected cases are under `artifacts/private/mast-luna-reader-baseline-merged-v2`; the V2 candidate archives and 26 strict-validation reports are under `artifacts/private/mast-luna-reader-baseline-submissions-v2`. Historical partition and recovery configs are archived under `configs/archive/mast-luna-reader-baseline-v1`, leaving only the reusable full and canary research configs active. These private artifact paths remain ignored; this report contains only sanitized aggregate evidence.
