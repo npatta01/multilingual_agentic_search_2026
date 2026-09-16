@@ -75,6 +75,8 @@ linked here instead of duplicating guidance.
 - Use these records as the project handoff and source of truth:
   - [`README.md`](README.md) for the repository entry point and private-artifact
     boundary.
+  - [`research/trec-rag-2026-reference-findings.md`](research/trec-rag-2026-reference-findings.md)
+    for pinned competition facts and the reference-repository comparison.
   - [`experiment.md`](experiment.md) for the human decision ledger.
   - [`reports/experiments/README.md`](reports/experiments/README.md) for the
     experiment-record contract.
