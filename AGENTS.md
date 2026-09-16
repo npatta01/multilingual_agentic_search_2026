@@ -72,10 +72,29 @@ linked here instead of duplicating guidance.
 
 ## Repository boundaries
 
-- Follow `research/trec-rag-2026-reference-findings.md`, `README.md`,
-  `experiment.md`, `reports/experiments/README.md`, and
-  `submissions/mast-2026/SUBMISSION_LEDGER.md` for the pinned facts and current
-  research, privacy, experiment, and submission contracts.
+- Use these records as the project handoff and source of truth:
+  - [`README.md`](README.md) for the repository entry point and private-artifact
+    boundary.
+  - [`experiment.md`](experiment.md) for the human decision ledger.
+  - [`reports/experiments/README.md`](reports/experiments/README.md) for the
+    experiment-record contract.
+  - [`reports/experiments/mast-luna-reader-baseline-v1/notes.md`](reports/experiments/mast-luna-reader-baseline-v1/notes.md)
+    for the current baseline's method, results, limitations, and decision.
+  - [`reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml),
+    [`metrics.json`](reports/experiments/mast-luna-reader-baseline-v1/metrics.json),
+    and [`compute-cost.json`](reports/experiments/mast-luna-reader-baseline-v1/compute-cost.json)
+    for its pinned inputs, artifacts, aggregate metrics, and cost lineage.
+  - [`configs/archive/mast-luna-reader-baseline-v1/README.md`](configs/archive/mast-luna-reader-baseline-v1/README.md)
+    for the historical partition and recovery configs used by the baseline.
+  - [`submissions/mast-2026/SUBMISSION_LEDGER.md`](submissions/mast-2026/SUBMISSION_LEDGER.md)
+    for the exact organizer-facing files, hashes, validation evidence, and
+    submission status.
+- The current baseline treats every query-language row independently: one
+  untouched native-language query, dense retrieval of 500 documents, selection
+  and reranking of 500 indexed passages, one question-aware Luna reader over
+  the top 50, and one Luna answer call. It shares no evidence across languages
+  and performs no follow-up retrieval. The corrected V2 files are an artifact
+  revision of the V1 experiment, not a new model run.
 - Keep plaintext queries, raw documents, provider responses, generated answers,
   traces, local caches, and credentials out of Git. Commit only sanitized
   aggregate evidence, reviewed submission candidates, and SOPS ciphertext.
