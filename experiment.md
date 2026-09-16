@@ -43,6 +43,23 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The Luna reader baseline completed 1,050 query-language rows across 21
+  languages using one untouched native-language search, top-500 dense
+  retrieval and reranking, one question-aware reader over the top 50 passages,
+  and one answer stage, each with one permitted repair. It is retained as the
+  single-query baseline, not as evidence that retrieval is solved: valid reader
+  audits recorded an unresolved evidence need for 653 cases (62.19%), while 181
+  invalid-reader cases had no valid needs assessment. The corrected V2 artifact
+  revision removed six automatically injected fallback citations without new
+  provider calls, preserved the other 1,044 case envelopes byte-for-byte, and
+  passed strict validation for all 24 track-language files and both archives.
+  See the
+  [visual overview](docs/luna-reader-baseline.md),
+  [`notes`](reports/experiments/mast-luna-reader-baseline-v1/notes.md),
+  [`manifest`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml),
+  [`metrics`](reports/experiments/mast-luna-reader-baseline-v1/metrics.json),
+  [archived run configs](configs/archive/mast-luna-reader-baseline-v1/README.md),
+  and [submission ledger](submissions/mast-2026/SUBMISSION_LEDGER.md).
 - English agentic-search development is now closed on the released questions.
   The corpus-only raw top-100 path is frozen as the default; parametric fallback
   is rejected, and fixed-500 subresearch remains an optional English diagnostic

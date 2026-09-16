@@ -1,0 +1,144 @@
+experiment:
+  id: mast-luna-reader-baseline-v1
+  run_date: 2026-09-15
+  status: complete
+  tracks: [multilingual, indic]
+  languages: [ar, bn, cy, de, en, es, fi, fr, gu, hi, kn, ml, or, pa, ru, sw, ta, te, th, ur, zh]
+  hypothesis: A question-aware Luna reader over the native query's top 50 reranked passages gives a stronger single-search baseline than sending raw passages directly to the answer generator.
+
+data:
+  multilingual_query_dataset: mast-benchmark/multilingual-queries-2026
+  multilingual_query_revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+  indic_query_dataset: mast-benchmark/indic-queries-2026
+  indic_query_revision: 8136627a451329a860ecde6a67029136c4233f4f
+  selected_query_union_count: 1050
+  private_query_source_sha256: ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625
+  corpus_dataset: mast-benchmark/100k-corpus-2026
+  corpus_revision: 8c0eab1689410716fe699083b4ea5898e7cc3673
+  index_inputs_sha256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
+
+system:
+  code_revisions:
+    original_sealed_partitions: f0f42ff84523ec33ccfc5db3973e0bb5ab0bc3ae
+    forced_answer_recovery: 6c40f68
+  module_sets:
+    original:
+      rag_sha256: 88a0b9c1a75999cb452fc9cd401c3a25ea78a2cc68998810b133117b423d2faf
+      runner_sha256: f6cb0fc67e956d6c2af7e48a63413ee0a05e4560e453453b3c88ee8ea8169577
+    recovery:
+      rag_sha256: dbb1adc576ef8193a96c72593a59ea636b7a9251ca4205b723349669d78c6539
+      runner_sha256: 1b0cd3ae968cc9973c109d1176309a07d9f8a03a0ccad6b2c18a275dfa41fcc9
+  retrieval_query: untouched_native_language_question
+  candidate_documents: 500
+  candidate_passages: 500
+  answer_passages: 50
+  embedding_model: Qwen/Qwen3-Embedding-8B
+  embedding_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B
+  reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  reader_model: openai/gpt-5.6-luna-20260709
+  reader_stages_per_case: 1
+  reader_provider_call_policy: initial_request_plus_one_malformed_output_repair
+  reader_new_provider_calls_in_completed_case_artifacts:
+    zero_new_calls: 36
+    one_new_call: 666
+    two_new_calls: 348
+  reader_request_byte_budget: 440000
+  oversized_packet_recovery_budget: 1000000
+  answer_model: openai/gpt-5.6-luna-20260709
+  answer_stages_per_case: 1
+  answer_provider_call_policy: initial_request_plus_one_malformed_output_repair
+  answer_second_new_provider_call_cases_in_completed_case_artifacts: 23
+  followup_searches: 0
+  active_config_paths:
+    - configs/research/luna-baseline-canary.toml
+    - configs/research/luna-baseline-full.toml
+  archived_config_root: configs/archive/mast-luna-reader-baseline-v1
+  archived_partition_config_paths:
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-1.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-2.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-3.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-4.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-5.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-6.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-group-7.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-a.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-b.toml
+    - configs/archive/mast-luna-reader-baseline-v1/research/luna-baseline-part-c.toml
+  archived_recovery_config_count: 14
+
+canary:
+  query_count: 4
+  pipeline_completed: 4
+  provider_calls: 9
+  model_cost_usd: 0.10930245
+  compute_cost_usd: 0.0919
+  manually_fully_resolved: 2
+  manually_unresolved_target: 2
+  manually_verified_wrong: 1
+
+artifacts:
+  canary_private_uri: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-canary-v1/output
+  partition_private_uris:
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-1-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-2-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-3-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-4-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-5-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-6-v1/output
+    - hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/experiments/mast-luna-reader-baseline-group-7-v1/output
+  local_merged_cases: artifacts/private/mast-luna-reader-baseline-merged-v2
+  fallback_artifact_correction:
+    source_manifest_sha256: dad150b654936208368ea7f1f6a602843b6eef5ecbeb32bd558691b12d59ed4a
+    corrected_case_count: 6
+    corrected_qids: [ml-1184, ml-582, sw-255, sw-942, ta-1184, te-1182]
+    provider_calls: 0
+    unaffected_case_envelopes_byte_identical: 1044
+  submission_candidates:
+    multilingual:
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v2/mast-luna-reader-baseline-multilingual-v2.tar.gz
+      sha256: a98bab591a908d83f95f9084156aaf635a0810326542c73407bee0d25b3a8f09
+      rows: 750
+      languages: 15
+    indic:
+      path: artifacts/private/mast-luna-reader-baseline-submissions-v2/mast-luna-reader-baseline-indic-v2.tar.gz
+      sha256: 2a18fb825626434f0e0367114420ecbc5239fdee2b48f0c05f940f89ec115e19
+      rows: 450
+      languages: 9
+  strict_validation_files: 24
+  strict_validation_archives: 2
+
+metrics:
+  completed_cases: 1050
+  validated_reader_rate: 0.827619
+  # Historical metric: invalid reader records after the permitted repair.
+  # The answer stage received raw top-50 input in 295 cases overall
+  # (114 valid no-fact records plus these 181 invalid records).
+  raw_fallback_rate: 0.172381
+  raw_answer_input_cases: 295
+  raw_answer_input_rate: 0.280952
+  unresolved_need_rate: 0.621905
+  reader_repair_rate: 0.331429
+  answer_repair_rate: 0.021905
+  answer_fallback_rate: 0.005714
+  mean_provider_calls: 2.278095
+  provider_calls: 2392
+  prompt_tokens: 128984296
+  completion_tokens: 2192621
+
+cost:
+  full_run_model_usd: 34.5740693
+  canary_model_usd: 0.10930245
+  recorded_model_usd: 34.68337175
+  compute_usd: 15.6821
+  recorded_total_usd: 50.36547175
+
+decision:
+  outcome: retain_as_baseline_only
+  evidence: All 1,050 rows are structurally valid. Valid reader audits record an unresolved evidence need for 653 cases, while 181 invalid-reader cases have no valid needs assessment; the next arm should test targeted retrieval on these diagnostic groups before scaling.
+
+privacy:
+  plaintext_queries_committed: false
+  raw_document_text_committed: false
+  provider_responses_committed: false
+  generated_answers_committed: false

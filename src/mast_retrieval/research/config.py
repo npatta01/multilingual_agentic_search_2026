@@ -17,7 +17,17 @@ _EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-8B"
 _EMBEDDING_REVISION = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
 _RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
 _RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
-_ANSWER_MODEL = "openai/gpt-5.6-sol-20260709"
+_ANSWER_MODELS = frozenset(
+    {
+        "openai/gpt-5.6-sol-20260709",
+        "openai/gpt-5.6-luna-20260709",
+    }
+)
+_READER_MODEL = "openai/gpt-5.6-luna-20260709"
+_READER_PROVIDER = "OpenAI"
+_READER_REVISION = _READER_MODEL
+_READER_REQUEST_BYTE_BUDGET = 440_000
+_READER_MAX_TOKENS = 65_536
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +36,7 @@ class QuerySelector:
 
     language: str | None
     qids: tuple[str, ...]
+    languages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +53,17 @@ class ModelConfig:
     reranker: str
     reranker_revision: str
     answer: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReaderConfig:
+    """Pinned single-packet reader request policy."""
+
+    model: str
+    revision: str
+    provider: str
+    request_byte_budget: int
+    max_tokens: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +97,7 @@ class ResearchConfig:
     reranking: RerankingConfig
     answer: AnswerConfig
     artifacts: ArtifactConfig
+    reader: ReaderConfig | None
 
 
 def _table(
@@ -111,19 +134,34 @@ def _positive_int(raw: Mapping[str, Any], name: str) -> int:
 
 
 def _parse_selector(raw: Mapping[str, Any]) -> QuerySelector:
-    allowed = frozenset({"language", "qids"})
+    allowed = frozenset({"language", "languages", "qids"})
     unknown = frozenset(raw) - allowed
     if unknown:
         raise ValueError(f"unknown queries field(s): {', '.join(sorted(unknown))}")
     has_language = "language" in raw
+    has_languages = "languages" in raw
     has_qids = "qids" in raw
-    if has_language == has_qids:
+    if sum((has_language, has_languages, has_qids)) != 1:
         raise ValueError("configure exactly one query selector")
     if has_language:
         language = _exact_type(raw, "language", str)
         if not _LANGUAGE.fullmatch(language):
             raise ValueError("query language must be a lowercase language code")
         return QuerySelector(language=language, qids=())
+
+    if has_languages:
+        languages_raw = raw["languages"]
+        if not isinstance(languages_raw, list) or not languages_raw:
+            raise ValueError("languages must be a non-empty list")
+        if any(
+            type(language) is not str or not _LANGUAGE.fullmatch(language)
+            for language in languages_raw
+        ):
+            raise ValueError("languages must contain lowercase language codes")
+        languages = tuple(languages_raw)
+        if len(languages) != len(set(languages)):
+            raise ValueError("duplicate query language")
+        return QuerySelector(language=None, qids=(), languages=languages)
 
     qids_raw = raw["qids"]
     if not isinstance(qids_raw, list) or not qids_raw:
@@ -150,7 +188,7 @@ def load_research_config(path: Path) -> ResearchConfig:
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ValueError(f"could not read research config {path}: {exc}") from exc
 
-    top_fields = frozenset(
+    required_top_fields = frozenset(
         {
             "schema",
             "mode",
@@ -162,8 +200,9 @@ def load_research_config(path: Path) -> ResearchConfig:
             "artifacts",
         }
     )
+    top_fields = required_top_fields | {"reader"}
     unknown = frozenset(raw) - top_fields
-    missing = top_fields - frozenset(raw)
+    missing = required_top_fields - frozenset(raw)
     if unknown:
         raise ValueError(
             f"unknown configuration field(s): {', '.join(sorted(unknown))}"
@@ -176,7 +215,8 @@ def load_research_config(path: Path) -> ResearchConfig:
     schema = _exact_type(raw, "schema", str)
     _require_literal(schema, "mast-research-v1", "unsupported research schema")
     mode = _exact_type(raw, "mode", str)
-    _require_literal(mode, "raw_rag", "unsupported mode")
+    if mode not in {"raw_rag", "luna_reader_rag"}:
+        raise ValueError("unsupported mode")
 
     queries_raw = raw["queries"]
     if not isinstance(queries_raw, dict):
@@ -240,7 +280,52 @@ def load_research_config(path: Path) -> ResearchConfig:
         _RERANKER_REVISION,
         "unsupported reranker_revision",
     )
-    _require_literal(models.answer, _ANSWER_MODEL, "pinned answer model is required")
+    if models.answer not in _ANSWER_MODELS:
+        raise ValueError("pinned answer model is required")
+
+    reader_raw = raw.get("reader")
+    if mode == "luna_reader_rag" and reader_raw is None:
+        raise ValueError("luna_reader_rag requires a reader table")
+    if mode == "raw_rag" and reader_raw is not None:
+        raise ValueError("reader configuration is only valid for luna_reader_rag")
+    if reader_raw is None:
+        reader = None
+    else:
+        reader_table = _table(
+            raw,
+            "reader",
+            required=frozenset(
+                {"model", "revision", "provider", "request_byte_budget", "max_tokens"}
+            ),
+        )
+        reader = ReaderConfig(
+            model=_exact_type(reader_table, "model", str),
+            revision=_exact_type(reader_table, "revision", str),
+            provider=_exact_type(reader_table, "provider", str),
+            request_byte_budget=_positive_int(
+                reader_table, "request_byte_budget"
+            ),
+            max_tokens=_positive_int(reader_table, "max_tokens"),
+        )
+        _require_literal(reader.model, _READER_MODEL, "unsupported reader model")
+        _require_literal(
+            reader.revision, _READER_REVISION, "unsupported reader revision"
+        )
+        _require_literal(
+            reader.provider, _READER_PROVIDER, "unsupported reader provider"
+        )
+    if mode == "raw_rag":
+        _require_literal(
+            models.answer,
+            "openai/gpt-5.6-sol-20260709",
+            "raw_rag requires the pinned Sol answer model",
+        )
+    else:
+        _require_literal(
+            models.answer,
+            "openai/gpt-5.6-luna-20260709",
+            "luna_reader_rag requires the pinned Luna answer model",
+        )
 
     reranking_raw = _table(
         raw,
@@ -257,6 +342,8 @@ def load_research_config(path: Path) -> ResearchConfig:
         raise ValueError("candidate_passages exceeds the retained passage pool")
     if reranking.answer_passages > reranking.candidate_passages:
         raise ValueError("answer_passages must not exceed candidate_passages")
+    if mode == "luna_reader_rag" and reranking.answer_passages != 50:
+        raise ValueError("luna_reader_rag requires exactly 50 answer passages")
 
     answer_raw = _table(
         raw,
@@ -313,7 +400,13 @@ def load_research_config(path: Path) -> ResearchConfig:
             private=private,
             index_inputs=Path(index_inputs_text),
         ),
+        reader=reader,
     )
 
 
-__all__ = ["QuerySelector", "ResearchConfig", "load_research_config"]
+__all__ = [
+    "QuerySelector",
+    "ReaderConfig",
+    "ResearchConfig",
+    "load_research_config",
+]

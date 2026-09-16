@@ -70,12 +70,19 @@ linked here instead of duplicating guidance.
   `fsspec`, and a typed serialization library. Do not copy unrelated RAGTIME
   pipeline code or create a new storage protocol without a demonstrated gap.
 
+## Project records
+
+- Start with [`README.md`](README.md) and the
+  [baseline visual](docs/luna-reader-baseline.md).
+- Decisions live in [`experiment.md`](experiment.md); detailed evidence lives
+  in [`reports/experiments/`](reports/experiments/).
+- Organizer files and hashes live in the
+  [submission ledger](submissions/mast-2026/SUBMISSION_LEDGER.md).
+- Pinned competition facts live in
+  [`research/trec-rag-2026-reference-findings.md`](research/trec-rag-2026-reference-findings.md).
+
 ## Repository boundaries
 
-- Follow `research/trec-rag-2026-reference-findings.md`, `README.md`,
-  `experiment.md`, `reports/experiments/README.md`, and
-  `submissions/mast-2026/SUBMISSION_LEDGER.md` for the pinned facts and current
-  research, privacy, experiment, and submission contracts.
 - Keep plaintext queries, raw documents, provider responses, generated answers,
   traces, local caches, and credentials out of Git. Commit only sanitized
   aggregate evidence, reviewed submission candidates, and SOPS ciphertext.

@@ -89,6 +89,15 @@ def _raw(answer: str, citations: list[str]) -> dict[str, Any]:
     }
 
 
+def _raw_text(content: str) -> dict[str, Any]:
+    return {
+        "model": GENERATION_MODEL,
+        "provider": "OpenAI",
+        "choices": [{"message": {"content": content}}],
+        "usage": {"cost": 0.02, "prompt_tokens": 200, "completion_tokens": 30},
+    }
+
+
 def test_evidence_bundle_assigns_deterministic_opaque_handles_without_deduping() -> (
     None
 ):
@@ -151,10 +160,24 @@ def test_generation_request_pins_revision_and_omits_unsupported_temperature() ->
     assert body["model"] == GENERATION_MODEL
     assert body["provider"]["order"] == ["OpenAI"]
     assert body["provider"]["require_parameters"] is True
+    assert body["seed"] == 42
+    assert body["max_tokens"] == 1500
     assert "temperature" not in body
     schema = body["response_format"]["json_schema"]["schema"]
+    assert schema["properties"]["cited_handles"]["items"]["enum"] == [
+        "DOC_001",
+        "DOC_002",
+    ]
     assert "minLength" not in json.dumps(schema)
     assert "uniqueItems" not in json.dumps(schema)
+
+
+def test_repair_request_names_bare_allowed_handles() -> None:
+    body = build_generation_request(_bundle(), repair=True)
+    system_prompt = body["messages"][0]["content"]
+
+    assert "DOC_001, DOC_002" in system_prompt
+    assert "bare handle strings" in system_prompt
 
 
 def test_answer_rejects_unknown_or_duplicate_handles() -> None:
@@ -167,6 +190,30 @@ def test_answer_rejects_unknown_or_duplicate_handles() -> None:
             bundle,
             Answer("answer", "explanation", ("DOC_001", "DOC_001")),
         )
+
+
+def test_answer_canonicalizes_only_bracket_and_whitespace_presentation() -> None:
+    bundle = _bundle()
+
+    answer = validate_answer(
+        bundle,
+        Answer("answer", "explanation", (" [DOC_001] ", "DOC_002 ")),
+    )
+
+    assert answer.cited_handles == ("DOC_001", "DOC_002")
+    with pytest.raises(ValueError, match="unknown evidence handle"):
+        validate_answer(bundle, Answer("answer", "explanation", ("p1",)))
+
+
+def test_answer_allows_uncited_abstention_but_not_uncited_substantive_answer() -> None:
+    bundle = _bundle()
+
+    assert validate_answer(
+        bundle,
+        Answer("Insufficient evidence", "The required fact is absent.", ()),
+    ).cited_handles == ()
+    with pytest.raises(ValueError, match="must cite"):
+        validate_answer(bundle, Answer("Ada Lovelace", "A substantive answer.", ()))
 
 
 def test_answer_enforces_local_length_and_citation_bounds() -> None:
@@ -226,6 +273,50 @@ def test_revision_pinned_request_accepts_openrouter_stable_returned_alias() -> N
     assert result.record.model_returned == "openai/gpt-5.6-sol"
 
 
+def test_explicit_luna_answer_model_is_accepted_with_separate_cache_identity() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    luna = "openai/gpt-5.6-luna-20260709"
+    raw = _raw("Ada", ["DOC_001"])
+    raw["model"] = luna
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="test"),
+        provider_call=lambda body: (raw, 0.1),
+        model=luna,
+        max_tokens=64_000,
+        input_price_usd_per_million=0.3,
+        output_price_usd_per_million=0.5,
+    )
+
+    assert result.record.model_requested == luna
+    assert result.record.model_returned == luna
+    assert build_generation_request(
+        _bundle(), model=luna, max_tokens=64_000
+    )["max_tokens"] == 64_000
+
+
+def test_explicit_luna_revision_accepts_openrouter_stable_alias() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    luna_revision = "openai/gpt-5.6-luna-20260709"
+    raw = _raw("Ada", ["DOC_001"])
+    raw["model"] = "openai/gpt-5.6-luna"
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="test"),
+        provider_call=lambda body: (raw, 0.1),
+        model=luna_revision,
+        input_price_usd_per_million=0.3,
+        output_price_usd_per_million=0.5,
+    )
+
+    assert result.record.model_requested == luna_revision
+    assert result.record.model_returned == "openai/gpt-5.6-luna"
+
+
 def test_foreign_handle_uses_at_most_one_repair() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
@@ -245,6 +336,142 @@ def test_foreign_handle_uses_at_most_one_repair() -> None:
     assert result.provider_calls == 2
     assert result.repair_used
     assert result.record.answer.exact_answer == "Ada"
+
+
+def test_two_foreign_handle_responses_preserve_specific_failure_reason() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    with pytest.raises(InvalidProviderResponseError) as raised:
+        generate_cached_answer(
+            _bundle(),
+            cache=LLMResponseCache(MemoryStore(), namespace="test"),
+            provider_call=lambda body: (_raw("wrong", ["DOC_999"]), 0.1),
+        )
+
+    assert raised.value.validation_reason == "unknown_citation_handle"
+
+
+def test_forced_answer_salvages_two_domain_invalid_responses() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="test"),
+        provider_call=lambda body: (_raw("Ada", ["DOC_999"]), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.provider_calls == 2
+    assert result.repair_used
+    assert result.fallback_reason == "unknown_citation_handle"
+    assert result.record.answer == Answer(
+        exact_answer="Ada",
+        explanation="The cited evidence directly identifies the answer.",
+        cited_handles=(),
+    )
+
+
+def test_cached_forced_answer_preserves_fallback_provenance_without_call() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    cache = LLMResponseCache(MemoryStore(), namespace="forced-replay-test")
+    first = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("Ada", ["DOC_999"]), 0.1),
+        allow_abstention=False,
+    )
+
+    def unexpected(_: object) -> tuple[dict[str, Any], float]:
+        raise AssertionError("cached forced answer called provider")
+
+    replay = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=unexpected,
+        allow_abstention=False,
+    )
+
+    assert replay.cache_hit
+    assert replay.provider_calls == 0
+    assert replay.repair_used
+    assert replay.fallback_reason == first.fallback_reason
+    assert replay.record == first.record
+
+
+def test_forced_fallback_uses_model_text_instead_of_inventing_passage_answer() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="forced-text-test"),
+        provider_call=lambda body: (_raw_text("Ada"), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.fallback_reason == "invalid_json"
+    assert result.record.answer.exact_answer == "Ada"
+    assert result.record.answer.cited_handles == ()
+
+
+def test_forced_fallback_does_not_turn_repeated_abstention_into_passage_text() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    cache = LLMResponseCache(MemoryStore(), namespace="forced-abstention-test")
+    result = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("Insufficient evidence", []), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.fallback_reason == "abstention_not_allowed"
+    assert result.record.answer.exact_answer == "Insufficient evidence"
+    assert result.record.answer.cited_handles == ()
+
+    replay = generate_cached_answer(
+        _bundle(),
+        cache=cache,
+        provider_call=lambda body: (_raw("unexpected", ["DOC_001"]), 0.1),
+        allow_abstention=False,
+    )
+    assert replay.cache_hit
+    assert replay.record.answer == result.record.answer
+
+
+def test_legacy_forced_cache_entry_drops_unverified_injected_citation() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+    from mast_retrieval.rag import _identity
+
+    bundle = _bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="legacy-forced-cache-test")
+    record = GenerationRecord(
+        model_requested=GENERATION_MODEL,
+        model_returned=GENERATION_MODEL,
+        provider="OpenAI",
+        latency_seconds=0.1,
+        usage={"cost": 0.02, "forced_fallback_reason": "unknown_citation_handle"},
+        answer=Answer(
+            exact_answer="Ada",
+            explanation="Legacy forced fallback.",
+            cited_handles=("DOC_001",),
+        ),
+    )
+    repair_request = build_generation_request(
+        bundle, repair=True, allow_abstention=False
+    )
+    cache.write(_identity(repair_request, GENERATION_MODEL), record, GenerationRecord)
+
+    result = generate_cached_answer(
+        bundle,
+        cache=cache,
+        provider_call=lambda body: (_raw("unexpected", ["DOC_001"]), 0.1),
+        allow_abstention=False,
+    )
+
+    assert result.cache_hit
+    assert result.fallback_reason == "unknown_citation_handle"
+    assert result.record.answer.cited_handles == ()
 
 
 def test_shared_budget_refuses_repair_before_it_can_exceed_cap() -> None:
@@ -368,3 +595,34 @@ def test_submission_validator_rejects_search_count_mismatch() -> None:
 
     with pytest.raises(ValueError, match="search count"):
         validate_submission_record(output)
+
+
+def test_forced_answer_request_forbids_abstention() -> None:
+    request = build_generation_request(_bundle(), allow_abstention=False)
+
+    system = request["messages"][0]["content"]
+    assert 'use "Insufficient evidence"' not in system
+    assert "best-supported exact answer" in system
+
+
+def test_forced_answer_rejects_abstention_and_uses_repair() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    responses = iter(
+        (
+            _raw("Insufficient evidence", []),
+            _raw("Ada", ["DOC_001"]),
+        )
+    )
+
+    result = generate_cached_answer(
+        _bundle(),
+        cache=LLMResponseCache(MemoryStore(), namespace="test"),
+        provider_call=lambda body: (next(responses), 0.1),
+        budget=CostBudget(1.0),
+        allow_abstention=False,
+    )
+
+    assert result.record.answer.exact_answer == "Ada"
+    assert result.repair_used is True
+    assert result.provider_calls == 2

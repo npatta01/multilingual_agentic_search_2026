@@ -1,0 +1,39 @@
+schema = "mast-research-v1"
+mode = "luna_reader_rag"
+
+[queries]
+qids = ["sw-1135", "sw-1174", "sw-1182", "sw-1184", "sw-1208", "sw-1212", "sw-1264", "sw-149", "sw-156", "sw-159", "sw-166", "sw-174", "sw-186", "sw-235", "sw-255", "sw-262", "sw-320", "sw-354", "sw-362", "sw-366", "sw-371", "sw-391", "sw-408", "sw-464", "sw-469", "sw-50", "sw-52", "sw-549", "sw-55", "sw-553", "sw-560", "sw-58", "sw-582", "sw-618", "sw-679", "sw-684", "sw-720", "sw-798", "sw-865", "sw-894", "sw-942", "sw-943", "sw-963", "sw-968", "ta-10", "ta-1025", "ta-1037", "ta-1073", "ta-1105", "ta-1110", "ta-1135", "ta-1174", "ta-1182", "ta-1184", "ta-1208", "ta-1212", "ta-1264", "ta-149", "ta-156", "ta-159", "ta-166", "ta-174", "ta-186", "ta-235", "ta-255", "ta-262", "ta-320", "ta-354", "ta-362", "ta-366", "ta-371", "ta-391", "ta-408", "ta-464", "ta-469", "ta-50", "ta-52", "ta-549", "ta-55", "ta-553", "ta-560", "ta-58", "ta-582", "ta-618", "ta-679", "ta-684", "ta-720", "ta-798", "ta-865", "ta-894", "ta-942", "ta-943", "ta-963", "ta-968", "te-10", "te-1025", "te-1037", "te-1073", "te-1105", "te-1110", "te-1135", "te-1174", "te-1182", "te-1184", "te-1208", "te-1212", "te-1264", "te-149", "te-156", "te-159", "te-166", "te-174", "te-186", "te-235", "te-255", "te-262", "te-320", "te-354", "te-362", "te-366", "te-371", "te-391", "te-408", "te-464", "te-469", "te-50", "te-52", "te-549", "te-55", "te-553", "te-560", "te-58", "te-582", "te-618", "te-679", "te-684", "te-720", "te-798", "te-865", "te-894", "te-942", "te-943", "te-963", "te-968"]
+
+[retrieval]
+original_query_required = true
+candidate_documents = 500
+passages_per_document = 8
+
+[models]
+embedding = "Qwen/Qwen3-Embedding-8B"
+embedding_revision = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+reranker = "Qwen/Qwen3-Reranker-0.6B"
+reranker_revision = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+answer = "openai/gpt-5.6-luna-20260709"
+
+[reranking]
+candidate_passages = 500
+answer_passages = 50
+
+[reader]
+model = "openai/gpt-5.6-luna-20260709"
+revision = "openai/gpt-5.6-luna-20260709"
+provider = "OpenAI"
+request_byte_budget = 440000
+max_tokens = 65536
+
+[answer]
+language = "en"
+require_citations = true
+always_return_answer = true
+allow_live_web = false
+allow_parametric_knowledge = false
+
+[artifacts]
+private = true
+index_inputs = "artifacts/private/research-input/index-inputs.json"
