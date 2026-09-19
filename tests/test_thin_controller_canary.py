@@ -138,6 +138,7 @@ def test_warm_cache_canary_has_unique_output_and_tighter_caps() -> None:
     assert config["name"] == warm_cache_run_id
     assert config["env"]["MAST_RESEARCH_RUN_ID"] == warm_cache_run_id
     assert config["env"]["MAST_CANARY_MAX_COST_USD"] == "2.0"
+    assert config["env"]["MAST_REQUIRE_RETRIEVAL_CACHE_HIT"] == "true"
     assert config["max_duration"] == "20m"
     assert config["max_price"] == 0.90
     assert config["retry"] == {"on_events": ["no-capacity"], "duration": "5m"}
@@ -147,3 +148,11 @@ def test_warm_cache_canary_has_unique_output_and_tighter_caps() -> None:
     )
     assert payload["run_id"] == warm_cache_run_id
     assert f"/experiments/{warm_cache_run_id}/output" in payload["output_uri"]
+
+
+def test_required_warm_cache_fails_before_cold_download() -> None:
+    wrapper = Path("scripts/run_thin_controller_canary_dstack.sh").read_text()
+    gate = 'if [[ "$require_cache_hit" == true && "$cache_hit" != true ]]; then'
+    cold = 'if [[ "$cache_hit" != true ]]; then'
+    assert gate in wrapper
+    assert wrapper.index(gate) < wrapper.index(cold)

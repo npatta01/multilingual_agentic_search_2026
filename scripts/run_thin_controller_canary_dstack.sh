@@ -12,11 +12,13 @@ bm25_uri="${MAST_BM25_ARTIFACT_URI:-}"
 bm25_artifact_id="${MAST_BM25_ARTIFACT_ID:-}"
 qids_csv="${MAST_CANARY_QIDS:-ar-684}"
 max_cost_usd="${MAST_CANARY_MAX_COST_USD:-6.0}"
+require_cache_hit="${MAST_REQUIRE_RETRIEVAL_CACHE_HIT:-false}"
 
 case "$run_id:$max_cost_usd" in
   mast-thin-controller-canary-v8:6.0|mast-thin-controller-warm-cache-v1:2.0) ;;
   *) printf 'unsupported run identity or budget: %s:%s\n' "$run_id" "$max_cost_usd" >&2; exit 2 ;;
 esac
+[[ "$require_cache_hit" == false || "$require_cache_hit" == true ]]
 [[ "${MAST_TEAM_WORKER_MODE:-serial}" == serial ]]
 [[ "${MAST_TEAM_PARALLEL_WORKERS:-false}" == false ]]
 IFS=',' read -r -a qids <<<"$qids_csv"
@@ -199,6 +201,11 @@ CACHE_VALIDATE
     runtime_bm25_dir="$cache_bm25_dir"
     printf 'thin controller retrieval cache hit key=%s\n' "$cache_key"
   fi
+fi
+
+if [[ "$require_cache_hit" == true && "$cache_hit" != true ]]; then
+  printf 'required retrieval cache hit was unavailable key=%s\n' "$cache_key" >&2
+  exit 3
 fi
 
 if [[ "$cache_hit" != true ]]; then
