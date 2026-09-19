@@ -157,7 +157,7 @@ class ScriptedResearcher:
         self.received_assignments: list[ResearchAssignment] = []
         self.raise_on_assignment: str | None = None
         self.retry_failed_search = False
-        self.repeat_reads = False
+        self.repeat_reads = 0
 
     def research(
         self,
@@ -179,7 +179,7 @@ class ScriptedResearcher:
                     raise
                 result = tools.search(query, purpose=assignment.objective)
             quotes.extend(tools.read(result, focused_question=assignment.objective))
-            if self.repeat_reads:
+            for _ in range(self.repeat_reads):
                 tools.read(result, focused_question=assignment.objective)
         if self.fabricated_quote is not None:
             quotes.append(
@@ -229,6 +229,7 @@ class RecordingFinalizer:
         self.stop_reasons: list[str] = []
         self.raise_expected = False
         self.return_invalid = False
+        self.return_empty = False
         self.citation_ids: tuple[str, ...] = ()
 
     def finalize(
@@ -246,6 +247,8 @@ class RecordingFinalizer:
             raise ExpectedResearchInterruption("expected finalizer interruption")
         if self.return_invalid:
             return object()  # type: ignore[return-value]
+        if self.return_empty:
+            return FinalAnswer("  ", self.citation_ids, "\t")
         return FinalAnswer("best available answer", self.citation_ids, "uncertain")
 
 
@@ -342,11 +345,12 @@ def make_harness(
     fabricated_quote: str | None = None,
     duplicate_quote_id: str | None = None,
     raw_sentinel: str | None = None,
+    question: str = "где родился музыкант?",
 ) -> Harness:
     case = CaseIdentity.from_text(
         qid="ru-10",
         language="russian",
-        question="где родился музыкант?",
+        question=question,
     )
     if search is None:
         passage_text = "birthplace is Mbem"
@@ -596,6 +600,16 @@ def test_expected_finalizer_interruption_returns_minimal_answer() -> None:
     assert "Final synthesis unavailable" in result.answer.uncertainty
 
 
+def test_empty_finalizer_fields_return_minimal_answer() -> None:
+    harness = make_harness()
+    harness.finalizer.return_empty = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.answer.answer.startswith("Best-effort")
+    assert result.answer.uncertainty.startswith("Final synthesis unavailable")
+
+
 def test_invalid_finalizer_returns_minimal_answer() -> None:
     harness = make_harness()
     harness.finalizer.return_invalid = True
@@ -623,12 +637,83 @@ def test_final_citations_are_deduplicated_and_scrubbed_to_valid_evidence() -> No
 
 def test_repeated_document_read_is_deduplicated_stably() -> None:
     harness = make_harness()
-    harness.researcher.repeat_reads = True
+    harness.researcher.repeat_reads = 1
 
     result = harness.controller.run(harness.case)
 
-    assert result.reports[0].reads_used == 1
+    assert result.reports[0].reads_used == 2
     assert harness.reader.document_read_calls == 1
+
+
+def test_cached_read_tool_invocations_still_hit_local_ceiling() -> None:
+    harness = make_harness(limits=ControllerLimits(max_reads_per_assignment=2))
+    harness.researcher.repeat_reads = 5
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "document_reads_exhausted"
+    assert harness.reader.document_read_calls == 1
+    assert result.reads == 3
+    assert result.reader_backend_calls == 2
+    assert result.read_cache_hits == 1
+
+
+def test_mandatory_initial_reader_call_consumes_total_read_budget() -> None:
+    harness = make_harness(
+        limits=ControllerLimits(max_total_reads=1),
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.reads == 1
+    assert result.stop_reason == "document_reads_exhausted"
+    assert harness.reader.read_calls == 1
+    assert harness.reader.document_read_calls == 0
+
+
+def test_cross_worker_cache_hit_is_retained_as_a_quote_reference() -> None:
+    harness = make_harness(
+        researchers_per_wave=2,
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "same focused gap", ()),
+                    ResearchAssignment("b", 1, "same focused gap", ()),
+                ),
+                unresolved_gaps=("gap",),
+            ),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("one",), "b": ("two",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert harness.reader.document_read_calls == 1
+    assert result.reports[0].quotes
+    assert result.reports[1].quotes == ()
+    assert result.reports[1].quote_refs == (result.reports[0].quotes[0].quote_id,)
+    assert result.reports[1].reads_used == 1
+
+
+def test_context_boundary_normalizes_unicode_whitespace_but_round_zero_stays_exact(
+) -> None:
+    question = "  Who?\u2003"
+    harness = make_harness(
+        question=question,
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(ResearchAssignment("a", 1, "Who?", ()),),
+                unresolved_gaps=("evidence",),
+            ),
+        ),
+    )
+
+    with pytest.raises(ValueError, match="original question"):
+        harness.controller.run(harness.case)
+
+    assert harness.search.events[0].query == question
+    assert harness.researcher.assignment_ids == []
 
 
 def test_document_read_allowance_exhaustion_finalizes_best_effort() -> None:

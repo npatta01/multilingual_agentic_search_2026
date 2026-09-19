@@ -14,6 +14,8 @@ from typing import Literal, Protocol
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 _MAX_PURPOSE_LENGTH = 256
+_MAX_FINAL_ANSWER_LENGTH = 16_384
+_MAX_FINAL_UNCERTAINTY_LENGTH = 2_048
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +118,7 @@ class ResearchReport:
     remaining_gap: str
     searches_used: int
     reads_used: int = 0
+    quote_refs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +159,9 @@ class ThinRun:
     searches: int
     waves: int
     reads: int = 0
+    reader_backend_calls: int = 0
+    worker_read_invocations: int = 0
+    read_cache_hits: int = 0
 
 
 def sanitized_run_record(run: ThinRun) -> dict[str, object]:
@@ -173,6 +179,9 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
     report_quote_ids = [
         quote.quote_id for report in run.reports for quote in report.quotes
     ]
+    report_quote_refs = [
+        quote_id for report in run.reports for quote_id in report.quote_refs
+    ]
     report_document_ids = {
         document_id for report in run.reports for document_id in report.document_ids
     }
@@ -184,7 +193,8 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
             _opaque_id(report.assignment_id) for report in run.reports
         ],
         "quote_ids": [
-            _opaque_id(value) for value in initial_quote_ids + report_quote_ids
+            _opaque_id(value)
+            for value in initial_quote_ids + report_quote_ids + report_quote_refs
         ],
         "document_ids": [
             _opaque_id(value)
@@ -192,6 +202,9 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
         ],
         "searches": run.searches,
         "reads": run.reads,
+        "reader_backend_calls": run.reader_backend_calls,
+        "worker_read_invocations": run.worker_read_invocations,
+        "read_cache_hits": run.read_cache_hits,
         "waves": run.waves,
         "stop_reason": run.stop_reason,
         "answer_citation_ids": [
@@ -292,7 +305,9 @@ class WorkerTools:
         self._document_ids: list[str] = []
         self._quotes: list[QuoteRecord] = []
         self._read_attempts = 0
-        self._successful_read_keys: set[tuple[object, ...]] = set()
+        self._read_backend_calls = 0
+        self._read_cache_hits = 0
+        self._quote_refs: list[str] = []
 
     @property
     def queries_tried(self) -> tuple[str, ...]:
@@ -313,6 +328,18 @@ class WorkerTools:
     @property
     def reads_used(self) -> int:
         return self._read_attempts
+
+    @property
+    def backend_reads_used(self) -> int:
+        return self._read_backend_calls
+
+    @property
+    def cache_hits(self) -> int:
+        return self._read_cache_hits
+
+    @property
+    def quote_refs(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self._quote_refs))
 
     def search(self, query: str, purpose: str) -> SearchResult:
         if self.searches_used >= self._max_searches:
@@ -368,17 +395,25 @@ class WorkerTools:
         if _contains_original_question(focused_question, self._case.question):
             raise ValueError("focused question must not copy the original question")
         read_key = _read_identity(self._case, result, focused_question)
-        cached = self._read_cache.get(read_key)
-        if cached is not None:
-            return cached
         if self._read_attempts >= self._max_reads:
             raise _ReadAllowanceExhausted("assignment read allowance exhausted")
-        if self._read_usage["attempts"] >= self._max_total_reads:
+        if self._read_usage["total_reads"] >= self._max_total_reads:
             raise _ReadAllowanceExhausted("global read allowance exhausted")
+        # Every worker tool invocation consumes the local/global operation
+        # budget, including a cache hit.  Backend calls are tracked separately.
+        self._read_usage["total_reads"] += 1
+        self._read_usage["worker_invocations"] += 1
+        self._read_attempts += 1
+        cached = self._read_cache.get(read_key)
+        if cached is not None:
+            self._read_cache_hits += 1
+            self._read_usage["cache_hits"] += 1
+            self._quote_refs.extend(quote.quote_id for quote in cached)
+            return cached
         # Count every reader backend attempt before calling out.  A failed
         # attempt consumes the allowance but does not populate the cache.
-        self._read_usage["attempts"] += 1
-        self._read_attempts += 1
+        self._read_usage["backend_calls"] += 1
+        self._read_backend_calls += 1
         quotes = self._reader_backend.read_document(
             (self._case.qid, self._case.question_sha256),
             result,
@@ -386,7 +421,6 @@ class WorkerTools:
         )
         _validate_quotes_against_passages(result.passages, quotes)
         self._read_cache[read_key] = quotes
-        self._successful_read_keys.add(read_key)
         for quote in quotes:
             if quote.quote_id not in {item.quote_id for item in self._quotes}:
                 self._quotes.append(quote)
@@ -416,7 +450,9 @@ class ThinResearchController:
         self.researchers_per_wave = researchers_per_wave
         self._source_registry: dict[tuple[str, str], SourcePassage] = {}
 
-    def run_initial(self, case: CaseIdentity) -> InitialReport:
+    def run_initial(
+        self, case: CaseIdentity, *, read_usage: dict[str, int] | None = None
+    ) -> InitialReport:
         event = SearchEvent(
             qid=case.qid,
             case_question_sha256=case.question_sha256,
@@ -430,6 +466,9 @@ class ThinResearchController:
         result = self.search.search(case, event)
         _validate_search_result(case, event, result)
 
+        if read_usage is not None:
+            read_usage["total_reads"] += 1
+            read_usage["backend_calls"] += 1
         report = self.reader.read_initial(case, result)
         _validate_initial_report(case, result, report)
         self._source_registry = {
@@ -450,11 +489,17 @@ class ThinResearchController:
         if self.limits.max_searches_per_assignment <= 0:
             raise ValueError("max_searches_per_assignment must be positive")
         if self.limits.max_total_reads <= 0:
-            raise ValueError("max_total_reads must be positive")
+            raise ValueError("max_total_reads must accommodate initial reader call")
         if self.limits.max_reads_per_assignment <= 0:
             raise ValueError("max_reads_per_assignment must be positive")
 
-        initial = self.run_initial(case)
+        read_usage = {
+            "total_reads": 0,
+            "backend_calls": 0,
+            "worker_invocations": 0,
+            "cache_hits": 0,
+        }
+        initial = self.run_initial(case, read_usage=read_usage)
         reports: list[ResearchReport] = []
         searches = 1
         waves = 0
@@ -462,7 +507,6 @@ class ThinResearchController:
         seen_assignment_ids: set[str] = set()
         seen_quote_ids = {quote.quote_id for quote in initial.quotes}
         seen_query_keys = {_normalized_query_key(case.question)}
-        read_usage = {"attempts": 0}
         read_cache: dict[tuple[object, ...], tuple[QuoteRecord, ...]] = {}
 
         while stop_reason is None:
@@ -589,6 +633,7 @@ class ThinResearchController:
                     document_ids=tools.document_ids,
                     searches_used=tools.searches_used,
                     reads_used=tools.reads_used,
+                    quote_refs=tools.quote_refs,
                 )
                 _validate_research_report(
                     case,
@@ -635,7 +680,10 @@ class ThinResearchController:
             stop_reason=final_stop_reason,
             searches=searches,
             waves=waves,
-            reads=read_usage["attempts"],
+            reads=read_usage["total_reads"],
+            reader_backend_calls=read_usage["backend_calls"],
+            worker_read_invocations=read_usage["worker_invocations"],
+            read_cache_hits=read_usage["cache_hits"],
         )
 
 
@@ -677,7 +725,15 @@ def _normalized_query_key(value: str) -> str:
 
 
 def _contains_original_question(value: str, question: str) -> bool:
-    return bool(question) and question in value
+    normalized_value = _normalized_boundary_text(value)
+    normalized_question = _normalized_boundary_text(question)
+    return bool(normalized_question) and normalized_question in normalized_value
+
+
+def _normalized_boundary_text(value: str) -> str:
+    """Normalize only context-boundary comparisons, never native queries."""
+
+    return " ".join(value.split()).casefold()
 
 
 def _read_identity(
@@ -820,6 +876,11 @@ def _validate_research_report(
         seen_quote_ids,
         "research report",
     )
+    for quote_ref in report.quote_refs:
+        if not _valid_identifier(quote_ref):
+            raise ValueError("research report contains an invalid quote reference")
+        if quote_ref not in seen_quote_ids:
+            raise ValueError("research report quote reference is not accepted evidence")
 
 
 def _valid_identifier(value: object) -> bool:
@@ -887,11 +948,17 @@ def _minimal_final_answer(
 
 def _well_formed_final_answer(answer: FinalAnswer) -> bool:
     return (
-        isinstance(answer.answer, str)
-        and isinstance(answer.uncertainty, str)
+        _bounded_final_text(answer.answer, _MAX_FINAL_ANSWER_LENGTH)
+        and _bounded_final_text(
+            answer.uncertainty, _MAX_FINAL_UNCERTAINTY_LENGTH
+        )
         and isinstance(answer.citation_ids, tuple)
         and all(isinstance(citation_id, str) for citation_id in answer.citation_ids)
     )
+
+
+def _bounded_final_text(value: object, maximum: int) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= maximum
 
 
 def _scrub_final_answer(
