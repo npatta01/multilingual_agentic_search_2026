@@ -140,9 +140,15 @@ def test_warm_cache_canary_has_unique_output_and_tighter_caps() -> None:
     assert config["env"]["MAST_CANARY_MAX_COST_USD"] == "2.0"
     assert config["env"]["MAST_REQUIRE_RETRIEVAL_CACHE_HIT"] == "true"
     assert config["max_duration"] == "20m"
-    assert config["max_price"] == 0.90
+    assert config["max_price"] == 1.20
     assert config["retry"] == {"on_events": ["no-capacity"], "duration": "5m"}
-    assert config["resources"]["gpu"]["name"] == ["RTX6000Ada"]
+    assert config["resources"]["gpu"]["name"] == ["L40S", "RTX6000Ada"]
+    assert config["volumes"] == [
+        {
+            "name": ["mast-project-cache", "mast-project-cache-eu-nl1"],
+            "path": "/mast-cache",
+        }
+    ]
     payload = module.preflight_payload(
         run_id=warm_cache_run_id, qids=("ar-684",), max_cost_usd=2.0
     )
