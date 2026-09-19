@@ -32,6 +32,21 @@ class RecordingSearchBackend:
         )
 
 
+class ConflictingSearchBackend(RecordingSearchBackend):
+    def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult:
+        if event.original_query:
+            return super().search(case, event)
+        self.events.append(event)
+        return SearchResult(
+            event=event,
+            passages=(
+                SourcePassage(
+                    "d1", "p1", "birthplace is Mbem plus conflicting source text"
+                ),
+            ),
+        )
+
+
 class RecordingReaderBackend:
     def __init__(self, report: InitialReport) -> None:
         self.report = report
@@ -98,6 +113,7 @@ class ScriptedResearcher:
         self.worker_searches = worker_searches
         self.fabricated_quote = fabricated_quote
         self.duplicate_quote_id = duplicate_quote_id
+        self.omit_report_quotes = False
         self.assignment_ids: list[str] = []
         self.received_assignments: list[ResearchAssignment] = []
         self.raise_on_assignment: str | None = None
@@ -143,7 +159,7 @@ class ScriptedResearcher:
             case_question_sha256=question_sha256,
             assignment_id=assignment.assignment_id,
             wave_index=assignment.wave_index,
-            quotes=tuple(quotes),
+            quotes=() if self.omit_report_quotes else tuple(quotes),
             candidates=("candidate",),
             contradictions=(),
             assumptions=(),
@@ -430,3 +446,121 @@ def test_expected_research_interruption_finalizes_completed_reports() -> None:
     assert result.stop_reason == "research_interrupted"
     assert harness.finalizer.calls == 1
     assert harness.finalizer.received_reports == result.reports
+
+
+def test_controller_limits_have_a_bounded_per_assignment_search_default() -> None:
+    assert ControllerLimits().max_searches_per_assignment == 3
+
+
+def test_invalid_total_search_limit_fails_before_round_zero() -> None:
+    harness = make_harness(limits=ControllerLimits(max_total_searches=0))
+
+    with pytest.raises(ValueError, match="max_total_searches"):
+        harness.controller.run(harness.case)
+
+    assert harness.search.events == []
+
+
+def test_assignment_search_exhaustion_finalizes_without_throwing() -> None:
+    harness = make_harness(
+        limits=ControllerLimits(
+            max_total_searches=10,
+            max_workers_per_wave=1,
+            max_searches_per_assignment=2,
+        ),
+        worker_queries={"a": ("one", "two", "three")},
+        worker_searches=3,
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.searches == 3
+    assert result.stop_reason == "research_exhausted"
+    assert harness.finalizer.calls == 1
+
+
+def test_zero_progress_research_finalizes_normally() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            research_decision("a", wave=1, objective="Find evidence"),
+            LeadDecision.finalize(unresolved_gaps=("evidence",)),
+        ),
+        worker_queries={},
+        worker_searches=1,
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.searches == 1
+    assert result.stop_reason == "research_exhausted"
+    assert harness.finalizer.calls == 1
+
+
+def test_host_replaces_report_quotes_with_worker_reader_quotes() -> None:
+    harness = make_harness()
+    harness.researcher.omit_report_quotes = True
+
+    result = harness.controller.run(harness.case)
+
+    assert len(result.reports) == 1
+    assert result.reports[0].quotes
+    assert result.reports[0].quotes[0].exact_quote == "birthplace is Mbem"
+    assert result.reports[0].quotes[0].quote_id.startswith("worker-")
+
+
+def test_conflicting_source_content_for_same_ids_fails_closed() -> None:
+    harness = make_harness(
+        search=ConflictingSearchBackend(passage_text="birthplace is Mbem")
+    )
+
+    with pytest.raises(ValueError, match="conflicting source passage"):
+        harness.controller.run(harness.case)
+
+
+def test_controller_rejects_duplicate_assignment_ids_across_waves() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            research_decision("a", wave=99, objective="Find evidence"),
+            research_decision("a", wave=-5, objective="Verify evidence"),
+        ),
+        worker_queries={"a": ("one",)},
+    )
+
+    with pytest.raises(ValueError, match="assignment ID"):
+        harness.controller.run(harness.case)
+
+
+def test_controller_owns_sequential_wave_numbers() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            research_decision("a", wave=99, objective="Find evidence"),
+            research_decision("b", wave=-5, objective="Verify evidence"),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("one",), "b": ("two",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert [report.wave_index for report in result.reports] == [1, 2]
+    assert [event.wave_index for event in harness.search.events[1:]] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    (
+        ResearchAssignment("", 1, "Find evidence", ()),
+        ResearchAssignment("a", 1, "", ()),
+    ),
+)
+def test_controller_rejects_blank_assignment_identity_or_objective(
+    assignment: ResearchAssignment,
+) -> None:
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(assignments=(assignment,), unresolved_gaps=()),
+        )
+    )
+
+    with pytest.raises(ValueError, match="assignment"):
+        harness.controller.run(harness.case)

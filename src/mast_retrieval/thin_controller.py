@@ -38,6 +38,7 @@ class CaseIdentity:
 class ControllerLimits:
     max_total_searches: int = 40
     max_workers_per_wave: int = 3
+    max_searches_per_assignment: int = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +151,10 @@ class ExpectedResearchInterruption(RuntimeError):
     """A typed provider interruption that permits best-effort finalization."""
 
 
+class _SearchAllowanceExhausted(RuntimeError):
+    """A worker used its host-reserved local search allowance."""
+
+
 class SearchBackend(Protocol):
     def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult: ...
 
@@ -239,7 +244,7 @@ class WorkerTools:
     def search(self, query: str, purpose: str) -> SearchResult:
         del purpose
         if self.searches_used >= self._max_searches:
-            raise ValueError("assignment search allowance exhausted")
+            raise _SearchAllowanceExhausted("assignment search allowance exhausted")
         event = SearchEvent(
             qid=self._case.qid,
             case_question_sha256=self._case.question_sha256,
@@ -252,7 +257,11 @@ class WorkerTools:
         result = self._search_backend.search(self._case, event)
         _validate_search_result(self._case, event, result)
         for passage in result.passages:
-            self._source_registry[(passage.document_id, passage.passage_id)] = passage
+            source_key = (passage.document_id, passage.passage_id)
+            existing = self._source_registry.get(source_key)
+            if existing is not None and existing != passage:
+                raise ValueError("conflicting source passage for source ID")
+            self._source_registry[source_key] = passage
             if passage.document_id not in self._document_ids:
                 self._document_ids.append(passage.document_id)
         self._queries.append(query)
@@ -321,16 +330,22 @@ class ThinResearchController:
     def run(self, case: CaseIdentity) -> ThinRun:
         if self.lead is None or self.researcher is None or self.finalizer is None:
             raise ValueError("run requires lead, researcher, and finalizer backends")
+        if self.limits.max_total_searches < 1:
+            raise ValueError("max_total_searches must be at least one")
         if self.researchers_per_wave <= 0:
             raise ValueError("researchers_per_wave must be positive")
         if self.limits.max_workers_per_wave <= 0:
             raise ValueError("max_workers_per_wave must be positive")
+        if self.limits.max_searches_per_assignment <= 0:
+            raise ValueError("max_searches_per_assignment must be positive")
 
         initial = self.run_initial(case)
         reports: list[ResearchReport] = []
         searches = 1
         waves = 0
         stop_reason: str | None = None
+        seen_assignment_ids: set[str] = set()
+        seen_quote_ids = {quote.quote_id for quote in initial.quotes}
 
         while stop_reason is None:
             if searches >= self.limits.max_total_searches:
@@ -353,8 +368,31 @@ class ThinResearchController:
             if not decision.assignments:
                 raise ValueError("research decision must include an assignment")
 
+            wave_index = waves + 1
+            assignments: list[ResearchAssignment] = []
+            for assignment in decision.assignments:
+                if not isinstance(assignment, ResearchAssignment):
+                    raise ValueError("lead returned an invalid assignment")
+                if not _valid_identifier(assignment.assignment_id):
+                    raise ValueError("assignment ID must be nonblank")
+                if not _valid_identifier(assignment.objective):
+                    raise ValueError("assignment objective must be nonblank")
+                assignment_id = assignment.assignment_id.strip()
+                objective = assignment.objective.strip()
+                if assignment_id in seen_assignment_ids:
+                    raise ValueError("assignment ID must be globally unique")
+                seen_assignment_ids.add(assignment_id)
+                assignments.append(
+                    replace(
+                        assignment,
+                        assignment_id=assignment_id,
+                        objective=objective,
+                        wave_index=wave_index,
+                    )
+                )
+
             wave_started = False
-            for assignment in decision.assignments[
+            for assignment in tuple(assignments)[
                 : min(self.researchers_per_wave, self.limits.max_workers_per_wave)
             ]:
                 remaining = self.limits.max_total_searches - searches
@@ -367,13 +405,19 @@ class ThinResearchController:
                     reader=self.reader,
                     case=case,
                     assignment=assignment,
-                    max_searches=remaining,
+                    max_searches=min(
+                        self.limits.max_searches_per_assignment, remaining
+                    ),
                     source_registry=self._source_registry,
                 )
                 try:
                     report = self.researcher.research(
                         (case.qid, case.question_sha256), assignment, tools
                     )
+                except _SearchAllowanceExhausted:
+                    searches += tools.searches_used
+                    stop_reason = "research_exhausted"
+                    break
                 except ExpectedResearchInterruption:
                     searches += tools.searches_used
                     stop_reason = "research_interrupted"
@@ -384,14 +428,22 @@ class ThinResearchController:
                     raise ValueError("researcher returned an invalid report")
                 report = replace(
                     report,
+                    quotes=tools.quotes,
                     queries_tried=tools.queries_tried,
                     document_ids=tools.document_ids,
                     searches_used=tools.searches_used,
                 )
                 _validate_research_report(
-                    case, assignment, report, self._source_registry
+                    case,
+                    assignment,
+                    report,
+                    self._source_registry,
+                    seen_quote_ids,
                 )
                 reports.append(report)
+                if tools.searches_used == 0:
+                    stop_reason = "research_exhausted"
+                    break
 
             if wave_started:
                 waves += 1
@@ -492,6 +544,7 @@ def _validate_research_report(
     assignment: ResearchAssignment,
     report: ResearchReport,
     source_registry: dict[tuple[str, str], SourcePassage],
+    seen_quote_ids: set[str],
 ) -> None:
     if report.qid != case.qid or report.case_question_sha256 != case.question_sha256:
         raise ValueError("research report case identity does not match case")
@@ -501,7 +554,6 @@ def _validate_research_report(
         raise ValueError("research report wave does not match assignment")
     if report.searches_used < 0:
         raise ValueError("research report has an invalid search count")
-    seen_quote_ids: set[str] = set()
     for quote in report.quotes:
         if not isinstance(quote, QuoteRecord):
             raise ValueError("research report contains an invalid quote")
