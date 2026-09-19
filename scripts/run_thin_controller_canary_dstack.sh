@@ -13,8 +13,10 @@ bm25_artifact_id="${MAST_BM25_ARTIFACT_ID:-}"
 qids_csv="${MAST_CANARY_QIDS:-ar-684}"
 max_cost_usd="${MAST_CANARY_MAX_COST_USD:-6.0}"
 
-[[ "$run_id" == mast-thin-controller-canary-v8 ]]
-[[ "$max_cost_usd" == 6.0 ]]
+case "$run_id:$max_cost_usd" in
+  mast-thin-controller-canary-v8:6.0|mast-thin-controller-warm-cache-v1:2.0) ;;
+  *) printf 'unsupported run identity or budget: %s:%s\n' "$run_id" "$max_cost_usd" >&2; exit 2 ;;
+esac
 [[ "${MAST_TEAM_WORKER_MODE:-serial}" == serial ]]
 [[ "${MAST_TEAM_PARALLEL_WORKERS:-false}" == false ]]
 IFS=',' read -r -a qids <<<"$qids_csv"
@@ -50,6 +52,7 @@ if [[ ${1:-} == --preflight ]]; then
     py="$(command -v python3)"
   fi
   "$py" scripts/run_thin_controller_canary.py --preflight \
+    --run-id "$run_id" \
     --qids "${qids[@]}"
   printf 'thin controller canary preflight passed run_id=%s qids=%s max_cost_usd=%s output=%s\n' \
     "$run_id" "$qids_csv" "$max_cost_usd" "$output_uri"
@@ -314,6 +317,7 @@ fi
 
 bm25_dir="$runtime_bm25_dir"
 "$py" scripts/run_thin_controller_canary.py \
+  --run-id "$run_id" \
   --queries "$query_path" \
   --index-inputs "$runtime_index_inputs" \
   --bm25-dir "$bm25_dir" \

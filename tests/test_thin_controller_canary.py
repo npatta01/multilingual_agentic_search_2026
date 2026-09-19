@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 from pathlib import Path
 
@@ -120,3 +121,29 @@ def test_retrieval_cache_volume_is_optional_and_pinned() -> None:
         "volume_id": "ibie4u6a4e",
         "size": "30GB",
     }
+
+
+def test_warm_cache_canary_has_unique_output_and_tighter_caps() -> None:
+    script_path = Path("scripts/run_thin_controller_canary.py")
+    spec = importlib.util.spec_from_file_location(
+        "run_thin_controller_canary", script_path
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    warm_cache_run_id = module.WARM_CACHE_RUN_ID
+    config = yaml.safe_load(
+        Path("configs/dstack/thin-controller-warm-cache-v1.dstack.yml").read_text()
+    )
+    assert config["name"] == warm_cache_run_id
+    assert config["env"]["MAST_RESEARCH_RUN_ID"] == warm_cache_run_id
+    assert config["env"]["MAST_CANARY_MAX_COST_USD"] == "2.0"
+    assert config["max_duration"] == "20m"
+    assert config["max_price"] == 0.90
+    assert config["retry"] == {"on_events": ["no-capacity"], "duration": "5m"}
+    assert config["resources"]["gpu"]["name"] == ["RTX6000Ada"]
+    payload = module.preflight_payload(
+        run_id=warm_cache_run_id, qids=("ar-684",), max_cost_usd=2.0
+    )
+    assert payload["run_id"] == warm_cache_run_id
+    assert f"/experiments/{warm_cache_run_id}/output" in payload["output_uri"]

@@ -8,11 +8,13 @@ import hashlib
 import json
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any
 
 from mast_retrieval.artifact_store import ArtifactStore
-from mast_retrieval.embedding import load_validated_passages
-from mast_retrieval.full_index import load_shard_index_inputs
+from mast_retrieval.bm25_artifact import (
+    load_bm25_artifact,
+    load_canonical_passages,
+    read_bm25_manifest,
+)
 from mast_retrieval.llm_cache import LLMResponseCache
 from mast_retrieval.rag import CostBudget
 from mast_retrieval.research.config import QuerySelector, load_research_config
@@ -31,6 +33,17 @@ from mast_retrieval.thin_live import (
 
 PREFLIGHT_SCHEMA = "mast-thin-controller-canary-preflight-v1"
 SUMMARY_SCHEMA = "mast-thin-controller-canary-summary-v1"
+WARM_CACHE_RUN_ID = "mast-thin-controller-warm-cache-v1"
+WARM_CACHE_QIDS = ("ar-684",)
+WARM_CACHE_MAX_COST_USD = 2.0
+
+
+def _run_contract(run_id: str) -> tuple[tuple[str, ...], float]:
+    if run_id == CANARY_RUN_ID:
+        return CANARY_QIDS, MAX_COST_USD
+    if run_id == WARM_CACHE_RUN_ID:
+        return WARM_CACHE_QIDS, WARM_CACHE_MAX_COST_USD
+    raise ValueError("run_id must use a pinned canary namespace")
 
 
 def _sha256_bytes(value: bytes) -> str:
@@ -56,10 +69,11 @@ def preflight_payload(
 ) -> dict[str, object]:
     """Describe the exact workload without touching provider, GPU, or HF APIs."""
 
-    if run_id != CANARY_RUN_ID:
-        raise ValueError("run_id must use the pinned canary namespace")
+    allowed_qids, pinned_cost = _run_contract(run_id)
     _validate_qids(tuple(qids))
-    if max_cost_usd != MAX_COST_USD:
+    if any(qid not in allowed_qids for qid in qids):
+        raise ValueError("qids are not allowed for this canary")
+    if max_cost_usd != pinned_cost:
         raise ValueError("canary cost cap is pinned")
     bucket = bucket_id or "Npatta01/mast-2026-artifacts"
     prefix = artifact_prefix or "multilingual_agentic_search_2026"
@@ -96,27 +110,23 @@ def _write_json(path: Path, payload: object) -> None:
     )
 
 
-def _load_all_passages(index_inputs: Path) -> tuple[Any, ...]:
-    passages: list[Any] = []
-    for item in load_shard_index_inputs(index_inputs):
-        passages.extend(load_validated_passages(item.passage_path))
-    if not passages:
-        raise ValueError("canonical retrieval bundle contains no passages")
-    return tuple(passages)
-
-
 def run_live(
     *,
     queries_path: Path,
     index_inputs_path: Path,
+    bm25_dir: Path,
     run_dir: Path,
     config_path: Path,
     qids: tuple[str, ...] = CANARY_QIDS,
     max_cost_usd: float = MAX_COST_USD,
+    run_id: str = CANARY_RUN_ID,
 ) -> dict[str, object]:
     """Run all three cases with one shared cache and one shared cost guard."""
 
+    allowed_qids, pinned_cost = _run_contract(run_id)
     _validate_qids(tuple(qids))
+    if any(qid not in allowed_qids for qid in qids) or max_cost_usd != pinned_cost:
+        raise ValueError("run configuration is not pinned")
     ArtifactStore.require_ignored_git_location(run_dir.resolve(strict=False))
     run_dir.mkdir(parents=True, exist_ok=True)
     config = load_research_config(config_path)
@@ -140,8 +150,14 @@ def run_live(
         artifact_store=store,
     )
     dense_source = dense_source_from_raw_retriever(retriever)
-    passages = _load_all_passages(index_inputs_path)
-    search_backend = HybridSearchBackend(dense_source=dense_source, passages=passages)
+    passages = load_canonical_passages(index_inputs_path)
+    bm25_manifest = read_bm25_manifest(bm25_dir / "manifest.json")
+    bm25_index = load_bm25_artifact(passages, bm25_dir)
+    search_backend = HybridSearchBackend(
+        dense_source=dense_source,
+        passages=passages,
+        bm25_index=bm25_index,
+    )
     case_records: list[dict[str, object]] = []
     cache_hits = 0
     for query in selected:
@@ -197,7 +213,7 @@ def run_live(
 
     summary: dict[str, object] = {
         "schema": SUMMARY_SCHEMA,
-        "run_id": CANARY_RUN_ID,
+        "run_id": run_id,
         "qids": list(qids),
         "cases": case_records,
         "usage": {
@@ -210,6 +226,8 @@ def run_live(
             "queries_sha256": _sha256_bytes(queries_path.read_bytes()),
             "index_inputs_sha256": _sha256_bytes(index_inputs_path.read_bytes()),
             "config_sha256": _sha256_bytes(config_path.read_bytes()),
+            "bm25_artifact_id": bm25_manifest.artifact_id,
+            "bm25_passage_order_sha256": bm25_manifest.passage_order_sha256,
         },
     }
     _write_json(run_dir / "sanitized-summary.json", summary)
@@ -231,35 +249,52 @@ def main() -> int:
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--queries", type=Path)
     parser.add_argument("--index-inputs", type=Path)
+    parser.add_argument("--bm25-dir", type=Path)
     parser.add_argument("--run-dir", type=Path)
     parser.add_argument(
         "--config",
         type=Path,
         default=Path("configs/research/luna-baseline-canary.toml"),
     )
-    parser.add_argument("--qids", nargs="+", default=list(CANARY_QIDS))
-    parser.add_argument("--max-cost-usd", type=float, default=MAX_COST_USD)
+    parser.add_argument("--run-id", default=CANARY_RUN_ID)
+    parser.add_argument("--qids", nargs="+")
+    parser.add_argument("--max-cost-usd", type=float)
     args = parser.parse_args()
-    qids = tuple(args.qids)
+    default_qids, default_cost = _run_contract(args.run_id)
+    qids = tuple(args.qids) if args.qids is not None else default_qids
+    max_cost_usd = default_cost if args.max_cost_usd is None else args.max_cost_usd
     if args.preflight:
-        if args.queries or args.index_inputs or args.run_dir:
+        if args.queries or args.index_inputs or args.bm25_dir or args.run_dir:
             parser.error("preflight accepts no workload paths")
         print(
             json.dumps(
-                preflight_payload(qids=qids, max_cost_usd=args.max_cost_usd),
+                preflight_payload(
+                    run_id=args.run_id,
+                    qids=qids,
+                    max_cost_usd=max_cost_usd,
+                ),
                 sort_keys=True,
             )
         )
         return 0
-    if args.queries is None or args.index_inputs is None or args.run_dir is None:
-        parser.error("live mode requires --queries, --index-inputs, and --run-dir")
+    if (
+        args.queries is None
+        or args.index_inputs is None
+        or args.bm25_dir is None
+        or args.run_dir is None
+    ):
+        parser.error(
+            "live mode requires --queries, --index-inputs, --bm25-dir, and --run-dir"
+        )
     summary = run_live(
         queries_path=args.queries,
         index_inputs_path=args.index_inputs,
+        bm25_dir=args.bm25_dir,
         run_dir=args.run_dir,
         config_path=args.config,
         qids=qids,
-        max_cost_usd=args.max_cost_usd,
+        max_cost_usd=max_cost_usd,
+        run_id=args.run_id,
     )
     print(json.dumps(summary["usage"], sort_keys=True))
     return 0
