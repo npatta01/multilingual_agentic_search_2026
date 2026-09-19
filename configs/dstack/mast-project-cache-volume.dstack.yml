@@ -1,0 +1,6 @@
+type: volume
+name: mast-project-cache
+backend: runpod
+region: US-IL-1
+volume_id: ibie4u6a4e
+size: 30GB

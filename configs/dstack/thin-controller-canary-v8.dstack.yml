@@ -1,7 +1,7 @@
 type: task
 name: mast-thin-controller-canary-v8
 nodes: 1
-image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:bdc13568a66a67c9bb6d75729e4857de7b843faf16a9bbcdad748942609fa9cf
+image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:b30be2bb284c88e5ca6e679bde509842f1e43b620cef21a37dbc3e7063176804
 registry_auth:
   username: npatta01
   password: ${{ secrets.ghcr_read_token }}
@@ -28,15 +28,22 @@ env:
   MAST_RESEARCH_INPUT_ID: mast-luna-native-baseline-input-v1
   MAST_TEAM_WORKER_MODE: serial
   MAST_TEAM_PARALLEL_WORKERS: "false"
-  MAST_CANARY_QIDS: ar-684,ml-798,ru-10
+  MAST_CANARY_QIDS: ar-684
   MAST_CANARY_MAX_COST_USD: "6.0"
   MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
   MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
   MAST_ARTIFACT_CACHE_DIR: /tmp/mast-thin-controller-canary-v8-cache
+  MAST_RETRIEVAL_CACHE_ROOT: /mast-cache
   MAST_CACHE_NAMESPACE: mast-2026-v1
   MAST_QUERY_SOURCE_SHA256: ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625
   MAST_INDEX_INPUTS_SHA256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
   MAST_RETRIEVAL_BUNDLE_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/retrieval-bundles/mast-retrieval-bundle-v1-index-2d9663d5908b8fcd
+  MAST_BM25_ARTIFACT_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/bm25/mast-bm25-321d98bb2eb345ed07e9
+  MAST_BM25_ARTIFACT_ID: mast-bm25-321d98bb2eb345ed07e9
+
+volumes:
+  - name: mast-project-cache
+    path: /mast-cache
 
 commands:
   - |
@@ -48,7 +55,7 @@ resources:
   cpu: 8..
   gpu:
     vendor: nvidia
-    name: [A100]
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
     count: 1
     memory: 48GB..
   memory: 48GB..
