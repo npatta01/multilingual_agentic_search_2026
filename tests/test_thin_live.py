@@ -166,7 +166,7 @@ def test_reader_bundle_exposes_source_bytes_only_at_reader_boundary() -> None:
 
 def test_canary_constants_pin_requested_scope_and_limits() -> None:
     assert CANARY_QIDS == ("ar-684", "ml-798", "ru-10")
-    assert CANARY_RUN_ID == "mast-thin-controller-canary-v1"
+    assert CANARY_RUN_ID == "mast-thin-controller-canary-v2"
     assert MAX_COST_USD == 6.0
     assert CONTROLLER_LIMITS.max_total_searches == 40
     assert CONTROLLER_LIMITS.max_workers_per_wave == 3

@@ -10,7 +10,7 @@ cost guard.
 
 ## Decisions
 
-- `mast-thin-controller-canary-v1` is the only run namespace.
+- `mast-thin-controller-canary-v2` is the retry namespace after v1 failed before provider work because the pinned image lacked `bm25s`.
 - Round zero uses the exact source query bytes. Every focused search uses the
   same dense plus passage BM25 reciprocal-rank-fusion adapter and one shared
   BM25 index.

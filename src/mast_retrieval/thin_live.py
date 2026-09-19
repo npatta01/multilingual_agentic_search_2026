@@ -55,7 +55,7 @@ from mast_retrieval.thin_controller import (
 )
 from mast_retrieval.types import Passage, ScoredPassage
 
-CANARY_RUN_ID = "mast-thin-controller-canary-v1"
+CANARY_RUN_ID = "mast-thin-controller-canary-v2"
 CANARY_QIDS = ("ar-684", "ml-798", "ru-10")
 MAX_COST_USD = 6.0
 PINNED_MODEL = "openai/gpt-5.6-luna-20260709"

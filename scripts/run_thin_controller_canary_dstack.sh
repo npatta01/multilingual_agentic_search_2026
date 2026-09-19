@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v1}"
+run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v2}"
 input_id="${MAST_RESEARCH_INPUT_ID:-mast-luna-native-baseline-input-v1}"
 bucket_id="${MAST_HF_BUCKET_ID:-}"
 artifact_prefix="${MAST_ARTIFACT_PREFIX:-}"
@@ -11,7 +11,7 @@ bundle_uri="${MAST_RETRIEVAL_BUNDLE_URI:-}"
 qids_csv="${MAST_CANARY_QIDS:-ru-10}"
 max_cost_usd="${MAST_CANARY_MAX_COST_USD:-6.0}"
 
-[[ "$run_id" == mast-thin-controller-canary-v1 ]]
+[[ "$run_id" == mast-thin-controller-canary-v2 ]]
 [[ "$qids_csv" == ru-10 ]]
 [[ "$max_cost_usd" == 6.0 ]]
 [[ "${MAST_TEAM_WORKER_MODE:-serial}" == serial ]]
@@ -63,6 +63,13 @@ if [[ -x "$repo_root/.venv/bin/python" ]]; then
 else
   py="$(command -v python3)"
 fi
+
+# The pinned image predates the new passage-BM25 dependency. Install the tiny,
+# lock-pinned wheel without resolving or changing any other runtime package.
+if ! "$py" -c 'import bm25s; assert bm25s.__version__ == "0.3.11"' 2>/dev/null; then
+  "$py" -m pip install --disable-pip-version-check --no-deps 'bm25s==0.3.11'
+fi
+"$py" -c 'import bm25s; assert bm25s.__version__ == "0.3.11"'
 
 hf buckets cp "$input_uri/queries.jsonl" "$query_path" --quiet
 hf buckets cp "$input_uri/index-inputs.json" "$index_inputs_path" --quiet
