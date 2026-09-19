@@ -1,9 +1,17 @@
+from dataclasses import dataclass
+
 import pytest
 
 from mast_retrieval.thin_controller import (
     CaseIdentity,
+    ControllerLimits,
+    ExpectedResearchInterruption,
+    FinalAnswer,
     InitialReport,
+    LeadDecision,
     QuoteRecord,
+    ResearchAssignment,
+    ResearchReport,
     SearchEvent,
     SearchResult,
     SourcePassage,
@@ -34,6 +42,237 @@ class RecordingReaderBackend:
         self.read_calls += 1
         self.seen_source_text = "\n".join(item.text for item in result.passages)
         return self.report
+
+    def read_document(
+        self,
+        case_identity: tuple[str, str],
+        result: SearchResult,
+        focused_question: str,
+    ) -> tuple[QuoteRecord, ...]:
+        del case_identity, focused_question
+        return tuple(
+            QuoteRecord(
+                f"worker-{result.event.search_query_sha256[:8]}",
+                passage.document_id,
+                passage.passage_id,
+                "birthplace is Mbem",
+                "worker observation",
+            )
+            for passage in result.passages
+        )
+
+
+class ScriptedLead:
+    def __init__(self, decisions: tuple[LeadDecision, ...]) -> None:
+        self.decisions = list(decisions)
+        self.received_initial: InitialReport | None = None
+        self.received_reports: list[tuple[ResearchReport, ...]] = []
+        self.remaining_searches: list[int] = []
+
+    def decide(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        remaining_searches: int,
+    ) -> LeadDecision:
+        del case
+        self.received_initial = initial
+        self.received_reports.append(reports)
+        self.remaining_searches.append(remaining_searches)
+        if not self.decisions:
+            raise AssertionError("scripted lead ran out of decisions")
+        return self.decisions.pop(0)
+
+
+class ScriptedResearcher:
+    def __init__(
+        self,
+        *,
+        worker_queries: dict[str, tuple[str, ...]],
+        worker_searches: int,
+        fabricated_quote: str | None = None,
+        duplicate_quote_id: str | None = None,
+    ) -> None:
+        self.worker_queries = worker_queries
+        self.worker_searches = worker_searches
+        self.fabricated_quote = fabricated_quote
+        self.duplicate_quote_id = duplicate_quote_id
+        self.assignment_ids: list[str] = []
+        self.received_assignments: list[ResearchAssignment] = []
+        self.raise_on_assignment: str | None = None
+
+    def research(
+        self,
+        case_identity: tuple[str, str],
+        assignment: ResearchAssignment,
+        tools: object,
+    ) -> ResearchReport:
+        if assignment.assignment_id == self.raise_on_assignment:
+            raise ExpectedResearchInterruption("expected provider interruption")
+        self.assignment_ids.append(assignment.assignment_id)
+        self.received_assignments.append(assignment)
+        queries = self.worker_queries.get(assignment.assignment_id, ())
+        quotes: list[QuoteRecord] = []
+        for query in queries[: self.worker_searches]:
+            result = tools.search(query, purpose=assignment.objective)
+            quotes.extend(tools.read(result, focused_question=assignment.objective))
+        if self.fabricated_quote is not None:
+            quotes.append(
+                QuoteRecord(
+                    "fabricated",
+                    "d1",
+                    "p1",
+                    self.fabricated_quote,
+                    "fabricated",
+                )
+            )
+        if self.duplicate_quote_id is not None:
+            quotes.append(
+                QuoteRecord(
+                    self.duplicate_quote_id,
+                    "d1",
+                    "p1",
+                    "birthplace is Mbem",
+                    "duplicate",
+                )
+            )
+        qid, question_sha256 = case_identity
+        return ResearchReport(
+            qid=qid,
+            case_question_sha256=question_sha256,
+            assignment_id=assignment.assignment_id,
+            wave_index=assignment.wave_index,
+            quotes=tuple(quotes),
+            candidates=("candidate",),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=0,
+        )
+
+
+class RecordingFinalizer:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.received_reports: tuple[ResearchReport, ...] = ()
+        self.stop_reasons: list[str] = []
+
+    def finalize(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        stop_reason: str,
+    ) -> FinalAnswer:
+        del case, initial
+        self.calls += 1
+        self.received_reports = reports
+        self.stop_reasons.append(stop_reason)
+        return FinalAnswer("best available answer", (), "uncertain")
+
+
+@dataclass
+class Harness:
+    case: CaseIdentity
+    controller: ThinResearchController
+    search: RecordingSearchBackend
+    reader: RecordingReaderBackend
+    lead: object
+    researcher: ScriptedResearcher
+    finalizer: RecordingFinalizer
+
+
+def make_harness(
+    *,
+    lead_decisions: tuple[LeadDecision, ...] | None = None,
+    lead: object | None = None,
+    worker_queries: dict[str, tuple[str, ...]] | None = None,
+    worker_searches: int = 1,
+    limits: ControllerLimits | None = None,
+    search: RecordingSearchBackend | None = None,
+    reader: RecordingReaderBackend | None = None,
+    researchers_per_wave: int = 3,
+    fabricated_quote: str | None = None,
+    duplicate_quote_id: str | None = None,
+    raw_sentinel: str | None = None,
+) -> Harness:
+    case = CaseIdentity.from_text(
+        qid="ru-10",
+        language="russian",
+        question="где родился музыкант?",
+    )
+    if search is None:
+        passage_text = "birthplace is Mbem"
+        if raw_sentinel is not None:
+            passage_text = f"{raw_sentinel} {passage_text}"
+        search = RecordingSearchBackend(passage_text=passage_text)
+    if reader is None:
+        reader = RecordingReaderBackend(
+            initial_report(case, quote="birthplace is Mbem")
+        )
+    if worker_queries is None:
+        worker_queries = {"a": ("worker query",)}
+    if lead is None:
+        lead = ScriptedLead(
+            lead_decisions
+            or (
+                LeadDecision.research(
+                    assignments=(ResearchAssignment("a", 1, "Find evidence", ()),),
+                    unresolved_gaps=("evidence",),
+                ),
+                LeadDecision.finalize(unresolved_gaps=()),
+            )
+        )
+    researcher = ScriptedResearcher(
+        worker_queries=worker_queries,
+        worker_searches=worker_searches,
+        fabricated_quote=fabricated_quote,
+        duplicate_quote_id=duplicate_quote_id,
+    )
+    finalizer = RecordingFinalizer()
+    controller = ThinResearchController(
+        search=search,
+        reader=reader,
+        lead=lead,
+        researcher=researcher,
+        finalizer=finalizer,
+        limits=limits or ControllerLimits(),
+        researchers_per_wave=researchers_per_wave,
+    )
+    return Harness(case, controller, search, reader, lead, researcher, finalizer)
+
+
+def research_decision(
+    assignment_id: str, *, wave: int, objective: str
+) -> LeadDecision:
+    return LeadDecision.research(
+        assignments=(ResearchAssignment(assignment_id, wave, objective, ()),),
+        unresolved_gaps=(objective,),
+    )
+
+
+class AlwaysResearchLead:
+    def __init__(self) -> None:
+        self.wave = 0
+
+    def decide(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        remaining_searches: int,
+    ) -> LeadDecision:
+        del case, initial, reports, remaining_searches
+        self.wave += 1
+        return research_decision(
+            f"wave-{self.wave}",
+            wave=self.wave,
+            objective="Keep researching",
+        )
 
 
 def initial_report(
@@ -105,3 +344,89 @@ def test_reader_sees_source_text_but_controller_retains_only_compact_report() ->
     assert sentinel in reader.seen_source_text
     assert sentinel not in repr(report)
     assert "birthplace is Mbem" in repr(report)
+
+
+def test_lead_dispatches_multiple_generic_assignments() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find identity evidence", ()),
+                    ResearchAssignment("b", 1, "Find date and location evidence", ()),
+                ),
+                unresolved_gaps=("identity", "date/location"),
+            ),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("identity",), "b": ("date/location",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert harness.researcher.assignment_ids == ["a", "b"]
+    assert result.waves == 1
+    assert {report.assignment_id for report in result.reports} == {"a", "b"}
+    assert [report.queries_tried for report in result.reports] == [
+        ("identity",),
+        ("date/location",),
+    ]
+    assert all(report.document_ids == ("d1",) for report in result.reports)
+    assert all(report.searches_used == 1 for report in result.reports)
+    assert harness.case.question not in repr(harness.researcher.received_assignments)
+
+
+def test_lead_can_open_another_wave_for_a_named_gap() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            research_decision("a", wave=1, objective="Find the candidate"),
+            research_decision("b", wave=2, objective="Verify the candidate's date"),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("candidate search",), "b": ("candidate date",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert [report.wave_index for report in result.reports] == [1, 2]
+    assert result.waves == 2
+    assert result.stop_reason == "lead_finalized"
+
+
+def test_search_ceiling_still_calls_finalizer_with_best_effort_reports() -> None:
+    harness = make_harness(
+        limits=ControllerLimits(max_total_searches=3, max_workers_per_wave=1),
+        lead=AlwaysResearchLead(),
+        worker_searches=1,
+        worker_queries={"wave-1": ("one",), "wave-2": ("two",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.searches == 3
+    assert result.stop_reason == "max_total_searches"
+    assert harness.finalizer.calls == 1
+    assert harness.finalizer.received_reports == result.reports
+    assert result.answer.answer
+
+
+def test_expected_research_interruption_finalizes_completed_reports() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find evidence", ()),
+                    ResearchAssignment("b", 1, "Find more evidence", ()),
+                ),
+                unresolved_gaps=("evidence",),
+            ),
+        ),
+        worker_queries={"a": ("one",), "b": ("two",)},
+    )
+    harness.researcher.raise_on_assignment = "b"
+
+    result = harness.controller.run(harness.case)
+
+    assert [report.assignment_id for report in result.reports] == ["a"]
+    assert result.stop_reason == "research_interrupted"
+    assert harness.finalizer.calls == 1
+    assert harness.finalizer.received_reports == result.reports
