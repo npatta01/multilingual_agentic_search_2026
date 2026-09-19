@@ -250,7 +250,10 @@ class WorkerTools:
         query_key = _normalized_query_key(query)
         if query_key in self._seen_query_keys:
             raise ValueError("repeated search query")
-        self._seen_query_keys.add(query_key)
+        # Record every backend attempt before calling out.  A failed attempt
+        # consumes the local/global allowance, but commits no dedup key,
+        # result, or source-registry state so a researcher may retry it.
+        self._queries.append(query)
         event = SearchEvent(
             qid=self._case.qid,
             case_question_sha256=self._case.question_sha256,
@@ -262,15 +265,22 @@ class WorkerTools:
         )
         result = self._search_backend.search(self._case, event)
         _validate_search_result(self._case, event, result)
+        staged_sources: dict[tuple[str, str], SourcePassage] = {}
+        staged_document_ids: list[str] = []
         for passage in result.passages:
             source_key = (passage.document_id, passage.passage_id)
+            staged_sources[source_key] = passage
             existing = self._source_registry.get(source_key)
             if existing is not None and existing != passage:
                 raise ValueError("conflicting source passage for source ID")
-            self._source_registry[source_key] = passage
-            if passage.document_id not in self._document_ids:
-                self._document_ids.append(passage.document_id)
-        self._queries.append(query)
+            if (
+                passage.document_id not in self._document_ids
+                and passage.document_id not in staged_document_ids
+            ):
+                staged_document_ids.append(passage.document_id)
+        self._source_registry.update(staged_sources)
+        self._seen_query_keys.add(query_key)
+        self._document_ids.extend(staged_document_ids)
         self._results.append(result)
         return result
 

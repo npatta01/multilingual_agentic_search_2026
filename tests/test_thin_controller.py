@@ -47,14 +47,36 @@ class ConflictingSearchBackend(RecordingSearchBackend):
         )
 
 
+class FailOnceSearchBackend(RecordingSearchBackend):
+    def __init__(self) -> None:
+        super().__init__(passage_text="birthplace is Mbem")
+        self.worker_attempts = 0
+
+    def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult:
+        if not event.original_query:
+            self.worker_attempts += 1
+            if self.worker_attempts == 1:
+                self.events.append(event)
+                return SearchResult(
+                    event=event,
+                    passages=(
+                        SourcePassage("phantom", "p1", "phantom source"),
+                        SourcePassage("d1", "p1", "conflicting source"),
+                    ),
+                )
+        return super().search(case, event)
+
+
 class RecordingReaderBackend:
     def __init__(self, report: InitialReport) -> None:
         self.report = report
         self.seen_source_text = ""
         self.read_calls = 0
+        self.initial_inputs: list[tuple[CaseIdentity, SearchResult]] = []
 
     def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
         self.read_calls += 1
+        self.initial_inputs.append((case, result))
         self.seen_source_text = "\n".join(item.text for item in result.passages)
         return self.report
 
@@ -118,6 +140,7 @@ class ScriptedResearcher:
         self.assignment_ids: list[str] = []
         self.received_assignments: list[ResearchAssignment] = []
         self.raise_on_assignment: str | None = None
+        self.retry_failed_search = False
 
     def research(
         self,
@@ -132,7 +155,12 @@ class ScriptedResearcher:
         queries = self.worker_queries.get(assignment.assignment_id, ())
         quotes: list[QuoteRecord] = []
         for query in queries[: self.worker_searches]:
-            result = tools.search(query, purpose=assignment.objective)
+            try:
+                result = tools.search(query, purpose=assignment.objective)
+            except ValueError:
+                if not self.retry_failed_search:
+                    raise
+                result = tools.search(query, purpose=assignment.objective)
             quotes.extend(tools.read(result, focused_question=assignment.objective))
         if self.fabricated_quote is not None:
             quotes.append(
@@ -604,11 +632,52 @@ def test_repeated_normalized_query_is_rejected() -> None:
         harness.controller.run(harness.case)
 
 
+def test_repeated_query_dedup_collapses_unicode_whitespace_and_casefolds() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find evidence", ()),
+                    ResearchAssignment("b", 1, "Find more evidence", ()),
+                ),
+                unresolved_gaps=("evidence",),
+            ),
+        ),
+        worker_queries={
+            "a": ("\u2003Straße\u00a0Query\u202f",),
+            "b": (" STRASSE Query ",),
+        },
+    )
+
+    with pytest.raises(ValueError, match="repeated search query"):
+        harness.controller.run(harness.case)
+
+
 def test_duplicate_quote_id_is_rejected() -> None:
     harness = make_harness(duplicate_quote_id="quote-1")
 
     with pytest.raises(ValueError, match="duplicate quote ID"):
         harness.controller.run(harness.case)
+
+
+def test_failed_search_attempt_can_retry_without_phantom_state() -> None:
+    search = FailOnceSearchBackend()
+    harness = make_harness(
+        search=search,
+        worker_queries={"a": ("retry query",)},
+    )
+    harness.researcher.retry_failed_search = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.searches == 3
+    assert result.reports[0].queries_tried == ("retry query", "retry query")
+    assert result.reports[0].searches_used == 2
+    assert search.worker_attempts == 2
+    assert ("phantom", "p1") not in harness.controller._source_registry
+    assert harness.controller._source_registry[("d1", "p1")].text == (
+        "birthplace is Mbem"
+    )
 
 
 def test_single_and_multi_modes_share_identical_backends_and_initial_path() -> None:
@@ -650,7 +719,8 @@ def test_single_and_multi_modes_share_identical_backends_and_initial_path() -> N
 
     assert single.controller.search is multi.controller.search is search
     assert single.controller.reader is multi.controller.reader is reader
-    assert search.events[0].query == search.events[single_result.searches].query
+    assert search.events[0] == search.events[single_result.searches]
     assert single_result.initial_report == multi_result.initial_report
+    assert reader.initial_inputs[0] == reader.initial_inputs[1]
     assert [report.assignment_id for report in single_result.reports] == ["a"]
     assert [report.assignment_id for report in multi_result.reports] == ["a", "b", "c"]
