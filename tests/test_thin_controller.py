@@ -231,6 +231,7 @@ class RecordingFinalizer:
         self.return_invalid = False
         self.return_empty = False
         self.citation_ids: tuple[str, ...] = ()
+        self.uncertainty = "uncertain"
 
     def finalize(
         self,
@@ -249,7 +250,7 @@ class RecordingFinalizer:
             return object()  # type: ignore[return-value]
         if self.return_empty:
             return FinalAnswer("  ", self.citation_ids, "\t")
-        return FinalAnswer("best available answer", self.citation_ids, "uncertain")
+        return FinalAnswer("best available answer", self.citation_ids, self.uncertainty)
 
 
 class CitationFinalizer(RecordingFinalizer):
@@ -273,7 +274,7 @@ class CitationFinalizer(RecordingFinalizer):
                 "made-up",
                 initial.quotes[0].quote_id,
             ),
-            "uncertain",
+            self.uncertainty,
         )
 
 
@@ -673,6 +674,25 @@ def test_final_citations_are_deduplicated_and_scrubbed_to_valid_evidence() -> No
         result.reports[0].quotes[0].quote_id,
     )
     assert "removed" in result.answer.uncertainty
+
+
+def test_citation_warning_preserves_uncertainty_limit_at_exact_boundary() -> None:
+    harness = make_harness()
+    finalizer = CitationFinalizer()
+    finalizer.uncertainty = "u" * 2_048
+    finalizer.citation_ids = ("unknown-citation",)
+    harness.finalizer = finalizer
+    harness.controller.finalizer = finalizer
+
+    result = harness.controller.run(harness.case)
+
+    warning = (
+        "One or more final citations were removed because they lacked "
+        "validated evidence."
+    )
+    assert len(result.answer.uncertainty) <= 2_048
+    assert result.answer.uncertainty.endswith(warning)
+    assert result.answer.uncertainty.strip()
 
 
 def test_repeated_document_read_is_deduplicated_stably() -> None:

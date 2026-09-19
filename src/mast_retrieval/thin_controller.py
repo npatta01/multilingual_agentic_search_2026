@@ -1023,8 +1023,14 @@ def _scrub_final_answer(
             "One or more final citations were removed because they lacked "
             "validated evidence."
         )
-        uncertainty = f"{uncertainty} {warning}".strip()
-    return FinalAnswer(answer.answer, tuple(valid), uncertainty)
+        separator = " " if uncertainty else ""
+        available = _MAX_FINAL_UNCERTAINTY_LENGTH - len(separator) - len(warning)
+        uncertainty = uncertainty[: max(0, available)].rstrip()
+        uncertainty = f"{uncertainty}{separator if uncertainty else ''}{warning}"
+    scrubbed = FinalAnswer(answer.answer, tuple(valid), uncertainty)
+    if not _well_formed_final_answer(scrubbed):
+        return _minimal_final_answer(InitialReport("", "", (), ""), [])
+    return scrubbed
 
 
 __all__ = [
