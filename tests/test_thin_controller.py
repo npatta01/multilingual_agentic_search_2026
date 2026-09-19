@@ -1,3 +1,4 @@
+import hashlib
 import json
 from dataclasses import dataclass
 
@@ -9,6 +10,7 @@ from mast_retrieval.thin_controller import (
     ExpectedResearchInterruption,
     FinalAnswer,
     InitialReport,
+    LeadBackend,
     LeadDecision,
     QuoteRecord,
     ResearchAssignment,
@@ -17,6 +19,8 @@ from mast_retrieval.thin_controller import (
     SearchResult,
     SourcePassage,
     ThinResearchController,
+    ThinRun,
+    WorkerTools,
     sanitized_run_record,
 )
 
@@ -49,6 +53,14 @@ class ConflictingSearchBackend(RecordingSearchBackend):
         )
 
 
+class InvalidIdentifierSearchBackend(RecordingSearchBackend):
+    def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult:
+        return SearchResult(
+            event=event,
+            passages=(SourcePassage("doc?secret=raw", "p1", self.passage_text),),
+        )
+
+
 class FailOnceSearchBackend(RecordingSearchBackend):
     def __init__(self) -> None:
         super().__init__(passage_text="birthplace is Mbem")
@@ -74,6 +86,7 @@ class RecordingReaderBackend:
         self.report = report
         self.seen_source_text = ""
         self.read_calls = 0
+        self.document_read_calls = 0
         self.initial_inputs: list[tuple[CaseIdentity, SearchResult]] = []
 
     def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
@@ -88,6 +101,7 @@ class RecordingReaderBackend:
         result: SearchResult,
         focused_question: str,
     ) -> tuple[QuoteRecord, ...]:
+        self.document_read_calls += 1
         del case_identity, focused_question
         return tuple(
             QuoteRecord(
@@ -143,12 +157,13 @@ class ScriptedResearcher:
         self.received_assignments: list[ResearchAssignment] = []
         self.raise_on_assignment: str | None = None
         self.retry_failed_search = False
+        self.repeat_reads = False
 
     def research(
         self,
         case_identity: tuple[str, str],
         assignment: ResearchAssignment,
-        tools: object,
+        tools: WorkerTools,
     ) -> ResearchReport:
         if assignment.assignment_id == self.raise_on_assignment:
             raise ExpectedResearchInterruption("expected provider interruption")
@@ -164,6 +179,8 @@ class ScriptedResearcher:
                     raise
                 result = tools.search(query, purpose=assignment.objective)
             quotes.extend(tools.read(result, focused_question=assignment.objective))
+            if self.repeat_reads:
+                tools.read(result, focused_question=assignment.objective)
         if self.fabricated_quote is not None:
             quotes.append(
                 QuoteRecord(
@@ -210,6 +227,9 @@ class RecordingFinalizer:
         self.calls = 0
         self.received_reports: tuple[ResearchReport, ...] = ()
         self.stop_reasons: list[str] = []
+        self.raise_expected = False
+        self.return_invalid = False
+        self.citation_ids: tuple[str, ...] = ()
 
     def finalize(
         self,
@@ -222,7 +242,80 @@ class RecordingFinalizer:
         self.calls += 1
         self.received_reports = reports
         self.stop_reasons.append(stop_reason)
-        return FinalAnswer("best available answer", (), "uncertain")
+        if self.raise_expected:
+            raise ExpectedResearchInterruption("expected finalizer interruption")
+        if self.return_invalid:
+            return object()  # type: ignore[return-value]
+        return FinalAnswer("best available answer", self.citation_ids, "uncertain")
+
+
+class CitationFinalizer(RecordingFinalizer):
+    def finalize(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        stop_reason: str,
+    ) -> FinalAnswer:
+        del case
+        self.calls += 1
+        self.received_reports = reports
+        self.stop_reasons.append(stop_reason)
+        worker_quote = reports[0].quotes[0].quote_id if reports else "missing"
+        return FinalAnswer(
+            "answer",
+            (
+                initial.quotes[0].quote_id,
+                worker_quote,
+                "made-up",
+                initial.quotes[0].quote_id,
+            ),
+            "uncertain",
+        )
+
+
+class InterruptingLead:
+    def decide(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        remaining_searches: int,
+    ) -> LeadDecision:
+        del case, initial, reports, remaining_searches
+        raise ExpectedResearchInterruption("expected lead interruption")
+
+
+class ReadTwiceResearcher:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def research(
+        self,
+        case_identity: tuple[str, str],
+        assignment: ResearchAssignment,
+        tools: WorkerTools,
+    ) -> ResearchReport:
+        self.calls += 1
+        result = tools.search("read-budget-search", purpose=assignment.objective)
+        tools.read(result, focused_question="first focused read")
+        tools.read(result, focused_question="second focused read")
+        qid, question_sha256 = case_identity
+        return ResearchReport(
+            qid=qid,
+            case_question_sha256=question_sha256,
+            assignment_id=assignment.assignment_id,
+            wave_index=assignment.wave_index,
+            quotes=(),
+            candidates=(),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=0,
+        )
 
 
 @dataclass
@@ -231,7 +324,7 @@ class Harness:
     controller: ThinResearchController
     search: RecordingSearchBackend
     reader: RecordingReaderBackend
-    lead: object
+    lead: LeadBackend | None
     researcher: ScriptedResearcher
     finalizer: RecordingFinalizer
 
@@ -239,7 +332,7 @@ class Harness:
 def make_harness(
     *,
     lead_decisions: tuple[LeadDecision, ...] | None = None,
-    lead: object | None = None,
+    lead: LeadBackend | None = None,
     worker_queries: dict[str, tuple[str, ...]] | None = None,
     worker_searches: int = 1,
     limits: ControllerLimits | None = None,
@@ -482,6 +575,83 @@ def test_expected_research_interruption_finalizes_completed_reports() -> None:
     assert harness.finalizer.received_reports == result.reports
 
 
+def test_expected_lead_interruption_finalizes_retained_reports() -> None:
+    harness = make_harness(lead=InterruptingLead())
+
+    result = harness.controller.run(harness.case)
+
+    assert result.reports == ()
+    assert result.stop_reason == "lead_interrupted"
+    assert result.answer.answer
+    assert harness.finalizer.stop_reasons == ["lead_interrupted"]
+
+
+def test_expected_finalizer_interruption_returns_minimal_answer() -> None:
+    harness = make_harness()
+    harness.finalizer.raise_expected = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.answer.answer.startswith("Best-effort")
+    assert "Final synthesis unavailable" in result.answer.uncertainty
+
+
+def test_invalid_finalizer_returns_minimal_answer() -> None:
+    harness = make_harness()
+    harness.finalizer.return_invalid = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.answer.answer.startswith("Best-effort")
+    assert result.answer.citation_ids == ()
+
+
+def test_final_citations_are_deduplicated_and_scrubbed_to_valid_evidence() -> None:
+    harness = make_harness()
+    finalizer = CitationFinalizer()
+    harness.finalizer = finalizer
+    harness.controller.finalizer = finalizer
+
+    result = harness.controller.run(harness.case)
+
+    assert result.answer.citation_ids == (
+        "q1",
+        result.reports[0].quotes[0].quote_id,
+    )
+    assert "removed" in result.answer.uncertainty
+
+
+def test_repeated_document_read_is_deduplicated_stably() -> None:
+    harness = make_harness()
+    harness.researcher.repeat_reads = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.reports[0].reads_used == 1
+    assert harness.reader.document_read_calls == 1
+
+
+def test_document_read_allowance_exhaustion_finalizes_best_effort() -> None:
+    harness = make_harness(limits=ControllerLimits(max_reads_per_assignment=1))
+    harness.researcher = ReadTwiceResearcher()  # type: ignore[assignment]
+    harness.controller.researcher = harness.researcher
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "document_reads_exhausted"
+    assert harness.reader.document_read_calls == 1
+    assert harness.finalizer.calls == 1
+
+
+def test_search_event_retains_bounded_worker_purpose() -> None:
+    harness = make_harness()
+
+    harness.controller.run(harness.case)
+
+    assert harness.search.events[1].purpose == "Find evidence"
+    assert harness.case.question not in harness.search.events[1].purpose
+
+
 def test_controller_limits_have_a_bounded_per_assignment_search_default() -> None:
     assert ControllerLimits().max_searches_per_assignment == 3
 
@@ -493,6 +663,13 @@ def test_invalid_total_search_limit_fails_before_round_zero() -> None:
         harness.controller.run(harness.case)
 
     assert harness.search.events == []
+
+
+def test_runtime_rejects_unbounded_or_unsafe_source_identifiers() -> None:
+    harness = make_harness(search=InvalidIdentifierSearchBackend())
+
+    with pytest.raises(ValueError, match="invalid source passage ID"):
+        harness.controller.run(harness.case)
 
 
 def test_assignment_search_exhaustion_finalizes_without_throwing() -> None:
@@ -537,16 +714,58 @@ def test_sanitized_run_record_contains_identity_and_usage_but_no_raw_text() -> N
     record = sanitized_run_record(run)
     encoded = json.dumps(record, ensure_ascii=False, sort_keys=True)
 
-    assert record["qid"] == harness.case.qid
+    assert record["qid"] == hashlib.sha256(harness.case.qid.encode()).hexdigest()
     assert record["question_sha256"] == harness.case.question_sha256
     assert record["schema"] == "mast-thin-controller-run-v1"
-    assert record["assignment_ids"] == ["a"]
-    assert record["quote_ids"] == ["q1", run.reports[0].quotes[0].quote_id]
-    assert record["document_ids"] == ["d1"]
+    assert record["assignment_ids"] == [hashlib.sha256(b"a").hexdigest()]
+    assert record["quote_ids"] == [
+        hashlib.sha256(b"q1").hexdigest(),
+        hashlib.sha256(run.reports[0].quotes[0].quote_id.encode()).hexdigest(),
+    ]
+    assert record["document_ids"] == [hashlib.sha256(b"d1").hexdigest()]
     assert record["searches"] == run.searches
     assert record["stop_reason"] == run.stop_reason
     assert "PRIVATE_RAW_SENTINEL" not in encoded
     assert harness.case.question not in encoded
+
+
+def test_sanitized_run_record_hashes_every_opaque_identifier() -> None:
+    sentinel = "PRIVATE_RAW_SENTINEL"
+    initial = InitialReport(
+        qid=sentinel,
+        case_question_sha256="0" * 64,
+        quotes=(QuoteRecord(sentinel, sentinel, sentinel, "evidence", "observation"),),
+        summary="summary",
+    )
+    report = ResearchReport(
+        qid=sentinel,
+        case_question_sha256="0" * 64,
+        assignment_id=sentinel,
+        wave_index=1,
+        quotes=initial.quotes,
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(sentinel,),
+        remaining_gap="",
+        searches_used=0,
+    )
+    run = ThinRun(
+        qid=sentinel,
+        question_sha256="0" * 64,
+        initial_report=initial,
+        reports=(report,),
+        answer=FinalAnswer("answer", (sentinel,), "uncertain"),
+        stop_reason="done",
+        searches=1,
+        waves=1,
+    )
+
+    encoded = json.dumps(sanitized_run_record(run), sort_keys=True)
+
+    assert sentinel not in encoded
 
 
 def test_host_replaces_report_quotes_with_worker_reader_quotes() -> None:
@@ -617,6 +836,72 @@ def test_controller_rejects_blank_assignment_identity_or_objective(
 
     with pytest.raises(ValueError, match="assignment"):
         harness.controller.run(harness.case)
+
+
+def test_assignment_context_must_be_accepted_evidence_before_research() -> None:
+    fabricated = QuoteRecord(
+        "fabricated-context",
+        "d1",
+        "p1",
+        "birthplace is Mbem",
+        "fabricated context",
+    )
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find evidence", (fabricated,)),
+                ),
+                unresolved_gaps=("evidence",),
+            ),
+        )
+    )
+
+    with pytest.raises(ValueError, match="accepted evidence"):
+        harness.controller.run(harness.case)
+
+    assert harness.researcher.assignment_ids == []
+
+
+def test_assignment_objective_cannot_copy_original_question() -> None:
+    harness = make_harness()
+    assignment = ResearchAssignment("a", 1, harness.case.question, ())
+    harness.lead = ScriptedLead(
+        (
+            LeadDecision.research(
+                assignments=(assignment,), unresolved_gaps=("evidence",)
+            ),
+        )
+    )
+    harness.controller.lead = harness.lead
+
+    with pytest.raises(ValueError, match="original question"):
+        harness.controller.run(harness.case)
+
+    assert harness.researcher.assignment_ids == []
+
+
+def test_clipped_assignment_can_be_dispatched_in_a_later_wave() -> None:
+    harness = make_harness(
+        researchers_per_wave=1,
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find identity", ()),
+                    ResearchAssignment("b", 1, "Find date", ()),
+                ),
+                unresolved_gaps=("identity", "date"),
+            ),
+            research_decision("b", wave=2, objective="Find date"),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("identity",), "b": ("date",)},
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert harness.researcher.assignment_ids == ["a", "b"]
+    assert [report.assignment_id for report in result.reports] == ["a", "b"]
 
 
 @pytest.mark.parametrize("mutation", ["qid", "question_sha256"])
