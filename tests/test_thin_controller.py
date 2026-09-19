@@ -1,3 +1,5 @@
+import pytest
+
 from mast_retrieval.thin_controller import (
     CaseIdentity,
     InitialReport,
@@ -26,8 +28,10 @@ class RecordingReaderBackend:
     def __init__(self, report: InitialReport) -> None:
         self.report = report
         self.seen_source_text = ""
+        self.read_calls = 0
 
     def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
+        self.read_calls += 1
         self.seen_source_text = "\n".join(item.text for item in result.passages)
         return self.report
 
@@ -56,6 +60,30 @@ def test_round_zero_uses_exact_original_source_language_query() -> None:
     assert search.events[0].original_query is True
     assert search.events[0].wave_index == 0
     assert report.case_question_sha256 == case.question_sha256
+
+
+def test_stale_question_hash_fails_before_reader_is_called() -> None:
+    search = RecordingSearchBackend()
+    reader = RecordingReaderBackend(
+        InitialReport(
+            qid="en-1",
+            case_question_sha256="0" * 64,
+            quotes=(QuoteRecord("q1", "d1", "p1", "relevant evidence", "evidence"),),
+            summary="Compact initial evidence.",
+        )
+    )
+
+    with pytest.raises(ValueError, match="question_sha256"):
+        case = CaseIdentity(
+            qid="en-1",
+            language="english",
+            question="Who?",
+            question_sha256="0" * 64,
+        )
+        ThinResearchController(search=search, reader=reader).run_initial(case)
+
+    assert search.events == []
+    assert reader.read_calls == 0
 
 
 def test_reader_sees_source_text_but_controller_retains_only_compact_report() -> None:

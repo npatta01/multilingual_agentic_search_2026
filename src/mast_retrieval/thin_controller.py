@@ -19,6 +19,11 @@ class CaseIdentity:
     question: str
     question_sha256: str
 
+    def __post_init__(self) -> None:
+        expected = hashlib.sha256(self.question.encode("utf-8")).hexdigest()
+        if self.question_sha256 != expected:
+            raise ValueError("question_sha256 does not match question")
+
     @classmethod
     def from_text(cls, *, qid: str, language: str, question: str) -> CaseIdentity:
         return cls(
