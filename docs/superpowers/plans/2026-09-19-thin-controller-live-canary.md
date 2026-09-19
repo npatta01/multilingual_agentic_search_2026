@@ -10,7 +10,7 @@ cost guard.
 
 ## Decisions
 
-- `mast-thin-controller-canary-v2` is the retry namespace after v1 failed before provider work because the pinned image lacked `bm25s`.
+- `mast-thin-controller-canary-v3` is the fresh L40-only retry namespace after v1 failed before provider work because the pinned image lacked `bm25s` and v2's assigned A40 remained stuck in provisioning for 17 minutes.
 - Round zero uses the exact source query bytes. Every focused search uses the
   same dense plus passage BM25 reciprocal-rank-fusion adapter and one shared
   BM25 index.

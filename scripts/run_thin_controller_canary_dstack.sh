@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v2}"
+run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v3}"
 input_id="${MAST_RESEARCH_INPUT_ID:-mast-luna-native-baseline-input-v1}"
 bucket_id="${MAST_HF_BUCKET_ID:-}"
 artifact_prefix="${MAST_ARTIFACT_PREFIX:-}"
@@ -11,7 +11,7 @@ bundle_uri="${MAST_RETRIEVAL_BUNDLE_URI:-}"
 qids_csv="${MAST_CANARY_QIDS:-ru-10}"
 max_cost_usd="${MAST_CANARY_MAX_COST_USD:-6.0}"
 
-[[ "$run_id" == mast-thin-controller-canary-v2 ]]
+[[ "$run_id" == mast-thin-controller-canary-v3 ]]
 [[ "$qids_csv" == ru-10 ]]
 [[ "$max_cost_usd" == 6.0 ]]
 [[ "${MAST_TEAM_WORKER_MODE:-serial}" == serial ]]
