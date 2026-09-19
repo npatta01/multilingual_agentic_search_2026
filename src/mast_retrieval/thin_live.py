@@ -55,7 +55,7 @@ from mast_retrieval.thin_controller import (
 )
 from mast_retrieval.types import Passage, ScoredPassage
 
-CANARY_RUN_ID = "mast-thin-controller-canary-v3"
+CANARY_RUN_ID = "mast-thin-controller-canary-v4"
 CANARY_QIDS = ("ar-684", "ml-798", "ru-10")
 MAX_COST_USD = 6.0
 PINNED_MODEL = "openai/gpt-5.6-luna-20260709"
@@ -914,6 +914,7 @@ class LunaFinalizerBackend:
         self.provider_calls = 0
         self.cache_hits = 0
         self.cost_usd = 0.0
+        self.validation_failures = 0
 
     def finalize(
         self,
@@ -922,6 +923,28 @@ class LunaFinalizerBackend:
         reports: tuple[ResearchReport, ...],
         stop_reason: str,
     ) -> FinalAnswer:
+        user_message = {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "qid": case.qid,
+                    "question": case.question,
+                    "initial_quotes": _quote_payload(initial.quotes),
+                    "reports": [
+                        {
+                            "assignment_id": report.assignment_id,
+                            "quotes": _quote_payload(report.quotes),
+                            "candidates": list(report.candidates)[:8],
+                            "uncertainty": list(report.uncertainty)[:8],
+                        }
+                        for report in reports
+                    ],
+                    "stop_reason": stop_reason,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+        }
         body = {
             "model": PINNED_MODEL,
             "messages": [
@@ -933,28 +956,7 @@ class LunaFinalizerBackend:
                         "uncertainty briefly. Never reproduce full source documents."
                     ),
                 },
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {
-                            "qid": case.qid,
-                            "question": case.question,
-                            "initial_quotes": _quote_payload(initial.quotes),
-                            "reports": [
-                                {
-                                    "assignment_id": report.assignment_id,
-                                    "quotes": _quote_payload(report.quotes),
-                                    "candidates": list(report.candidates)[:8],
-                                    "uncertainty": list(report.uncertainty)[:8],
-                                }
-                                for report in reports
-                            ],
-                            "stop_reason": stop_reason,
-                        },
-                        ensure_ascii=False,
-                        sort_keys=True,
-                    ),
-                },
+                user_message,
             ],
             "response_format": _schema(_FinalPayload, "mast_thin_final_answer"),
             "max_tokens": FINALIZER_MAX_TOKENS,
@@ -979,6 +981,48 @@ class LunaFinalizerBackend:
             )
         except StructuredCallFailure:
             result = StructuredCallResult(fallback, False, 0, 0.0, True, body)
+        if result.validation_failed:
+            self.validation_failures += 1
+            repair_body = {
+                **body,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "The previous final answer failed the required JSON "
+                            "schema. Return exactly one schema-valid JSON answer. "
+                            "Use only supplied quote IDs as citations."
+                        ),
+                    },
+                    user_message,
+                ],
+                "response_format": _schema(
+                    _FinalPayload, "mast_thin_final_answer_repair"
+                ),
+                "max_tokens": FINALIZER_MAX_TOKENS * 2,
+            }
+            try:
+                repair = _structured_call(
+                    repair_body,
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_FinalPayload,
+                    fallback=fallback,
+                    provider_call=self.provider_call,
+                )
+            except StructuredCallFailure:
+                repair = StructuredCallResult(
+                    fallback, False, 0, 0.0, True, repair_body
+                )
+            result = StructuredCallResult(
+                repair.payload,
+                repair.cache_hit,
+                result.provider_calls + repair.provider_calls,
+                result.cost_usd + repair.cost_usd,
+                repair.validation_failed,
+                repair.request,
+            )
+            self.validation_failures += int(repair.validation_failed)
         self.provider_calls += result.provider_calls
         self.cache_hits += int(result.cache_hit)
         self.cost_usd += result.cost_usd
@@ -1010,6 +1054,9 @@ class LiveControllerBundle:
             "cache_hits": sum(getattr(item, "cache_hits", 0) for item in self.backends)
             + self.reader.cache_hits,
             "reader_backend_calls": self.reader.provider_calls,
+            "structured_validation_failures": sum(
+                getattr(item, "validation_failures", 0) for item in self.backends
+            ),
         }
 
 

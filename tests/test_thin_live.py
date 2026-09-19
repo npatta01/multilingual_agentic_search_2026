@@ -29,6 +29,7 @@ from mast_retrieval.thin_live import (
     STRUCTURED_PROVIDER_OPTIONS,
     CachedLunaReaderBackend,
     HybridSearchBackend,
+    LunaFinalizerBackend,
     LunaLeadBackend,
     LunaResearcherBackend,
     StructuredCallFailure,
@@ -166,12 +167,69 @@ def test_reader_bundle_exposes_source_bytes_only_at_reader_boundary() -> None:
 
 def test_canary_constants_pin_requested_scope_and_limits() -> None:
     assert CANARY_QIDS == ("ar-684", "ml-798", "ru-10")
-    assert CANARY_RUN_ID == "mast-thin-controller-canary-v3"
+    assert CANARY_RUN_ID == "mast-thin-controller-canary-v4"
     assert MAX_COST_USD == 6.0
     assert CONTROLLER_LIMITS.max_total_searches == 40
     assert CONTROLLER_LIMITS.max_workers_per_wave == 3
     assert CONTROLLER_LIMITS.max_searches_per_assignment == 3
     assert CONTROLLER_LIMITS.max_reads_per_assignment == 5
+
+
+def test_finalizer_repairs_one_schema_invalid_response() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    calls: list[dict[str, object]] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        assert isinstance(body, dict)
+        calls.append(body)
+        content = "not-json"
+        if len(calls) == 2:
+            content = json.dumps(
+                {
+                    "answer": "Mbem, Cameroon",
+                    "citation_ids": ["q-1"],
+                    "uncertainty": "Identity remains conditional.",
+                }
+            )
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [{"message": {"content": content}}],
+        }, 0.01
+
+    case = CaseIdentity.from_text(qid="ru-10", language="ru", question="native")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Mbem", "Birthplace is Mbem"),),
+        "Birthplace is Mbem",
+    )
+    finalizer = LunaFinalizerBackend(
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    answer = finalizer.finalize(case, initial, (), "lead_finalized")
+
+    assert len(calls) == 2
+    assert answer.answer == "Mbem, Cameroon"
+    assert answer.citation_ids == ("q-1",)
+    assert finalizer.validation_failures == 1
 
 
 def test_structured_call_surfaces_budget_exhaustion_before_transport() -> None:

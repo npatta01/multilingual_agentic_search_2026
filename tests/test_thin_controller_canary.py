@@ -16,18 +16,18 @@ def test_dstack_wrapper_is_foreground_private_input_and_hash_verifying() -> None
     assert "sha256sum -c" in wrapper
     assert "OPENROUTER_API_KEY" in wrapper
     assert "HF_TOKEN" in wrapper
-    assert "mast-thin-controller-canary-v3" in wrapper
+    assert "mast-thin-controller-canary-v4" in wrapper
 
 
 def test_dstack_config_pins_runpod_envelope_and_first_qid() -> None:
-    path = Path("configs/dstack/thin-controller-canary-v3.dstack.yml")
+    path = Path("configs/dstack/thin-controller-canary-v4.dstack.yml")
     config = yaml.safe_load(path.read_text())
     assert config["name"] == CANARY_RUN_ID
     assert config["spot_policy"] == "on-demand"
     assert config["max_price"] == 1.60
     assert config["max_duration"] == "60m"
     assert config["retry"] == {"on_events": ["no-capacity"], "duration": "10m"}
-    assert config["env"]["MAST_CANARY_QIDS"] == "ru-10"
+    assert config["env"]["MAST_CANARY_QIDS"] == "ar-684,ml-798,ru-10"
     assert config["env"]["MAST_CANARY_MAX_COST_USD"] == "6.0"
 
 

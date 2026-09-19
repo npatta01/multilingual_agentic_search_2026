@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v3}"
+run_id="${MAST_RESEARCH_RUN_ID:-mast-thin-controller-canary-v4}"
 input_id="${MAST_RESEARCH_INPUT_ID:-mast-luna-native-baseline-input-v1}"
 bucket_id="${MAST_HF_BUCKET_ID:-}"
 artifact_prefix="${MAST_ARTIFACT_PREFIX:-}"
 query_hash="${MAST_QUERY_SOURCE_SHA256:-}"
 index_hash="${MAST_INDEX_INPUTS_SHA256:-}"
 bundle_uri="${MAST_RETRIEVAL_BUNDLE_URI:-}"
-qids_csv="${MAST_CANARY_QIDS:-ru-10}"
+qids_csv="${MAST_CANARY_QIDS:-ar-684,ml-798,ru-10}"
 max_cost_usd="${MAST_CANARY_MAX_COST_USD:-6.0}"
 
-[[ "$run_id" == mast-thin-controller-canary-v3 ]]
-[[ "$qids_csv" == ru-10 ]]
+[[ "$run_id" == mast-thin-controller-canary-v4 ]]
+[[ "$qids_csv" == ar-684,ml-798,ru-10 ]]
 [[ "$max_cost_usd" == 6.0 ]]
 [[ "${MAST_TEAM_WORKER_MODE:-serial}" == serial ]]
 [[ "${MAST_TEAM_PARALLEL_WORKERS:-false}" == false ]]
@@ -37,7 +37,8 @@ if [[ ${1:-} == --preflight ]]; then
   else
     py="$(command -v python3)"
   fi
-  "$py" scripts/run_thin_controller_canary.py --preflight --qids ru-10
+  "$py" scripts/run_thin_controller_canary.py --preflight \
+    --qids ar-684 ml-798 ru-10
   printf 'thin controller canary preflight passed run_id=%s qids=%s max_cost_usd=%s output=%s\n' \
     "$run_id" "$qids_csv" "$max_cost_usd" "$output_uri"
   exit 0
@@ -101,7 +102,7 @@ mast-retrieval research bundle-restore --bundle-dir "$bundle_dir" --index-inputs
   --queries "$query_path" \
   --index-inputs "$index_inputs_path" \
   --run-dir "$run_dir" \
-  --qids ru-10 \
+  --qids ar-684 ml-798 ru-10 \
   --max-cost-usd "$max_cost_usd"
 
 (cd "$run_dir" && sha256sum -c SHA256SUMS >/dev/null)
