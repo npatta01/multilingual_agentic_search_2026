@@ -928,22 +928,60 @@ def _minimal_final_answer(
     candidates: list[str] = []
     uncertainties: list[str] = []
     for report in reports:
-        candidates.extend(candidate for candidate in report.candidates if candidate)
-        uncertainties.extend(
-            uncertainty for uncertainty in report.uncertainty if uncertainty
-        )
+        candidates.extend(_deduplicated_strings(report.candidates))
+        uncertainties.extend(_deduplicated_strings(report.uncertainty))
+    candidates = list(dict.fromkeys(candidates))
+    uncertainties = list(dict.fromkeys(uncertainties))
     if candidates:
-        answer = "Best-effort retained candidate evidence: " + "; ".join(
-            dict.fromkeys(candidates)
+        answer = _bounded_summary(
+            "Best-effort retained candidate evidence: ",
+            candidates,
+            _MAX_FINAL_ANSWER_LENGTH,
         )
     elif initial.quotes:
         answer = "Best-effort answer unavailable; retained source evidence exists."
     else:
         answer = "Best-effort answer unavailable; no validated evidence was retained."
-    uncertainty = "Final synthesis unavailable; answer is best effort."
-    if uncertainties:
-        uncertainty += " " + "; ".join(dict.fromkeys(uncertainties))
+    uncertainty = _bounded_summary(
+        "Final synthesis unavailable; answer is best effort. ",
+        uncertainties,
+        _MAX_FINAL_UNCERTAINTY_LENGTH,
+    )
+    # Keep the controller-generated fallback valid even if a future change
+    # alters one of the fixed limits or the retained fields above.
+    answer = answer.strip()[:_MAX_FINAL_ANSWER_LENGTH].strip()
+    uncertainty = uncertainty.strip()[:_MAX_FINAL_UNCERTAINTY_LENGTH].strip()
+    if not answer:
+        answer = "Best-effort answer unavailable."
+    if not uncertainty:
+        uncertainty = "Best-effort answer has unresolved uncertainty."
     return FinalAnswer(answer, (), uncertainty)
+
+
+def _deduplicated_strings(values: object) -> list[str]:
+    if not isinstance(values, (tuple, list)):
+        return []
+    result: list[str] = []
+    for value in values:
+        if isinstance(value, str):
+            value = value.strip()
+            if value and value not in result:
+                result.append(value)
+    return result
+
+
+def _bounded_summary(prefix: str, values: list[str], maximum: int) -> str:
+    summary = prefix
+    for index, value in enumerate(values):
+        separator = "" if index == 0 else "; "
+        remaining = maximum - len(summary)
+        if remaining <= 0:
+            break
+        addition = separator + value
+        summary += addition[:remaining]
+        if len(addition) > remaining:
+            break
+    return summary
 
 
 def _well_formed_final_answer(answer: FinalAnswer) -> bool:

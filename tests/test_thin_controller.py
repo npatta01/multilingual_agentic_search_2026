@@ -1,6 +1,6 @@
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -321,6 +321,21 @@ class ReadTwiceResearcher:
         )
 
 
+class LongTextResearcher(ScriptedResearcher):
+    def research(
+        self,
+        case_identity: tuple[str, str],
+        assignment: ResearchAssignment,
+        tools: WorkerTools,
+    ) -> ResearchReport:
+        report = super().research(case_identity, assignment, tools)
+        return replace(
+            report,
+            candidates=("candidate-one " * 2_000, "candidate-two " * 2_000, 7),  # type: ignore[arg-type]
+            uncertainty=("uncertainty-one " * 300, "uncertainty-two " * 300, None),  # type: ignore[arg-type]
+        )
+
+
 @dataclass
 class Harness:
     case: CaseIdentity
@@ -608,6 +623,31 @@ def test_empty_finalizer_fields_return_minimal_answer() -> None:
 
     assert result.answer.answer.startswith("Best-effort")
     assert result.answer.uncertainty.startswith("Final synthesis unavailable")
+
+
+@pytest.mark.parametrize("failure", ["empty", "interrupted"])
+def test_oversized_retained_text_cannot_break_minimal_final_answer(
+    failure: str,
+) -> None:
+    harness = make_harness()
+    researcher = LongTextResearcher(
+        worker_queries={"a": ("worker query",)},
+        worker_searches=1,
+    )
+    harness.researcher = researcher
+    harness.controller.researcher = researcher
+    if failure == "empty":
+        harness.finalizer.return_empty = True
+    else:
+        harness.finalizer.raise_expected = True
+
+    result = harness.controller.run(harness.case)
+
+    assert result.answer.answer.startswith("Best-effort")
+    assert result.answer.answer.strip()
+    assert result.answer.uncertainty.strip()
+    assert len(result.answer.answer) <= 16_384
+    assert len(result.answer.uncertainty) <= 2_048
 
 
 def test_invalid_finalizer_returns_minimal_answer() -> None:
