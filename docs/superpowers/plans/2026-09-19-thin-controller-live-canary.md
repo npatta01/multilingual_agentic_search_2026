@@ -10,7 +10,7 @@ cost guard.
 
 ## Decisions
 
-- `mast-thin-controller-canary-v4` is the three-query L40 run after v1 failed before provider work because the pinned image lacked `bm25s`, v2's assigned A40 remained stuck in provisioning for 17 minutes, and v3 completed the `ru-10` engineering canary but exposed a recoverable finalizer-schema failure.
+- `mast-thin-controller-canary-v5` is the three-query 48 GB GPU run after v1 failed before provider work because the pinned image lacked `bm25s`, v2's assigned A40 remained stuck in provisioning for 17 minutes, v3 completed the `ru-10` engineering canary but exposed a recoverable finalizer-schema failure, and v4 exhausted its L40-only capacity window without starting.
 - Round zero uses the exact source query bytes. Every focused search uses the
   same dense plus passage BM25 reciprocal-rank-fusion adapter and one shared
   BM25 index.
