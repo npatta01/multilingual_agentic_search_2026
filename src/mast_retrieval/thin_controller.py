@@ -147,6 +147,38 @@ class ThinRun:
     waves: int
 
 
+def sanitized_run_record(run: ThinRun) -> dict[str, object]:
+    """Project a completed run into metadata safe for committed experiment logs.
+
+    The projection deliberately retains only stable identities, counts, and
+    stop metadata.  Source text, report prose, queries, and final answer text
+    stay in the private run artifacts.
+    """
+
+    initial_quote_ids = [quote.quote_id for quote in run.initial_report.quotes]
+    initial_document_ids = {
+        quote.document_id for quote in run.initial_report.quotes
+    }
+    report_quote_ids = [
+        quote.quote_id for report in run.reports for quote in report.quotes
+    ]
+    report_document_ids = {
+        document_id for report in run.reports for document_id in report.document_ids
+    }
+    return {
+        "schema": "mast-thin-controller-run-v1",
+        "qid": run.qid,
+        "question_sha256": run.question_sha256,
+        "assignment_ids": [report.assignment_id for report in run.reports],
+        "quote_ids": initial_quote_ids + report_quote_ids,
+        "document_ids": sorted(initial_document_ids | report_document_ids),
+        "searches": run.searches,
+        "waves": run.waves,
+        "stop_reason": run.stop_reason,
+        "answer_citation_ids": list(run.answer.citation_ids),
+    }
+
+
 class ExpectedResearchInterruption(RuntimeError):
     """A typed provider interruption that permits best-effort finalization."""
 
@@ -651,4 +683,5 @@ __all__ = [
     "ThinResearchController",
     "ThinRun",
     "WorkerTools",
+    "sanitized_run_record",
 ]

@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 
 import pytest
@@ -16,6 +17,7 @@ from mast_retrieval.thin_controller import (
     SearchResult,
     SourcePassage,
     ThinResearchController,
+    sanitized_run_record,
 )
 
 
@@ -526,6 +528,25 @@ def test_zero_progress_research_finalizes_normally() -> None:
     assert result.searches == 1
     assert result.stop_reason == "research_exhausted"
     assert harness.finalizer.calls == 1
+
+
+def test_sanitized_run_record_contains_identity_and_usage_but_no_raw_text() -> None:
+    harness = make_harness(raw_sentinel="PRIVATE_RAW_SENTINEL")
+    run = harness.controller.run(harness.case)
+
+    record = sanitized_run_record(run)
+    encoded = json.dumps(record, ensure_ascii=False, sort_keys=True)
+
+    assert record["qid"] == harness.case.qid
+    assert record["question_sha256"] == harness.case.question_sha256
+    assert record["schema"] == "mast-thin-controller-run-v1"
+    assert record["assignment_ids"] == ["a"]
+    assert record["quote_ids"] == ["q1", run.reports[0].quotes[0].quote_id]
+    assert record["document_ids"] == ["d1"]
+    assert record["searches"] == run.searches
+    assert record["stop_reason"] == run.stop_reason
+    assert "PRIVATE_RAW_SENTINEL" not in encoded
+    assert harness.case.question not in encoded
 
 
 def test_host_replaces_report_quotes_with_worker_reader_quotes() -> None:
