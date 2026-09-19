@@ -113,6 +113,7 @@ class ScriptedResearcher:
         self.worker_searches = worker_searches
         self.fabricated_quote = fabricated_quote
         self.duplicate_quote_id = duplicate_quote_id
+        self.mutate_report_identity: str | None = None
         self.omit_report_quotes = False
         self.assignment_ids: list[str] = []
         self.received_assignments: list[ResearchAssignment] = []
@@ -144,16 +145,19 @@ class ScriptedResearcher:
                 )
             )
         if self.duplicate_quote_id is not None:
-            quotes.append(
-                QuoteRecord(
-                    self.duplicate_quote_id,
-                    "d1",
-                    "p1",
-                    "birthplace is Mbem",
-                    "duplicate",
-                )
+            duplicate = QuoteRecord(
+                self.duplicate_quote_id,
+                "d1",
+                "p1",
+                "birthplace is Mbem",
+                "duplicate",
             )
+            quotes.extend((duplicate, duplicate))
         qid, question_sha256 = case_identity
+        if self.mutate_report_identity == "qid":
+            qid = "different-case"
+        elif self.mutate_report_identity == "question_sha256":
+            question_sha256 = "0" * 64
         return ResearchReport(
             qid=qid,
             case_question_sha256=question_sha256,
@@ -564,3 +568,89 @@ def test_controller_rejects_blank_assignment_identity_or_objective(
 
     with pytest.raises(ValueError, match="assignment"):
         harness.controller.run(harness.case)
+
+
+@pytest.mark.parametrize("mutation", ["qid", "question_sha256"])
+def test_mismatched_case_identity_fails_closed(mutation: str) -> None:
+    harness = make_harness()
+    harness.researcher.mutate_report_identity = mutation
+
+    with pytest.raises(ValueError, match="case identity"):
+        harness.controller.run(harness.case)
+
+
+def test_quote_not_contained_in_source_fails_closed() -> None:
+    harness = make_harness(fabricated_quote="text absent from every passage")
+
+    with pytest.raises(ValueError, match="quote.*source"):
+        harness.controller.run(harness.case)
+
+
+def test_repeated_normalized_query_is_rejected() -> None:
+    harness = make_harness(
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Find evidence", ()),
+                    ResearchAssignment("b", 1, "Find more evidence", ()),
+                ),
+                unresolved_gaps=("evidence",),
+            ),
+        ),
+        worker_queries={"a": ("  Same   Query ",), "b": ("same query",)},
+    )
+
+    with pytest.raises(ValueError, match="repeated search query"):
+        harness.controller.run(harness.case)
+
+
+def test_duplicate_quote_id_is_rejected() -> None:
+    harness = make_harness(duplicate_quote_id="quote-1")
+
+    with pytest.raises(ValueError, match="duplicate quote ID"):
+        harness.controller.run(harness.case)
+
+
+def test_single_and_multi_modes_share_identical_backends_and_initial_path() -> None:
+    case = CaseIdentity.from_text(
+        qid="ru-10",
+        language="russian",
+        question="где родился музыкант?",
+    )
+    search = RecordingSearchBackend(passage_text="birthplace is Mbem")
+    reader = RecordingReaderBackend(initial_report(case, quote="birthplace is Mbem"))
+    decisions = (
+        LeadDecision.research(
+            assignments=(
+                ResearchAssignment("a", 1, "Find evidence", ()),
+                ResearchAssignment("b", 1, "Find more evidence", ()),
+                ResearchAssignment("c", 1, "Verify evidence", ()),
+            ),
+            unresolved_gaps=("evidence",),
+        ),
+        LeadDecision.finalize(unresolved_gaps=()),
+    )
+    single = make_harness(
+        search=search,
+        reader=reader,
+        lead_decisions=decisions,
+        worker_queries={"a": ("a",), "b": ("b",), "c": ("c",)},
+        researchers_per_wave=1,
+    )
+    multi = make_harness(
+        search=search,
+        reader=reader,
+        lead_decisions=decisions,
+        worker_queries={"a": ("a",), "b": ("b",), "c": ("c",)},
+        researchers_per_wave=3,
+    )
+
+    single_result = single.controller.run(single.case)
+    multi_result = multi.controller.run(multi.case)
+
+    assert single.controller.search is multi.controller.search is search
+    assert single.controller.reader is multi.controller.reader is reader
+    assert search.events[0].query == search.events[single_result.searches].query
+    assert single_result.initial_report == multi_result.initial_report
+    assert [report.assignment_id for report in single_result.reports] == ["a"]
+    assert [report.assignment_id for report in multi_result.reports] == ["a", "b", "c"]

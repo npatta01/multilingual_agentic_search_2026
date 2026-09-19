@@ -213,6 +213,7 @@ class WorkerTools:
         assignment: ResearchAssignment,
         max_searches: int,
         source_registry: dict[tuple[str, str], SourcePassage],
+        seen_query_keys: set[str],
     ) -> None:
         self._search_backend = search
         self._reader_backend = reader
@@ -220,6 +221,7 @@ class WorkerTools:
         self._assignment = assignment
         self._max_searches = max_searches
         self._source_registry = source_registry
+        self._seen_query_keys = seen_query_keys
         self._results: list[SearchResult] = []
         self._queries: list[str] = []
         self._document_ids: list[str] = []
@@ -245,6 +247,10 @@ class WorkerTools:
         del purpose
         if self.searches_used >= self._max_searches:
             raise _SearchAllowanceExhausted("assignment search allowance exhausted")
+        query_key = _normalized_query_key(query)
+        if query_key in self._seen_query_keys:
+            raise ValueError("repeated search query")
+        self._seen_query_keys.add(query_key)
         event = SearchEvent(
             qid=self._case.qid,
             case_question_sha256=self._case.question_sha256,
@@ -346,6 +352,8 @@ class ThinResearchController:
         stop_reason: str | None = None
         seen_assignment_ids: set[str] = set()
         seen_quote_ids = {quote.quote_id for quote in initial.quotes}
+        seen_report_quote_ids = set(seen_quote_ids)
+        seen_query_keys = {_normalized_query_key(case.question)}
 
         while stop_reason is None:
             if searches >= self.limits.max_total_searches:
@@ -409,6 +417,7 @@ class ThinResearchController:
                         self.limits.max_searches_per_assignment, remaining
                     ),
                     source_registry=self._source_registry,
+                    seen_query_keys=seen_query_keys,
                 )
                 try:
                     report = self.researcher.research(
@@ -426,6 +435,18 @@ class ThinResearchController:
                 searches += tools.searches_used
                 if not isinstance(report, ResearchReport):
                     raise ValueError("researcher returned an invalid report")
+                _validate_case_binding(
+                    case,
+                    report.qid,
+                    report.case_question_sha256,
+                    "research report",
+                )
+                _validate_report_quotes(
+                    report.quotes,
+                    self._source_registry,
+                    seen_report_quote_ids,
+                    "research report",
+                )
                 report = replace(
                     report,
                     quotes=tools.quotes,
@@ -473,6 +494,12 @@ def _sha256(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _normalized_query_key(value: str) -> str:
+    """Return a Unicode-preserving key for run-scoped query deduplication."""
+
+    return " ".join(value.split()).casefold()
+
+
 def _validate_search_result(
     case: CaseIdentity, expected_event: SearchEvent, result: SearchResult
 ) -> None:
@@ -500,27 +527,53 @@ def _validate_initial_report(
 ) -> None:
     if not isinstance(report, InitialReport):
         raise ValueError("reader returned an invalid initial report")
-    if report.qid != case.qid or report.case_question_sha256 != case.question_sha256:
-        raise ValueError("initial report case identity does not match case")
+    _validate_case_binding(
+        case, report.qid, report.case_question_sha256, "initial report"
+    )
 
     passages = {
         (passage.document_id, passage.passage_id): passage
         for passage in result.passages
     }
-    seen_quote_ids: set[str] = set()
-    for quote in report.quotes:
+    _validate_report_quotes(
+        report.quotes,
+        passages,
+        set(),
+        "initial report",
+    )
+
+
+def _validate_case_binding(
+    case: CaseIdentity,
+    qid: str,
+    question_sha256: str,
+    report_label: str,
+) -> None:
+    if qid != case.qid or question_sha256 != case.question_sha256:
+        raise ValueError(f"{report_label} case identity does not match case")
+
+
+def _validate_report_quotes(
+    quotes: tuple[QuoteRecord, ...],
+    source_registry: dict[tuple[str, str], SourcePassage],
+    seen_quote_ids: set[str],
+    report_label: str,
+) -> None:
+    local_quote_ids: set[str] = set()
+    for quote in quotes:
         if not isinstance(quote, QuoteRecord):
-            raise ValueError("initial report contains an invalid quote")
+            raise ValueError(f"{report_label} contains an invalid quote")
         if not _valid_identifier(quote.quote_id):
-            raise ValueError("initial report contains an invalid quote ID")
-        if quote.quote_id in seen_quote_ids:
-            raise ValueError("initial report contains duplicate quote IDs")
-        seen_quote_ids.add(quote.quote_id)
-        passage = passages.get((quote.document_id, quote.passage_id))
+            raise ValueError(f"{report_label} contains an invalid quote ID")
+        if quote.quote_id in seen_quote_ids or quote.quote_id in local_quote_ids:
+            raise ValueError(f"{report_label} contains duplicate quote ID")
+        local_quote_ids.add(quote.quote_id)
+        passage = source_registry.get((quote.document_id, quote.passage_id))
         if passage is None:
             raise ValueError("quote refers to an unknown source passage")
         if not quote.exact_quote or quote.exact_quote not in passage.text:
             raise ValueError("quote is not contained in its source passage")
+    seen_quote_ids.update(local_quote_ids)
 
 
 def _validate_quotes_against_passages(
@@ -546,27 +599,21 @@ def _validate_research_report(
     source_registry: dict[tuple[str, str], SourcePassage],
     seen_quote_ids: set[str],
 ) -> None:
-    if report.qid != case.qid or report.case_question_sha256 != case.question_sha256:
-        raise ValueError("research report case identity does not match case")
+    _validate_case_binding(
+        case, report.qid, report.case_question_sha256, "research report"
+    )
     if report.assignment_id != assignment.assignment_id:
         raise ValueError("research report assignment does not match assignment")
     if report.wave_index != assignment.wave_index:
         raise ValueError("research report wave does not match assignment")
     if report.searches_used < 0:
         raise ValueError("research report has an invalid search count")
-    for quote in report.quotes:
-        if not isinstance(quote, QuoteRecord):
-            raise ValueError("research report contains an invalid quote")
-        if not _valid_identifier(quote.quote_id):
-            raise ValueError("research report contains an invalid quote ID")
-        if quote.quote_id in seen_quote_ids:
-            raise ValueError("research report contains duplicate quote IDs")
-        seen_quote_ids.add(quote.quote_id)
-        passage = source_registry.get((quote.document_id, quote.passage_id))
-        if passage is None:
-            raise ValueError("quote refers to an unknown source passage")
-        if not quote.exact_quote or quote.exact_quote not in passage.text:
-            raise ValueError("quote is not contained in its source passage")
+    _validate_report_quotes(
+        report.quotes,
+        source_registry,
+        seen_quote_ids,
+        "research report",
+    )
 
 
 def _valid_identifier(value: object) -> bool:
