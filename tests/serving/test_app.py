@@ -1,0 +1,345 @@
+from __future__ import annotations
+
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+import mast_retrieval.serving.app as app_module
+from mast_retrieval.serving.app import create_app, load_service_from_env
+from mast_retrieval.serving.contracts import (
+    ReadResponse,
+    SearchRequest,
+    SearchResponse,
+)
+from mast_retrieval.serving.service import ServiceError
+
+
+def _config(
+    *,
+    admission_timeout_ms: int = 50,
+    search_deadline_ms: int = 5_000,
+    read_deadline_ms: int = 5_000,
+):
+    return SimpleNamespace(
+        deployment=SimpleNamespace(
+            max_http_concurrency=2,
+            gpu_execution_slots=1,
+        ),
+        limits=SimpleNamespace(
+            admission_timeout_ms=admission_timeout_ms,
+            search_deadline_ms=search_deadline_ms,
+            read_deadline_ms=read_deadline_ms,
+        ),
+    )
+
+
+class FakeService:
+    def __init__(self, *, config=None) -> None:  # type: ignore[no-untyped-def]
+        self.config = config or _config()
+        self.release = SimpleNamespace(
+            manifest=SimpleNamespace(
+                release_sha256="sha256:" + "a" * 64,
+            )
+        )
+        self.closed = False
+        self.search_started = 0
+        self.search_lock = threading.Lock()
+        self.block_search: threading.Event | None = None
+        self.search_error = False
+
+    def search(self, request: SearchRequest) -> SearchResponse:
+        with self.search_lock:
+            self.search_started += 1
+        if self.block_search is not None:
+            self.block_search.wait(timeout=5)
+        if self.search_error:
+            raise ServiceError(409, "TEST_ERROR", "safe failure")
+        return SearchResponse(
+            request_id="service-request",
+            corpus_release=self.release.manifest.release_sha256,
+            profile=request.profile,
+            config_fingerprint="b" * 64,
+            effective_options={},
+            underfilled=False,
+            results=(),
+            timings_ms={"total": 1.0},
+        )
+
+    def read(self, _request) -> ReadResponse:  # type: ignore[no-untyped-def]
+        return ReadResponse(
+            corpus_release=self.release.manifest.release_sha256,
+            document_id="doc",
+            document_hash="sha256:" + "c" * 64,
+            content="content",
+            start_char=0,
+            end_char=7,
+            next_cursor=None,
+        )
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _wait_ready(client: TestClient) -> None:
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if client.get("/ping").status_code == 200:
+            return
+        time.sleep(0.01)
+    raise AssertionError("worker did not become ready")
+
+
+def test_health_transitions_without_blocking_event_loop() -> None:
+    release_loader = threading.Event()
+    service = FakeService()
+
+    def loader() -> FakeService:
+        release_loader.wait(timeout=5)
+        return service
+
+    with TestClient(create_app(loader=loader)) as client:
+        assert client.get("/live").status_code == 200
+        assert client.get("/ping").status_code == 204
+        assert client.get("/ready").status_code == 503
+        release_loader.set()
+        _wait_ready(client)
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        assert ready.json()["corpus_release"] == "sha256:" + "a" * 64
+
+    assert service.closed is True
+
+
+def test_loader_failure_is_sanitized_and_unhealthy() -> None:
+    def loader() -> FakeService:
+        raise RuntimeError("private loader secret")
+
+    with TestClient(create_app(loader=loader)) as client:
+        deadline = time.monotonic() + 2
+        while client.get("/ping").status_code == 204 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        ping = client.get("/ping")
+        ready = client.get("/ready")
+
+    assert ping.status_code == 503
+    assert ready.status_code == 503
+    assert "private loader secret" not in ready.text
+
+
+def test_routes_validate_and_map_errors_with_request_ids() -> None:
+    service = FakeService()
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        search = client.post("/search", json={"query": "hello"})
+        invalid = client.post(
+            "/search", json={"query": "hello", "unknown": True}
+        )
+        service.search_error = True
+        mapped = client.post("/search", json={"query": "hello"})
+        read = client.post(
+            "/read",
+            json={
+                "corpus_release": "sha256:" + "a" * 64,
+                "document_id": "doc",
+                "document_hash": "sha256:" + "c" * 64,
+            },
+        )
+
+    assert search.status_code == 200
+    assert search.json()["request_id"] == search.headers["x-request-id"]
+    assert invalid.status_code == 400
+    assert invalid.json()["error"]["code"] == "INVALID_REQUEST"
+    assert invalid.json()["error"]["request_id"] == invalid.headers["x-request-id"]
+    assert mapped.status_code == 409
+    assert mapped.json()["error"]["code"] == "TEST_ERROR"
+    assert read.status_code == 200
+    assert read.headers["x-request-id"]
+
+
+def test_search_before_ready_is_503() -> None:
+    release_loader = threading.Event()
+
+    def loader() -> FakeService:
+        release_loader.wait(timeout=5)
+        return FakeService()
+
+    with TestClient(create_app(loader=loader)) as client:
+        response = client.post("/search", json={"query": "hello"})
+        release_loader.set()
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "NOT_READY"
+
+
+def test_deadline_returns_504_while_health_remains_responsive() -> None:
+    service = FakeService(
+        config=_config(search_deadline_ms=20, read_deadline_ms=20)
+    )
+    service.block_search = threading.Event()
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        response = client.post("/search", json={"query": "slow"})
+        live = client.get("/live")
+        service.block_search.set()
+
+    assert response.status_code == 504
+    assert response.json()["error"] == {
+        "code": "DEADLINE_EXCEEDED",
+        "message": "internal request deadline exceeded",
+        "retryable": True,
+        "request_id": response.headers["x-request-id"],
+    }
+    assert live.status_code == 200
+
+
+def test_search_admission_rejects_third_request_but_read_and_health_work() -> None:
+    service = FakeService(config=_config(admission_timeout_ms=30))
+    service.block_search = threading.Event()
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(client.post, "/search", json={"query": "one"})
+            deadline = time.monotonic() + 2
+            while service.search_started < 1 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            second = executor.submit(client.post, "/search", json={"query": "two"})
+            time.sleep(0.03)
+            third = client.post("/search", json={"query": "three"})
+            live = client.get("/live")
+            read = client.post(
+                "/read",
+                json={
+                    "corpus_release": "sha256:" + "a" * 64,
+                    "document_id": "doc",
+                    "document_hash": "sha256:" + "c" * 64,
+                },
+            )
+            service.block_search.set()
+            assert first.result(timeout=2).status_code == 200
+            assert second.result(timeout=2).status_code == 200
+
+    assert third.status_code == 429
+    assert third.headers["retry-after"]
+    assert live.status_code == 200
+    assert read.status_code == 200
+
+
+def test_environment_loader_requires_all_runtime_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "MAST_SERVING_CONFIG",
+        "MAST_SERVING_RELEASE_DIR",
+        "MAST_CURSOR_SECRET",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    with pytest.raises(RuntimeError, match="MAST_SERVING_CONFIG"):
+        load_service_from_env()
+
+
+def test_environment_loader_loads_each_component_once_and_warms(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    config = SimpleNamespace(
+        corpus_id="corpus",
+        corpus_revision="b" * 40,
+        model_registry="models.toml",
+        embedding_model="embed",
+        reranker_model="rerank",
+        embedding_device="cpu",
+        reranker_device="cpu",
+        retrievers={
+            "semantic_primary": SimpleNamespace(kind="semantic"),
+            "lexical_primary": SimpleNamespace(
+                kind="lexical", fingerprint=lambda: "f" * 64
+            ),
+        },
+    )
+    manifest = SimpleNamespace(
+        corpus_id="corpus",
+        corpus_revision="b" * 40,
+        embedding_model_id="embed/id",
+        embedding_model_revision="c" * 40,
+        tokenizer_revision="d" * 40,
+        reranker_model_id="rerank/id",
+        reranker_model_revision="e" * 40,
+        lexical_config_sha256="f" * 64,
+    )
+    release = SimpleNamespace(manifest=manifest, bm25=object(), passages=())
+
+    class Encoder:
+        def __init__(self, _model, _cache) -> None:  # type: ignore[no-untyped-def]
+            calls.append("encoder")
+
+        def encode(self, _query: str):  # type: ignore[no-untyped-def]
+            calls.append("warm-embed")
+            return np.asarray([1.0, 0.0], dtype=np.float32)
+
+    class Reranker:
+        model_id = "rerank/id"
+        model_revision = "e" * 40
+
+        def score_pairs(self, _query, _passages):  # type: ignore[no-untyped-def]
+            calls.append("warm-rerank")
+            return np.asarray([], dtype=np.float32)
+
+    class Embedding:
+        model_id = "embed/id"
+        model_revision = "c" * 40
+        tokenizer_revision = "d" * 40
+        tokenizer = object()
+
+    monkeypatch.setenv("MAST_SERVING_CONFIG", "serving.toml")
+    monkeypatch.setenv("MAST_SERVING_RELEASE_DIR", "/release")
+    monkeypatch.setenv("MAST_CURSOR_SECRET", "s" * 32)
+    monkeypatch.setattr(app_module, "load_serving_config", lambda _path: config)
+    monkeypatch.setattr(app_module, "load_serving_release", lambda _path: release)
+    monkeypatch.setattr(app_module.ArtifactStore, "from_env", lambda: object())
+    monkeypatch.setattr(app_module, "QueryEmbeddingCache", lambda *_a, **_k: object())
+    monkeypatch.setattr(
+        app_module,
+        "load_embedding_model",
+        lambda *_a, **_k: (calls.append("embedding") or Embedding()),
+    )
+    monkeypatch.setattr(
+        app_module.QwenReranker,
+        "from_registry",
+        lambda *_a, **_k: (calls.append("reranker") or Reranker()),
+    )
+    monkeypatch.setattr(app_module, "CachedQueryEncoder", Encoder)
+    monkeypatch.setattr(
+        app_module,
+        "ResidentExactRetriever",
+        lambda *_a, **_k: (calls.append("semantic") or object()),
+    )
+    monkeypatch.setattr(
+        app_module,
+        "LexicalDocumentRetriever",
+        lambda *_a, **_k: (calls.append("lexical") or object()),
+    )
+    monkeypatch.setattr(
+        app_module,
+        "RetrievalService",
+        lambda **_kwargs: (calls.append("service") or FakeService()),
+    )
+
+    loaded = load_service_from_env()
+
+    assert isinstance(loaded, FakeService)
+    assert calls == [
+        "embedding",
+        "reranker",
+        "encoder",
+        "semantic",
+        "lexical",
+        "warm-embed",
+        "warm-rerank",
+        "service",
+    ]

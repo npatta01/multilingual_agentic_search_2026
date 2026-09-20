@@ -28,7 +28,9 @@ class _QueryModel(Protocol):
     normalize: bool
     inference_dtype: str
     batch_size: int
-    dimension: int
+
+    @property
+    def dimension(self) -> int: ...
 
     def embed_queries(self, texts: Sequence[str]) -> np.ndarray: ...
 
