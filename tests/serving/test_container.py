@@ -58,7 +58,7 @@ def test_browsecomp_serverless_defaults_are_pinned() -> None:
     assert config.deployment.gpu_execution_slots == 1
     assert config.deployment.scaler == "request_count"
     assert config.deployment.scaler_target == 1
-    assert config.deployment.idle_timeout_seconds == 600
+    assert config.deployment.idle_timeout_seconds == 180
     assert config.deployment.flashboot is True
 
 
@@ -123,7 +123,7 @@ def test_runbook_keeps_future_remote_actions_behind_authorization_gate() -> None
     for required in (
         "workers_min = 0",
         "workers_max = 8",
-        "idle_timeout_seconds = 600",
+        "idle_timeout_seconds = 180",
         "HEALTH_CHECK_PATH=/ping",
         "/runpod-volume",
         "Authorization: Bearer",

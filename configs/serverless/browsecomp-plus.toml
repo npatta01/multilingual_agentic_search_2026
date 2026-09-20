@@ -55,5 +55,5 @@ max_http_concurrency = 2
 gpu_execution_slots = 1
 scaler = "request_count"
 scaler_target = 1
-idle_timeout_seconds = 600
+idle_timeout_seconds = 180
 flashboot = true

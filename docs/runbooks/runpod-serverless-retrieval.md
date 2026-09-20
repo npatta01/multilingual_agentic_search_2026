@@ -76,6 +76,9 @@ docker run --rm --gpus all --name mast-retrieval-smoke \
   --env MAST_ARTIFACT_PREFIX=multilingual_agentic_search_2026 \
   --env MAST_ARTIFACT_CACHE_DIR=/tmp/mast-artifacts \
   --env MAST_CACHE_NAMESPACE=mast-2026-v1 \
+  --env HF_HOME=/runpod-volume/huggingface-cache \
+  --env HF_HUB_OFFLINE=1 \
+  --env TRANSFORMERS_OFFLINE=1 \
   --env HF_TOKEN \
   mast-retrieval-serverless:local
 ```
@@ -149,7 +152,7 @@ max_http_concurrency = 2
 gpu_execution_slots = 1
 scaler = "request_count"
 scaler_target = 1
-idle_timeout_seconds = 600
+idle_timeout_seconds = 180
 flashboot = true
 ```
 
@@ -157,13 +160,16 @@ Eight workers is a configured spend/capacity ceiling, not an initial target.
 The live account quota on 2026-09-20 limited the deployed endpoint to five.
 Validate with one worker, then two. One process owns each worker's models;
 health and reads remain responsive while one GPU execution slot serializes
-model work. The 10-minute idle timeout favors warm reuse while still scaling
-to zero.
+model work. The three-minute idle timeout is about 2.6 times the measured
+69-second application boot while still scaling to zero.
 
 At runtime set `MAST_SERVING_CONFIG`, `MAST_SERVING_RELEASE_DIR`, a strong shared
 `MAST_CURSOR_SECRET`, and the cache variables from `.env.example`. The live
-canary used the intentionally public project bucket without `HF_TOKEN`. Never
-place secrets in the image or release.
+canary used the intentionally public project bucket without `HF_TOKEN`. Set
+`HF_HOME=/runpod-volume/huggingface-cache`, `HF_HUB_OFFLINE=1`, and
+`TRANSFORMERS_OFFLINE=1` so Transformers consumes the model files prepared by
+RunPod instead of attempting a second Hub lookup. Never place secrets in the
+image or release.
 
 ## External invocation and retries
 
@@ -191,7 +197,7 @@ read-only and stop or remove test workers immediately after validation.
 
 ## Live canary
 
-The authorized 2026-09-20 canary passed on load-balanced endpoint
+The authorized 2026-09-20 initial canary passed on load-balanced endpoint
 `0qwhxnc618yehd`. A real default-profile search returned eight documents with
 no underfill in 1.906 seconds externally and 1.677 seconds of service compute.
 A repeated search used 1.382 seconds of service compute. Bounded read and
@@ -204,6 +210,17 @@ minutes 41 seconds were spent staging the 9.03 GB image and model files; about
 host-cached models help repeated placement, but they do not remove application
 RAM/VRAM reconstruction. Do not describe this image as a fast cold start until
 the image is slimmed and duplicate vector validation is removed.
+
+The optimized canary then used the pinned RunPod PyTorch base, skipped duplicate
+full-index validation, and loaded both pinned models from RunPod's volume cache.
+Once a regional GPU was assigned, the container started serving in 69 seconds.
+The request-to-ready interval was about 190 seconds because the regional corpus
+volume pins the endpoint to `US-IL-1` and capacity was temporarily throttled.
+The warm smoke returned eight documents without underfill in 2.199 seconds
+externally (1.635 seconds of service compute), followed by bounded read and
+continuation calls in 727 ms and 364 ms. The deployed endpoint now scales from
+zero to five workers with a 180-second idle timeout. Sanitized evidence is in
+[`reports/experiments/mast-serverless-retrieval-canary-v2/notes.md`](../../reports/experiments/mast-serverless-retrieval-canary-v2/notes.md).
 
 ## Authorization gate
 
