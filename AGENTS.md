@@ -84,6 +84,14 @@ linked here instead of duplicating guidance.
 - Pinned competition facts live in
   [`research/trec-rag-2026-reference-findings.md`](research/trec-rag-2026-reference-findings.md).
 
+## External-action authorization
+
+- Follow the linked
+  [external-action authorization policy](instructions/external-action-authorization.md)
+  for registry pushes, paid infrastructure, deployments, canaries, and their
+  verification. Once the user explicitly approves a precisely bounded
+  workflow, carry it through without repeatedly asking for the same approval.
+
 ## Repository boundaries
 
 - Keep plaintext queries, raw documents, provider responses, generated answers,
