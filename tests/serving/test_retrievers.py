@@ -139,6 +139,19 @@ def test_resident_index_rejects_nonnormalized_vectors() -> None:
         ResidentExactRetriever(_release(vectors), FakeCachingEncoder(), device="cpu")
 
 
+def test_resident_index_can_trust_release_vector_validation() -> None:
+    vectors = np.asarray([[2.0, 0.0]] * 4, dtype=np.float32)
+
+    retriever = ResidentExactRetriever(
+        _release(vectors),
+        FakeCachingEncoder(),
+        device="cpu",
+        validate_vectors=False,
+    )
+
+    assert retriever._vectors is vectors
+
+
 def test_resident_search_rejects_query_dimension_before_matmul() -> None:
     retriever = ResidentExactRetriever(
         _release(), FakeCachingEncoder(np.asarray([1.0, 0.0, 0.0])), device="cpu"

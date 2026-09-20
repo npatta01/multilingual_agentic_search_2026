@@ -264,6 +264,19 @@ def test_load_rejects_changed_release_file(tmp_path: Path) -> None:
         load_serving_release(release_root)
 
 
+def test_fast_load_trusts_build_time_checksums(tmp_path: Path) -> None:
+    _documents, release_root, manifest = _build(tmp_path)
+    vector_path = release_root / "semantic-primary" / "vectors.npy"
+    payload = bytearray(vector_path.read_bytes())
+    payload[-1] ^= 1
+    vector_path.write_bytes(payload)
+
+    loaded = load_serving_release(release_root, verify_integrity=False)
+
+    assert loaded.manifest.release_sha256 == manifest.release_sha256
+    assert loaded.vectors.shape == (4, 2)
+
+
 def test_load_rejects_missing_bm25_file(tmp_path: Path) -> None:
     _documents, release_root, _manifest = _build(tmp_path)
     next((release_root / "lexical-primary").glob("*.npy")).unlink()

@@ -455,7 +455,20 @@ def test_environment_loader_loads_each_component_once_and_warms(
     monkeypatch.setenv("MAST_SERVING_RELEASE_DIR", "/release")
     monkeypatch.setenv("MAST_CURSOR_SECRET", "s" * 32)
     monkeypatch.setattr(app_module, "load_serving_config", lambda _path: config)
-    monkeypatch.setattr(app_module, "load_serving_release", lambda _path: release)
+    release_load_options: list[bool] = []
+
+    def load_release(_path, *, verify_integrity=True):  # type: ignore[no-untyped-def]
+        release_load_options.append(verify_integrity)
+        return release
+
+    retriever_validation_options: list[bool] = []
+
+    def resident_retriever(*_args, validate_vectors=True, **_kwargs):  # type: ignore[no-untyped-def]
+        retriever_validation_options.append(validate_vectors)
+        calls.append("semantic")
+        return WarmRetriever("warm-semantic")
+
+    monkeypatch.setattr(app_module, "load_serving_release", load_release)
     monkeypatch.setattr(app_module, "_validate_release_config", lambda *_a: None)
     monkeypatch.setattr(
         app_module,
@@ -483,7 +496,7 @@ def test_environment_loader_loads_each_component_once_and_warms(
     monkeypatch.setattr(
         app_module,
         "ResidentExactRetriever",
-        lambda *_a, **_k: (calls.append("semantic") or WarmRetriever("warm-semantic")),
+        resident_retriever,
     )
     monkeypatch.setattr(
         app_module,
@@ -499,6 +512,8 @@ def test_environment_loader_loads_each_component_once_and_warms(
     loaded = load_service_from_env()
 
     assert isinstance(loaded, FakeService)
+    assert release_load_options == [False]
+    assert retriever_validation_options == [False]
     assert calls == [
         "embedding",
         "reranker",

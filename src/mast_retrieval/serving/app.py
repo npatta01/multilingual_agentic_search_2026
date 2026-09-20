@@ -382,7 +382,7 @@ def load_service_from_env() -> RetrievalService:
     release_path = _required_env("MAST_SERVING_RELEASE_DIR")
     cursor_secret = _required_env("MAST_CURSOR_SECRET").encode()
     config = load_serving_config(Path(config_path))
-    release = load_serving_release(Path(release_path))
+    release = load_serving_release(Path(release_path), verify_integrity=False)
     _validate_release_config(config, release, Path(release_path))
 
     embedding = load_embedding_model(
@@ -428,7 +428,10 @@ def load_service_from_env() -> RetrievalService:
     for name, retriever in config.retrievers.items():
         if retriever.kind == "semantic":
             retrievers[name] = ResidentExactRetriever(
-                release, encoder, device=semantic_device
+                release,
+                encoder,
+                device=semantic_device,
+                validate_vectors=False,
             )
         else:
             retrievers[name] = LexicalDocumentRetriever(release.bm25)

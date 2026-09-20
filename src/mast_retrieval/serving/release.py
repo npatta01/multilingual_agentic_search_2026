@@ -180,8 +180,10 @@ def build_serving_release(
         raise
 
 
-def load_serving_release(root: Path) -> LoadedServingRelease:
-    """Verify every release byte before exposing mmap-backed indexes."""
+def load_serving_release(
+    root: Path, *, verify_integrity: bool = True
+) -> LoadedServingRelease:
+    """Load a release, optionally repeating its build-time integrity checks."""
 
     release_root = Path(root)
     try:
@@ -205,7 +207,9 @@ def load_serving_release(root: Path) -> LoadedServingRelease:
         raise ValueError("serving release contains an undeclared file")
     for item in manifest.files:
         path = release_root / item.path
-        if path.stat().st_size != item.size or _sha256_file(path) != item.sha256:
+        if path.stat().st_size != item.size or (
+            verify_integrity and _sha256_file(path) != item.sha256
+        ):
             raise ValueError(f"serving release checksum mismatch: {item.path}")
     documents = _read_documents(release_root / "documents.parquet")
     passages = _read_passages(release_root / "passages.parquet")
@@ -219,10 +223,12 @@ def load_serving_release(root: Path) -> LoadedServingRelease:
         or len(passages) != manifest.total_passages
         or vectors.shape
         != (manifest.total_passages, manifest.vector_dimension)
-        or passage_manifest_hash(passages) != manifest.passage_manifest_sha256
     ):
         raise ValueError("serving release row identity mismatch")
-    _validate_documents(documents.values(), passages)
+    if verify_integrity:
+        if passage_manifest_hash(passages) != manifest.passage_manifest_sha256:
+            raise ValueError("serving release row identity mismatch")
+        _validate_documents(documents.values(), passages)
     bm25 = BM25Index.load(
         release_root / "lexical-primary", passages, mmap=True
     )
@@ -330,11 +336,7 @@ def _read_documents(path: Path) -> dict[str, StoredDocument]:
         )
         for row in rows
     ]
-    return _validate_documents(documents, _read_passages_for_documents(path.parent))
-
-
-def _read_passages_for_documents(root: Path) -> tuple[Passage, ...]:
-    return _read_passages(root / "passages.parquet")
+    return {item.docid: item for item in documents}
 
 
 def _read_passages(path: Path) -> tuple[Passage, ...]:

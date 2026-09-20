@@ -62,19 +62,21 @@ def test_browsecomp_serverless_defaults_are_pinned() -> None:
     assert config.deployment.flashboot is True
 
 
-def test_serverless_image_is_pinned_non_root_and_lockfile_first() -> None:
+def test_serverless_image_uses_pinned_runpod_base_without_build_cache() -> None:
     dockerfile = _read(DOCKERFILE)
     from_line = next(
         line for line in dockerfile.splitlines() if line.startswith("FROM ")
     )
 
     assert re.search(r"@sha256:[0-9a-f]{64}", from_line)
+    assert "docker.io/runpod/pytorch@sha256:" in from_line
     assert "COPY pyproject.toml uv.lock" in dockerfile
     assert dockerfile.index("COPY pyproject.toml uv.lock") < dockerfile.index(
         "COPY src"
     )
     assert "--system-site-packages" in dockerfile
-    assert "uv sync --frozen --no-dev" in dockerfile
+    assert dockerfile.count("uv sync --frozen --no-dev") == 1
+    assert "rm -rf /tmp/uv-cache" in dockerfile
     assert "import fastapi, torch, transformers, uvicorn" in dockerfile
     assert "COPY configs/serverless ./configs/serverless" in dockerfile
     assert "COPY configs/models.toml ./configs/models.toml" in dockerfile
@@ -115,7 +117,7 @@ def test_serverless_assets_are_in_the_build_context() -> None:
     assert "!scripts/runpod_serverless.sh" in dockerignore
 
 
-def test_runbook_keeps_remote_actions_behind_authorization_gate() -> None:
+def test_runbook_keeps_future_remote_actions_behind_authorization_gate() -> None:
     runbook = _read(RUNBOOK)
 
     for required in (
@@ -130,8 +132,9 @@ def test_runbook_keeps_remote_actions_behind_authorization_gate() -> None:
         "one deployment per corpus",
     ):
         assert required in runbook
-    assert "UNEXECUTED" in runbook
+    assert "explicit user" in runbook
     assert "image push" in runbook
     assert "volume upload" in runbook
     assert "endpoint creation" in runbook
-    assert "FlashBoot performance has not been measured" in runbook
+    assert "## Live canary" in runbook
+    assert "0qwhxnc618yehd" in runbook

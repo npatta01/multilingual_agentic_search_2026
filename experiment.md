@@ -43,6 +43,15 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The RunPod load-balanced retrieval canary passed against the immutable full
+  corpus release: hybrid retrieval, reranking, bounded read, and continuation
+  all returned successfully. Warm service compute was about 1.4--1.7 seconds,
+  but a first-host/cache-miss start took roughly 25 minutes because the 9.03 GB
+  image pull and duplicate full-vector validation dominate startup. Retain the
+  endpoint interface and 10-minute scale-to-zero idle window; slim the image
+  and remove redundant startup validation before claiming flash cold starts.
+  See
+  [`reports/experiments/mast-serverless-retrieval-canary-v1/notes.md`](reports/experiments/mast-serverless-retrieval-canary-v1/notes.md).
 - The Luna reader baseline completed 1,050 query-language rows across 21
   languages using one untouched native-language search, top-500 dense
   retrieval and reranking, one question-aware reader over the top 50 passages,

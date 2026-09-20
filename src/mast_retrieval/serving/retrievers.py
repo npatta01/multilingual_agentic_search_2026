@@ -111,6 +111,7 @@ class ResidentExactRetriever:
         encoder: CachedQueryEncoder | Any,
         *,
         device: Literal["cpu", "cuda"] = "cpu",
+        validate_vectors: bool = True,
     ) -> None:
         values = np.asarray(release.vectors, dtype=np.float32)
         if values.shape != (
@@ -118,8 +119,11 @@ class ResidentExactRetriever:
             release.manifest.vector_dimension,
         ):
             raise ValueError("resident vector matrix shape mismatch")
-        if not np.isfinite(values).all() or not np.allclose(
-            np.linalg.norm(values, axis=1), 1.0, rtol=0.0, atol=1e-4
+        if validate_vectors and (
+            not np.isfinite(values).all()
+            or not np.allclose(
+                np.linalg.norm(values, axis=1), 1.0, rtol=0.0, atol=1e-4
+            )
         ):
             raise ValueError("resident vectors must be finite and unit-normalized")
         if device not in {"cpu", "cuda"}:
