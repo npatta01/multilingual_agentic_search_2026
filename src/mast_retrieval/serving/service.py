@@ -51,6 +51,8 @@ class SearchRetriever(Protocol):
 
 
 class PassageReranker(Protocol):
+    def count_tokens(self, query: str, passages: Sequence[Passage]) -> int: ...
+
     def score_pairs(self, query: str, passages: Sequence[Passage]) -> np.ndarray: ...
 
 
@@ -209,9 +211,18 @@ class RetrievalService:
 
         rerank_started = time.perf_counter()
         try:
+            reranker_tokens = self.reranker.count_tokens(request.query, pool)
+            if reranker_tokens > self.config.limits.max_reranker_tokens:
+                raise ServiceError(
+                    413,
+                    "RERANK_TOKEN_BUDGET_EXCEEDED",
+                    "reranking input exceeds the token budget",
+                )
             reranker_scores = np.asarray(
                 self.reranker.score_pairs(request.query, pool), dtype=np.float32
             )
+        except ServiceError:
+            raise
         except Exception:
             raise ServiceError(
                 503,

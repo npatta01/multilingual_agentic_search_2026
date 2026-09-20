@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,6 +25,7 @@ def _config(
     admission_timeout_ms: int = 50,
     search_deadline_ms: int = 5_000,
     read_deadline_ms: int = 5_000,
+    max_request_bytes: int = 16_384,
 ):
     return SimpleNamespace(
         deployment=SimpleNamespace(
@@ -34,6 +36,7 @@ def _config(
             admission_timeout_ms=admission_timeout_ms,
             search_deadline_ms=search_deadline_ms,
             read_deadline_ms=read_deadline_ms,
+            max_request_bytes=max_request_bytes,
         ),
     )
 
@@ -197,6 +200,58 @@ def test_deadline_returns_504_while_health_remains_responsive() -> None:
     assert live.status_code == 200
 
 
+def test_deadline_includes_time_waiting_for_gpu_gate() -> None:
+    service = FakeService(config=_config(search_deadline_ms=40))
+    service.block_search = threading.Event()
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(client.post, "/search", json={"query": "one"})
+            deadline = time.monotonic() + 2
+            while service.search_started < 1 and time.monotonic() < deadline:
+                time.sleep(0.005)
+            time.sleep(0.06)
+            second = executor.submit(client.post, "/search", json={"query": "two"})
+            time.sleep(0.08)
+            completed_before_gate_release = second.done()
+            service.block_search.set()
+            first_response = first.result(timeout=2)
+            second_response = second.result(timeout=2)
+
+    assert completed_before_gate_release is True
+    assert first_response.status_code == 504
+    assert second_response.status_code == 504
+
+
+def test_oversized_body_is_413_before_service_invocation() -> None:
+    service = FakeService(config=_config(max_request_bytes=64))
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        response = client.post("/search", json={"query": "x" * 1_000})
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "REQUEST_TOO_LARGE"
+    assert response.json()["error"]["request_id"] == response.headers["x-request-id"]
+    assert service.search_started == 0
+
+
+def test_oversized_chunked_body_is_413_before_service_invocation() -> None:
+    service = FakeService(config=_config(max_request_bytes=64))
+    payload = iter((b'{"query":"', b"x" * 1_000, b'"}'))
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        response = client.post(
+            "/search",
+            content=payload,
+            headers={"Content-Type": "application/json"},
+        )
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "REQUEST_TOO_LARGE"
+    assert response.json()["error"]["request_id"] == response.headers["x-request-id"]
+    assert service.search_started == 0
+
+
 def test_search_admission_rejects_third_request_but_read_and_health_work() -> None:
     service = FakeService(config=_config(admission_timeout_ms=30))
     service.block_search = threading.Event()
@@ -243,6 +298,83 @@ def test_environment_loader_requires_all_runtime_settings(
         load_service_from_env()
 
 
+def test_release_path_must_match_configured_release() -> None:
+    config = SimpleNamespace(
+        release_dir="/expected-release",
+        corpus_id="corpus",
+        corpus_revision="b" * 40,
+        retrievers={},
+    )
+    release = SimpleNamespace(
+        manifest=SimpleNamespace(
+            corpus_id="corpus",
+            corpus_revision="b" * 40,
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="release path"):
+        app_module._validate_release_config(  # noqa: SLF001
+            config, release, Path("/different-release")
+        )
+
+
+def test_release_rejects_changed_embedding_configuration(tmp_path: Path) -> None:
+    registry = tmp_path / "models.toml"
+    registry.write_text(
+        f'''\
+[embeddings.embed]
+model_id = "embed/id"
+revision = "{'c' * 40}"
+tokenizer_revision = "{'d' * 40}"
+query_instruction = "retrieve"
+query_template = "Query:{{text}}"
+document_prefix = ""
+pooling = "last_token"
+normalize = true
+max_input_tokens = 2048
+dimension = 2
+inference_dtype = "float16"
+batch_size = 2
+
+[rerankers.rerank]
+model_id = "rerank/id"
+revision = "{'e' * 40}"
+tokenizer_revision = "{'e' * 40}"
+max_input_tokens = 8192
+''',
+        encoding="utf-8",
+    )
+    release_path = tmp_path / "release"
+    config = SimpleNamespace(
+        release_dir=release_path,
+        corpus_id="corpus",
+        corpus_revision="b" * 40,
+        model_registry=registry,
+        embedding_model="embed",
+        reranker_model="rerank",
+        retrievers={
+            "lexical": SimpleNamespace(
+                kind="lexical", fingerprint=lambda: "f" * 64
+            )
+        },
+    )
+    release = SimpleNamespace(
+        manifest=SimpleNamespace(
+            corpus_id="corpus",
+            corpus_revision="b" * 40,
+            lexical_config_sha256="f" * 64,
+            embedding_artifact_batch_size=2,
+            embedding_config_sha256="0" * 64,
+            reranker_config_sha256="1" * 64,
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="model identity"):
+        app_module._validate_release_config(  # noqa: SLF001
+            config, release, release_path
+        )
+
+
 def test_environment_loader_loads_each_component_once_and_warms(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -250,6 +382,7 @@ def test_environment_loader_loads_each_component_once_and_warms(
     config = SimpleNamespace(
         corpus_id="corpus",
         corpus_revision="b" * 40,
+        release_dir="/release",
         model_registry="models.toml",
         embedding_model="embed",
         reranker_model="rerank",
@@ -268,8 +401,12 @@ def test_environment_loader_loads_each_component_once_and_warms(
         embedding_model_id="embed/id",
         embedding_model_revision="c" * 40,
         tokenizer_revision="d" * 40,
+        embedding_config_sha256="g" * 64,
+        embedding_artifact_batch_size=2,
         reranker_model_id="rerank/id",
         reranker_model_revision="e" * 40,
+        reranker_tokenizer_revision="e" * 40,
+        reranker_config_sha256="h" * 64,
         lexical_config_sha256="f" * 64,
     )
     release = SimpleNamespace(manifest=manifest, bm25=object(), passages=())
@@ -279,12 +416,23 @@ def test_environment_loader_loads_each_component_once_and_warms(
             calls.append("encoder")
 
         def encode(self, _query: str):  # type: ignore[no-untyped-def]
-            calls.append("warm-embed")
+            calls.append("cache-encode")
             return np.asarray([1.0, 0.0], dtype=np.float32)
+
+    class WarmRetriever:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def search(self, _query, *, documents, passages_per_document):  # type: ignore[no-untyped-def]
+            assert documents == 1
+            assert passages_per_document == 1
+            calls.append(self.name)
+            return ()
 
     class Reranker:
         model_id = "rerank/id"
         model_revision = "e" * 40
+        tokenizer_revision = "e" * 40
 
         def score_pairs(self, _query, _passages):  # type: ignore[no-untyped-def]
             calls.append("warm-rerank")
@@ -296,11 +444,26 @@ def test_environment_loader_loads_each_component_once_and_warms(
         tokenizer_revision = "d" * 40
         tokenizer = object()
 
+        def embed_queries(self, _queries):  # type: ignore[no-untyped-def]
+            calls.append("direct-embed")
+            return np.asarray([[1.0, 0.0]], dtype=np.float32)
+
     monkeypatch.setenv("MAST_SERVING_CONFIG", "serving.toml")
     monkeypatch.setenv("MAST_SERVING_RELEASE_DIR", "/release")
     monkeypatch.setenv("MAST_CURSOR_SECRET", "s" * 32)
     monkeypatch.setattr(app_module, "load_serving_config", lambda _path: config)
     monkeypatch.setattr(app_module, "load_serving_release", lambda _path: release)
+    monkeypatch.setattr(app_module, "_validate_release_config", lambda *_a: None)
+    monkeypatch.setattr(
+        app_module,
+        "embedding_serving_config_sha256",
+        lambda *_a, **_k: "g" * 64,
+    )
+    monkeypatch.setattr(
+        app_module,
+        "reranker_serving_config_sha256",
+        lambda *_a, **_k: "h" * 64,
+    )
     monkeypatch.setattr(app_module.ArtifactStore, "from_env", lambda: object())
     monkeypatch.setattr(app_module, "QueryEmbeddingCache", lambda *_a, **_k: object())
     monkeypatch.setattr(
@@ -317,12 +480,12 @@ def test_environment_loader_loads_each_component_once_and_warms(
     monkeypatch.setattr(
         app_module,
         "ResidentExactRetriever",
-        lambda *_a, **_k: (calls.append("semantic") or object()),
+        lambda *_a, **_k: (calls.append("semantic") or WarmRetriever("warm-semantic")),
     )
     monkeypatch.setattr(
         app_module,
         "LexicalDocumentRetriever",
-        lambda *_a, **_k: (calls.append("lexical") or object()),
+        lambda *_a, **_k: (calls.append("lexical") or WarmRetriever("warm-lexical")),
     )
     monkeypatch.setattr(
         app_module,
@@ -339,7 +502,9 @@ def test_environment_loader_loads_each_component_once_and_warms(
         "encoder",
         "semantic",
         "lexical",
-        "warm-embed",
+        "direct-embed",
+        "warm-semantic",
+        "warm-lexical",
         "warm-rerank",
         "service",
     ]

@@ -60,6 +60,7 @@ def _ranked(docid: str, *passages: ScoredPassage) -> RankedDocument:
 def _config() -> ServingConfig:
     limits = ServingLimits(
         max_query_bytes=4096,
+        max_request_bytes=16384,
         max_candidate_documents_per_retriever=8,
         max_passages_per_candidate_document=4,
         max_candidate_passages_for_ranking=32,
@@ -148,8 +149,11 @@ def _release(document_text: str = "Ae\u0301🧪Z") -> LoadedServingRelease:
         embedding_model_id="fake/model",
         embedding_model_revision="c" * 40,
         embedding_config_sha256="d" * 64,
+        embedding_artifact_batch_size=2,
         reranker_model_id="fake/reranker",
         reranker_model_revision="e" * 40,
+        reranker_tokenizer_revision="e" * 40,
+        reranker_config_sha256="3" * 64,
         lexical_config_sha256="f" * 64,
         tokenizer_revision="1" * 40,
         passage_manifest_sha256="2" * 64,
@@ -192,10 +196,26 @@ class FakeReranker:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[str, ...]]] = []
 
+    def count_tokens(self, _query, passages):  # type: ignore[no-untyped-def]
+        return sum(len(item.text) for item in passages)
+
     def score_pairs(self, query: str, passages):  # type: ignore[no-untyped-def]
         self.calls.append((query, tuple(item.passage_id for item in passages)))
         scores = {"a-1": 0.9, "b-1": 0.8, "c-1": 0.7}
         return np.asarray([scores[item.passage_id] for item in passages])
+
+
+class OverBudgetReranker(FakeReranker):
+    def __init__(self) -> None:
+        super().__init__()
+        self.score_calls = 0
+
+    def count_tokens(self, _query, _passages):  # type: ignore[no-untyped-def]
+        return 32_769
+
+    def score_pairs(self, query: str, passages):  # type: ignore[no-untyped-def]
+        self.score_calls += 1
+        return super().score_pairs(query, passages)
 
 
 class CodepointTokenizer:
@@ -282,6 +302,18 @@ def test_invalid_override_fails_before_retrieval() -> None:
     assert semantic.calls == []
     assert lexical.calls == []
     assert "secret" not in str(caught.value)
+
+
+def test_reranker_token_budget_fails_before_model_scoring() -> None:
+    reranker = OverBudgetReranker()
+    service, *_ = _service(reranker=reranker)
+
+    with pytest.raises(ServiceError) as caught:
+        service.search(SearchRequest(query="over budget"))
+
+    assert caught.value.status == 413
+    assert caught.value.code == "RERANK_TOKEN_BUDGET_EXCEEDED"
+    assert reranker.score_calls == 0
 
 
 def test_retriever_failure_is_sanitized_and_has_no_fallback() -> None:

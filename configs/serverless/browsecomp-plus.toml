@@ -34,6 +34,7 @@ fusion = "none"
 
 [limits]
 max_query_bytes = 4096
+max_request_bytes = 16384
 max_candidate_documents_per_retriever = 512
 max_passages_per_candidate_document = 8
 max_candidate_passages_for_ranking = 512
@@ -42,7 +43,7 @@ max_result_passages_per_document = 2
 max_response_bytes = 8388608
 default_read_tokens = 4096
 max_read_tokens = 8192
-max_reranker_tokens = 262144
+max_reranker_tokens = 1200000
 admission_timeout_ms = 100
 search_deadline_ms = 120000
 read_deadline_ms = 10000

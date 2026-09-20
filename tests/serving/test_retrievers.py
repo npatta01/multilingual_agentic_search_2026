@@ -56,8 +56,11 @@ def _release(vectors: np.ndarray | None = None) -> LoadedServingRelease:
         embedding_model_id="fake/model",
         embedding_model_revision="c" * 40,
         embedding_config_sha256="d" * 64,
+        embedding_artifact_batch_size=2,
         reranker_model_id="fake/reranker",
         reranker_model_revision="e" * 40,
+        reranker_tokenizer_revision="e" * 40,
+        reranker_config_sha256="8" * 64,
         lexical_config_sha256="f" * 64,
         tokenizer_revision="1" * 40,
         passage_manifest_sha256="2" * 64,
@@ -167,6 +170,8 @@ class FakeModel:
     inference_dtype = "float16"
     batch_size = 2
     dimension = 2
+    pooling = "last_token"
+    max_input_tokens = 2048
 
     def __init__(self) -> None:
         self.calls = 0
@@ -187,6 +192,22 @@ def test_cached_query_encoder_uses_validated_cache_after_first_call() -> None:
     np.testing.assert_array_equal(second, first)
     assert model.calls == 1
     assert encoder.last_cache_status == "hit"
+
+
+def test_query_cache_identity_includes_pooling_and_token_limit() -> None:
+    identities = []
+
+    class RecordingCache(FakeCache):
+        def read(self, identity):  # type: ignore[no-untyped-def]
+            identities.append(identity)
+            return None
+
+    encoder = CachedQueryEncoder(FakeModel(), RecordingCache())
+
+    encoder.encode("alpha")
+
+    assert identities[0].pooling == "last_token"
+    assert identities[0].max_input_tokens == 2048
 
 
 def _ranked(

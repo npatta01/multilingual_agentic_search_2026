@@ -11,6 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any, cast
 
 import msgspec
 import numpy as np
@@ -27,7 +28,13 @@ from mast_retrieval.full_index import ShardIndexInput, build_full_index_manifest
 from mast_retrieval.lexical import BM25Index
 from mast_retrieval.models.base import ModelSpec
 from mast_retrieval.models.hf_embedding import load_model_registry
-from mast_retrieval.models.qwen_reranker import RerankerSpec, load_reranker_registry
+from mast_retrieval.models.qwen_reranker import (
+    OFFICIAL_INSTRUCTION,
+    OFFICIAL_PREFIX,
+    OFFICIAL_SUFFIX,
+    RerankerSpec,
+    load_reranker_registry,
+)
 from mast_retrieval.serving.config import RetrieverConfig, ServingConfig
 from mast_retrieval.types import Document, Passage
 
@@ -50,8 +57,11 @@ class ServingReleaseManifest(
     embedding_model_id: str
     embedding_model_revision: str
     embedding_config_sha256: str
+    embedding_artifact_batch_size: int
     reranker_model_id: str
     reranker_model_revision: str
+    reranker_tokenizer_revision: str
+    reranker_config_sha256: str
     lexical_config_sha256: str
     tokenizer_revision: str
     passage_manifest_sha256: str
@@ -114,12 +124,11 @@ def build_serving_release(
         canonical_documents = _validate_documents(documents, passages)
         first_identity = ordered_inputs[0].cache_identity
         embedding_spec = _embedding_spec(config)
-        if (
-            embedding_spec.model_id != first_identity.model_id
-            or embedding_spec.revision != first_identity.model_revision
-            or (embedding_spec.tokenizer_revision or embedding_spec.revision)
-            != first_identity.tokenizer_revision
-        ):
+        _validate_embedding_identity(embedding_spec, first_identity)
+        if embedding_serving_config_sha256(
+            embedding_spec,
+            artifact_batch_size=first_identity.artifact_batch_size,
+        ) != first_identity.embedding_config_hash():
             raise ValueError("serving config and embedding index identity mismatch")
         reranker_spec = _reranker_spec(config)
 
@@ -142,8 +151,13 @@ def build_serving_release(
             embedding_model_id=first_identity.model_id,
             embedding_model_revision=first_identity.model_revision,
             embedding_config_sha256=first_identity.embedding_config_hash(),
+            embedding_artifact_batch_size=first_identity.artifact_batch_size,
             reranker_model_id=reranker_spec.model_id,
             reranker_model_revision=reranker_spec.revision,
+            reranker_tokenizer_revision=(
+                reranker_spec.tokenizer_revision or reranker_spec.revision
+            ),
+            reranker_config_sha256=reranker_serving_config_sha256(reranker_spec),
             lexical_config_sha256=lexical.fingerprint(),
             tokenizer_revision=first_identity.tokenizer_revision,
             passage_manifest_sha256=passage_manifest_hash(passages),
@@ -346,6 +360,65 @@ def _embedding_spec(config: ServingConfig) -> ModelSpec:
         raise ValueError("serving embedding model is not in the registry") from None
 
 
+def _validate_embedding_identity(spec: ModelSpec, identity: object) -> None:
+    expected = {
+        "model_id": spec.model_id,
+        "model_revision": spec.revision,
+        "tokenizer_revision": spec.tokenizer_revision or spec.revision,
+        "query_instruction": spec.query_instruction,
+        "query_template": spec.query_template,
+        "document_prefix": spec.document_prefix,
+        "pooling": spec.pooling,
+        "normalize": spec.normalize,
+        "max_input_tokens": spec.max_input_tokens,
+        "inference_dtype": spec.inference_dtype,
+        "dimension": spec.dimension,
+        "model_batch_size": spec.batch_size,
+    }
+    if any(getattr(identity, name, None) != value for name, value in expected.items()):
+        raise ValueError("serving config and embedding index identity mismatch")
+
+
+def embedding_serving_config_sha256(
+    value: object, *, artifact_batch_size: int
+) -> str:
+    identity = cast(Any, value)
+    payload = {
+        "batch_size": artifact_batch_size,
+        "dtype": "float32",
+        "inference_dtype": identity.inference_dtype,
+        "model_batch_size": identity.batch_size,
+        "query_instruction": identity.query_instruction,
+        "query_template": identity.query_template,
+        "document_prefix": identity.document_prefix,
+        "pooling": identity.pooling,
+        "normalize": identity.normalize,
+        "max_input_tokens": identity.max_input_tokens,
+        "dimension": identity.dimension,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def reranker_serving_config_sha256(value: object) -> str:
+    identity = cast(Any, value)
+    model_revision = getattr(identity, "model_revision", None) or getattr(
+        identity, "revision", None
+    )
+    payload = {
+        "model_id": identity.model_id,
+        "model_revision": model_revision,
+        "tokenizer_revision": identity.tokenizer_revision,
+        "instruction": getattr(identity, "instruction", OFFICIAL_INSTRUCTION),
+        "prompt": getattr(identity, "prompt", "model_card"),
+        "prefix": OFFICIAL_PREFIX,
+        "suffix": OFFICIAL_SUFFIX,
+        "max_input_tokens": identity.max_input_tokens,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _reranker_spec(config: ServingConfig) -> RerankerSpec:
     try:
         return load_reranker_registry(config.model_registry)[config.reranker_model]
@@ -386,6 +459,7 @@ def _validate_manifest(manifest: ServingReleaseManifest) -> None:
         or manifest.total_documents <= 0
         or manifest.total_passages <= 0
         or manifest.vector_dimension <= 0
+        or manifest.embedding_artifact_batch_size <= 0
         or not manifest.files
     ):
         raise ValueError("serving release manifest identity mismatch")
@@ -405,5 +479,7 @@ __all__ = [
     "ServingReleaseManifest",
     "StoredDocument",
     "build_serving_release",
+    "embedding_serving_config_sha256",
     "load_serving_release",
+    "reranker_serving_config_sha256",
 ]

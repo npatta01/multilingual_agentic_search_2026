@@ -113,6 +113,7 @@ class ResolvedSearchOptions(StageDepths):
 @dataclass(frozen=True, slots=True)
 class ServingLimits:
     max_query_bytes: int
+    max_request_bytes: int
     max_candidate_documents_per_retriever: int
     max_passages_per_candidate_document: int
     max_candidate_passages_for_ranking: int
@@ -361,6 +362,7 @@ def _parse_profiles(
 def _parse_limits(raw: Mapping[str, Any]) -> ServingLimits:
     fields = {
         "max_query_bytes",
+        "max_request_bytes",
         "max_candidate_documents_per_retriever",
         "max_passages_per_candidate_document",
         "max_candidate_passages_for_ranking",

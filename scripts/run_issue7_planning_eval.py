@@ -807,12 +807,16 @@ def _embed_query_lanes(
 ) -> tuple[np.ndarray, QueryEmbeddingIdentity, bool, bool]:
     registry = load_model_registry()
     spec = registry["qwen3_8b"]
+    if spec.max_input_tokens is None:
+        raise ValueError("Qwen embedding token limit is missing from registry")
     identity = QueryEmbeddingIdentity(
         model_id=spec.model_id,
         model_revision=spec.revision,
         tokenizer_revision=spec.tokenizer_revision or spec.revision,
         query_instruction=spec.query_instruction,
         query_template=spec.query_template or "Instruct: {instruction}\nQuery: {text}",
+        pooling=spec.pooling,
+        max_input_tokens=spec.max_input_tokens,
         normalize=spec.normalize,
         inference_dtype=QUERY_EMBEDDING_INFERENCE_DTYPE,
         model_batch_size=QUERY_EMBEDDING_BATCH_SIZE,

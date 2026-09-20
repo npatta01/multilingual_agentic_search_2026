@@ -374,6 +374,26 @@ class QwenReranker:
             f"<Instruct>: {self.instruction}\n<Query>: {query}\n<Document>: {passage}"
         )
 
+    def count_tokens(
+        self,
+        query: str | Any,
+        passages: Sequence[str | Any],
+    ) -> int:
+        """Count all fully formatted pair tokens without running the model."""
+
+        query_text = getattr(query, "text", query)
+        if not isinstance(query_text, str) or not query_text.strip():
+            raise ValueError("reranker query must be a non-empty string or QueryRecord")
+        passage_texts = tuple(_passage_text(value) for value in passages)
+        if any(not text.strip() for text in passage_texts):
+            raise ValueError("reranker passages must be non-empty")
+        if not passage_texts:
+            return 0
+        if self.tokenizer is None:
+            raise RuntimeError("reranker tokenizer is not loaded")
+        _rows, input_tokens = self._prepare_rows(query_text, passage_texts)
+        return sum(input_tokens)
+
     def score_pairs(
         self,
         query: str | Any,

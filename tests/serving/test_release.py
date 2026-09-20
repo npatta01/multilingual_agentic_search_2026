@@ -194,6 +194,7 @@ fusion = "rrf"
 
 [limits]
 max_query_bytes = 4096
+max_request_bytes = 16384
 max_candidate_documents_per_retriever = 8
 max_passages_per_candidate_document = 4
 max_candidate_passages_for_ranking = 16
@@ -295,6 +296,30 @@ def test_builder_rejects_existing_output_directory(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         build_serving_release(
             config=_config(tmp_path, release_root),
+            index_inputs=inputs,
+            documents=documents,
+            output_dir=release_root,
+            expected_documents_by_shard=expected,
+        )
+
+
+def test_builder_rejects_embedding_registry_that_changed_pooling(
+    tmp_path: Path,
+) -> None:
+    documents, inputs, expected = _fixture(tmp_path / "inputs")
+    release_root = tmp_path / "release"
+    config = _config(tmp_path, release_root)
+    registry = Path(config.model_registry)
+    registry.write_text(
+        registry.read_text(encoding="utf-8").replace(
+            'pooling = "last_token"', 'pooling = "mean"'
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="embedding.*identity"):
+        build_serving_release(
+            config=config,
             index_inputs=inputs,
             documents=documents,
             output_dir=release_root,

@@ -17,8 +17,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from mast_retrieval.artifact_store import ArtifactStore
-from mast_retrieval.models.hf_embedding import load_embedding_model
-from mast_retrieval.models.qwen_reranker import QwenReranker
+from mast_retrieval.models.hf_embedding import (
+    load_embedding_model,
+    load_model_registry,
+)
+from mast_retrieval.models.qwen_reranker import (
+    QwenReranker,
+    load_reranker_registry,
+)
 from mast_retrieval.query_embedding_cache import QueryEmbeddingCache
 from mast_retrieval.serving.config import ServingConfig, load_serving_config
 from mast_retrieval.serving.contracts import (
@@ -31,7 +37,9 @@ from mast_retrieval.serving.contracts import (
 )
 from mast_retrieval.serving.release import (
     LoadedServingRelease,
+    embedding_serving_config_sha256,
     load_serving_release,
+    reranker_serving_config_sha256,
 )
 from mast_retrieval.serving.retrievers import (
     CachedQueryEncoder,
@@ -42,6 +50,7 @@ from mast_retrieval.serving.service import RetrievalService, ServiceError
 from mast_retrieval.types import Passage
 
 logger = logging.getLogger(__name__)
+_PRE_READY_REQUEST_LIMIT = 1_048_576
 
 
 class WorkerRuntime:
@@ -106,6 +115,41 @@ def create_app(
     async def request_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
         request_id = "req-" + os.urandom(16).hex()
         request.state.request_id = request_id
+
+        def request_too_large() -> JSONResponse:
+            response = _error_response(
+                request,
+                ServiceError(
+                    413,
+                    "REQUEST_TOO_LARGE",
+                    "request body exceeds the byte limit",
+                ),
+            )
+            response.headers["X-Request-ID"] = request_id
+            return response
+
+        if request.method in {"POST", "PUT", "PATCH"}:
+            limit = (
+                runtime.service.config.limits.max_request_bytes
+                if runtime.service is not None
+                else _PRE_READY_REQUEST_LIMIT
+            )
+            content_length = request.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    declared = int(content_length)
+                except ValueError:
+                    declared = 0
+                if declared > limit:
+                    return request_too_large()
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in request.stream():
+                total += len(chunk)
+                if total > limit:
+                    return request_too_large()
+                chunks.append(chunk)
+            request._body = b"".join(chunks)
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         return response
@@ -169,13 +213,23 @@ def create_app(
     @app.post("/search")
     async def search(request: Request, body: SearchRequest) -> SearchResponse:
         service = _ready_service(runtime)
+        loop = asyncio.get_running_loop()
+        deadline_at = (
+            loop.time() + service.config.limits.search_deadline_ms / 1000.0
+        )
         admission = _required_gate(runtime.search_admission)
+        admission_timeout = min(
+            service.config.limits.admission_timeout_ms / 1000.0,
+            max(0.0, deadline_at - loop.time()),
+        )
         try:
             await asyncio.wait_for(
                 admission.acquire(),
-                timeout=service.config.limits.admission_timeout_ms / 1000.0,
+                timeout=admission_timeout,
             )
         except TimeoutError:
+            if loop.time() >= deadline_at:
+                raise _deadline_error() from None
             raise ServiceError(
                 429,
                 "ADMISSION_FULL",
@@ -187,7 +241,7 @@ def create_app(
                 runtime,
                 _required_gate(runtime.gpu_gate),
                 lambda: service.search(body),
-                service.config.limits.search_deadline_ms / 1000.0,
+                deadline_at,
             )
         finally:
             admission.release()
@@ -211,11 +265,15 @@ def create_app(
     @app.post("/read")
     async def read(request: Request, body: ReadRequest) -> ReadResponse:
         service = _ready_service(runtime)
+        deadline_at = (
+            asyncio.get_running_loop().time()
+            + service.config.limits.read_deadline_ms / 1000.0
+        )
         return await _run_blocking(
             runtime,
             _required_gate(runtime.read_gate),
             lambda: service.read(body),
-            service.config.limits.read_deadline_ms / 1000.0,
+            deadline_at,
         )
 
     return app
@@ -229,22 +287,28 @@ async def _run_blocking[T](
     runtime: WorkerRuntime,
     gate: asyncio.Semaphore,
     function: Callable[[], T],
-    deadline_seconds: float,
+    deadline_at: float,
 ) -> T:
-    await gate.acquire()
+    loop = asyncio.get_running_loop()
+    remaining = deadline_at - loop.time()
+    if remaining <= 0:
+        raise _deadline_error()
+    try:
+        await asyncio.wait_for(gate.acquire(), timeout=remaining)
+    except TimeoutError:
+        raise _deadline_error() from None
+    remaining = deadline_at - loop.time()
+    if remaining <= 0:
+        gate.release()
+        raise _deadline_error()
     worker = asyncio.create_task(asyncio.to_thread(function))
     handed_off = False
     try:
-        return await asyncio.wait_for(asyncio.shield(worker), deadline_seconds)
+        return await asyncio.wait_for(asyncio.shield(worker), remaining)
     except TimeoutError:
         runtime.track(asyncio.create_task(_release_after(worker, gate)))
         handed_off = True
-        raise ServiceError(
-            504,
-            "DEADLINE_EXCEEDED",
-            "internal request deadline exceeded",
-            retryable=True,
-        ) from None
+        raise _deadline_error() from None
     except asyncio.CancelledError:
         runtime.track(asyncio.create_task(_release_after(worker, gate)))
         handed_off = True
@@ -252,6 +316,15 @@ async def _run_blocking[T](
     finally:
         if not handed_off:
             gate.release()
+
+
+def _deadline_error() -> ServiceError:
+    return ServiceError(
+        504,
+        "DEADLINE_EXCEEDED",
+        "internal request deadline exceeded",
+        retryable=True,
+    )
 
 
 async def _release_after(
@@ -301,7 +374,7 @@ def load_service_from_env() -> RetrievalService:
     cursor_secret = _required_env("MAST_CURSOR_SECRET").encode()
     config = load_serving_config(Path(config_path))
     release = load_serving_release(Path(release_path))
-    _validate_release_config(config, release)
+    _validate_release_config(config, release, Path(release_path))
 
     embedding = load_embedding_model(
         config.embedding_model,
@@ -317,8 +390,19 @@ def load_service_from_env() -> RetrievalService:
         embedding.model_id != release.manifest.embedding_model_id
         or embedding.model_revision != release.manifest.embedding_model_revision
         or embedding.tokenizer_revision != release.manifest.tokenizer_revision
+        or embedding_serving_config_sha256(
+            embedding,
+            artifact_batch_size=(
+                release.manifest.embedding_artifact_batch_size
+            ),
+        )
+        != release.manifest.embedding_config_sha256
         or reranker.model_id != release.manifest.reranker_model_id
         or reranker.model_revision != release.manifest.reranker_model_revision
+        or reranker.tokenizer_revision
+        != release.manifest.reranker_tokenizer_revision
+        or reranker_serving_config_sha256(reranker)
+        != release.manifest.reranker_config_sha256
     ):
         raise RuntimeError("model and serving release identity mismatch")
 
@@ -340,7 +424,14 @@ def load_service_from_env() -> RetrievalService:
         else:
             retrievers[name] = LexicalDocumentRetriever(release.bm25)
 
-    encoder.encode("retrieval service warmup")
+    warm_query = "retrieval service warmup"
+    embedding.embed_queries((warm_query,))
+    for retriever in retrievers.values():
+        retriever.search(
+            warm_query,
+            documents=1,
+            passages_per_document=1,
+        )
     warm_text = "synthetic warmup passage"
     warm_passage = Passage(
         passage_id="warmup",
@@ -351,7 +442,7 @@ def load_service_from_env() -> RetrievalService:
         text=warm_text,
         text_sha256=hashlib.sha256(warm_text.encode()).hexdigest(),
     )
-    reranker.score_pairs("retrieval service warmup", (warm_passage,))
+    reranker.score_pairs(warm_query, (warm_passage,))
     return RetrievalService(
         config=config,
         release=release,
@@ -363,9 +454,15 @@ def load_service_from_env() -> RetrievalService:
 
 
 def _validate_release_config(
-    config: ServingConfig, release: LoadedServingRelease
+    config: ServingConfig,
+    release: LoadedServingRelease,
+    release_path: Path,
 ) -> None:
     manifest = release.manifest
+    if Path(release_path).resolve(strict=False) != Path(config.release_dir).resolve(
+        strict=False
+    ):
+        raise RuntimeError("serving config and runtime release path mismatch")
     if (
         config.corpus_id != manifest.corpus_id
         or config.corpus_revision != manifest.corpus_revision
@@ -374,6 +471,25 @@ def _validate_release_config(
     lexical = [item for item in config.retrievers.values() if item.kind == "lexical"]
     if len(lexical) != 1 or lexical[0].fingerprint() != manifest.lexical_config_sha256:
         raise RuntimeError("serving config and release lexical identity mismatch")
+    try:
+        embedding_spec = load_model_registry(Path(config.model_registry))[
+            config.embedding_model
+        ]
+        reranker_spec = load_reranker_registry(Path(config.model_registry))[
+            config.reranker_model
+        ]
+    except (KeyError, ValueError) as exc:
+        raise RuntimeError("serving model registry identity is invalid") from exc
+    if (
+        embedding_serving_config_sha256(
+            embedding_spec,
+            artifact_batch_size=manifest.embedding_artifact_batch_size,
+        )
+        != manifest.embedding_config_sha256
+        or reranker_serving_config_sha256(reranker_spec)
+        != manifest.reranker_config_sha256
+    ):
+        raise RuntimeError("serving config and release model identity mismatch")
 
 
 def _required_env(name: str) -> str:

@@ -49,6 +49,8 @@ def test_browsecomp_serverless_defaults_are_pinned() -> None:
 
     assert config.limits.default_read_tokens == 4096
     assert config.limits.max_read_tokens == 8192
+    assert config.limits.max_request_bytes == 16384
+    assert config.limits.max_reranker_tokens == 1_200_000
     assert config.deployment.workers_min == 0
     assert config.deployment.workers_max == 8
     assert config.deployment.max_http_concurrency == 2

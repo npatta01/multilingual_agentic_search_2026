@@ -50,6 +50,7 @@ fusion = "none"
 
 [limits]
 max_query_bytes = {max_query_bytes}
+max_request_bytes = 16384
 max_candidate_documents_per_retriever = 512
 max_passages_per_candidate_document = 8
 max_candidate_passages_for_ranking = 512
@@ -100,6 +101,7 @@ def test_interactive_defaults_and_request_override_are_resolved(
     assert resolved.candidate_passages_for_ranking == 32
     assert resolved.result_documents == 5
     assert len(resolved.fingerprint()) == 64
+    assert config.limits.max_request_bytes == 16384
 
 
 @pytest.mark.parametrize(

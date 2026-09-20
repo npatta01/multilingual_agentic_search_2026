@@ -25,12 +25,16 @@ class _QueryModel(Protocol):
     tokenizer_revision: str
     query_instruction: str
     query_template: str | None
+    pooling: str
     normalize: bool
     inference_dtype: str
     batch_size: int
 
     @property
     def dimension(self) -> int: ...
+
+    @property
+    def max_input_tokens(self) -> int: ...
 
     def embed_queries(self, texts: Sequence[str]) -> np.ndarray: ...
 
@@ -61,6 +65,8 @@ class CachedQueryEncoder:
             tokenizer_revision=self.model.tokenizer_revision,
             query_instruction=self.model.query_instruction,
             query_template=self.model.query_template or "{text}",
+            pooling=self.model.pooling,
+            max_input_tokens=self.model.max_input_tokens,
             normalize=self.model.normalize,
             inference_dtype=self.model.inference_dtype,
             model_batch_size=self.model.batch_size,
