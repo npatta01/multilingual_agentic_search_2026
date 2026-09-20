@@ -136,7 +136,7 @@ class QueryEmbeddingCache:
         )
 
     def write(self, identity: QueryEmbeddingIdentity, vectors: np.ndarray) -> bool:
-        """Write one complete verified matrix to L1 and private L2."""
+        """Write one complete verified matrix to L1 and remote L2."""
 
         values = self._validate(identity, vectors)
         buffer = io.BytesIO()

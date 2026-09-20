@@ -1,4 +1,4 @@
-"""Small byte store backed by a private Hugging Face Bucket."""
+"""Small byte store backed by a Hugging Face Bucket."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ class ArtifactStore:
         self._filesystem_factory = filesystem_factory or fsspec.filesystem
         self._api: Any | None = None
         self._filesystem: Any | None = None
-        self._private_verified = False
+        self._bucket_verified = False
         self._remote_write_disabled = False
 
     @classmethod
@@ -193,20 +193,16 @@ class ArtifactStore:
                 ) from None
         return self._filesystem
 
-    def _verify_private_bucket(self) -> None:
-        if self._private_verified:
+    def _verify_bucket(self) -> None:
+        if self._bucket_verified:
             return
         try:
-            info = self._get_api().bucket_info(self.bucket_id)
+            self._get_api().bucket_info(self.bucket_id)
         except Exception:
             raise ArtifactStoreRemoteError(
                 "failed to inspect the configured Hugging Face bucket"
             ) from None
-        if getattr(info, "private", None) is not True:
-            raise ArtifactStoreRemoteError(
-                "configured Hugging Face bucket is not private"
-            )
-        self._private_verified = True
+        self._bucket_verified = True
 
     @staticmethod
     def _atomic_local_write(path: Path, payload: bytes) -> None:
@@ -222,7 +218,7 @@ class ArtifactStore:
             temporary.unlink(missing_ok=True)
 
     def _read_remote(self, object_key: str) -> bytes | None:
-        self._verify_private_bucket()
+        self._verify_bucket()
         filesystem = self._get_filesystem()
         remote_path = self._remote_path(object_key)
         try:
@@ -248,7 +244,7 @@ class ArtifactStore:
             ) from None
 
     def read(self, object_key: str) -> bytes | None:
-        """Return local bytes before consulting the private bucket."""
+        """Return local bytes before consulting the remote bucket."""
 
         candidate = self.local_candidate(object_key)
         try:
@@ -279,7 +275,7 @@ class ArtifactStore:
             return None
 
     def write(self, object_key: str, payload: bytes) -> bool:
-        """Write L1 first and return whether the private L2 write succeeded."""
+        """Write L1 first and return whether the remote L2 write succeeded."""
 
         if not isinstance(payload, bytes):
             raise ArtifactStoreConfigurationError("artifact payload must be bytes")
@@ -288,7 +284,7 @@ class ArtifactStore:
         if self._remote_write_disabled:
             return False
         try:
-            self._verify_private_bucket()
+            self._verify_bucket()
             with self._get_filesystem().open(
                 self._remote_path(object_key), "wb"
             ) as handle:

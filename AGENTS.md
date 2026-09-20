@@ -26,9 +26,9 @@ linked here instead of duplicating guidance.
 - Embedding generation and non-streaming LLM calls are cache-aside by default.
   Check the cache before model loading, inference, or a provider call.
 - Follow the proven TREC RAGTIME shape: an ignored machine-local
-  `fsspec.simplecache` L1 backed by a private Hugging Face Bucket L2. Reuse one
-  storage abstraction with small typed adapters for embeddings and LLM
-  responses; do not build separate storage stacks.
+  `fsspec.simplecache` L1 backed by the intentionally public Hugging Face Bucket
+  L2. Reuse one storage abstraction with small typed adapters for embeddings
+  and LLM responses; do not build separate storage stacks.
 - Use project-specific settings named `MAST_HF_BUCKET_ID`,
   `MAST_ARTIFACT_PREFIX`, `MAST_ARTIFACT_CACHE_DIR`, `MAST_CACHE_NAMESPACE`,
   and optional `HF_TOKEN` when cache runtime code is added. Add them to
@@ -52,9 +52,12 @@ linked here instead of duplicating guidance.
   misses or failed writes without leaking private data. Do not start a material
   embedding or LLM batch with caching disabled unless the user explicitly
   accepts the expected recomputation and cost.
-- Keep the bucket private and local caches ignored. A user-authorized experiment
-  run may read and write its configured private cache automatically; it does
-  not authorize publishing the bucket or unrelated artifacts.
+- The configured Hugging Face Bucket is intentionally public. Public reads may
+  be anonymous; writes may still require `HF_TOKEN`. Keep local caches ignored,
+  never store credentials in the bucket, and upload only artifacts whose public
+  visibility is acceptable. A user-authorized experiment run may read and write
+  its configured cache automatically; it does not authorize publishing
+  unrelated artifacts.
 
 ## Dependencies and implementation
 
@@ -95,4 +98,4 @@ linked here instead of duplicating guidance.
   configured GCP KMS key's decrypt principals and recovery ownership are
   appropriate. Do not assume committed ciphertext still contains placeholders.
 - Preserve unrelated user work. Do not publish, deploy, expose services, or
-  make a private bucket public without explicit authorization.
+  change bucket visibility without explicit authorization.
