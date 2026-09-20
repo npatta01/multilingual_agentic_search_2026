@@ -75,6 +75,7 @@ class WorkerRuntime:
                 json.dumps(
                     {
                         "event": "worker_initialization_failed",
+                        "failure_location": _failure_location(exc),
                         "failure_type": self.failure_type,
                     },
                     sort_keys=True,
@@ -98,6 +99,16 @@ class WorkerRuntime:
             await asyncio.gather(*tuple(self.background), return_exceptions=True)
         if self.service is not None:
             await asyncio.to_thread(self.service.close)
+
+
+def _failure_location(exc: Exception) -> str:
+    traceback = exc.__traceback__
+    if traceback is None:
+        return "unknown"
+    while traceback.tb_next is not None:
+        traceback = traceback.tb_next
+    code = traceback.tb_frame.f_code
+    return f"{Path(code.co_filename).name}:{code.co_name}"
 
 
 def create_app(

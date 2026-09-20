@@ -135,6 +135,7 @@ def test_loader_failure_is_sanitized_logged_and_unhealthy(caplog) -> None:  # ty
     assert "private loader secret" not in caplog.text
     assert '"event": "worker_initialization_failed"' in caplog.text
     assert '"failure_type": "RuntimeError"' in caplog.text
+    assert '"failure_location": "test_app.py:loader"' in caplog.text
 
 
 def test_routes_validate_and_map_errors_with_request_ids() -> None:
