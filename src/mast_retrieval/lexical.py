@@ -18,7 +18,6 @@ from typing import Any
 
 import bm25s  # type: ignore[import-untyped]
 
-from mast_retrieval.retrieval import collect_unique_documents
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
@@ -205,32 +204,18 @@ class BM25Index:
             raise ValueError("unique_documents must be a non-negative integer")
         if unique_documents == 0:
             return ()
-        depth = max(1, min(unique_documents, len(self.passages)))
-        exhausted = False
-
-        def search_more() -> tuple[ScoredPassage, ...]:
-            nonlocal depth, exhausted
-            if exhausted:
-                return ()
-            result = self.search(query, depth)
-            if len(result) < depth or depth >= len(self.passages):
-                exhausted = True
-            else:
-                depth = min(len(self.passages), max(depth + 1, depth * 2))
-            return result
-
-        ranked = collect_unique_documents(search_more, unique_documents)
-        # collect_unique_documents retains the shared aggregate_documents
-        # behavior (max score, two top passages, stable doc-id ties).  Reapply
-        # only when callers explicitly request a different passage budget.
-        if max_passages == 2:
-            return ranked
         from mast_retrieval.retrieval import aggregate_documents
 
-        return aggregate_documents(
-            (item for doc in ranked for item in doc.passages),
-            max_passages=max_passages,
+        depth = max(
+            1,
+            min(unique_documents * max_passages, len(self.passages)),
         )
+        while True:
+            page = self.search(query, depth)
+            ranked = aggregate_documents(page, max_passages=max_passages)
+            if len(ranked) >= unique_documents or depth >= len(self.passages):
+                return ranked[:unique_documents]
+            depth = min(len(self.passages), max(depth + 1, depth * 2))
 
     def condition_label(self, query: QueryRecord) -> str:
         """Label BM25 controls, marking native as a weak sanity check."""
