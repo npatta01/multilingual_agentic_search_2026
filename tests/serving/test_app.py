@@ -239,6 +239,39 @@ def test_oversized_body_is_413_before_service_invocation() -> None:
     assert service.search_started == 0
 
 
+def test_large_read_response_is_gzip_encoded() -> None:
+    service = FakeService()
+
+    def large_read(_request):  # type: ignore[no-untyped-def]
+        return ReadResponse(
+            corpus_release=service.release.manifest.release_sha256,
+            document_id="doc",
+            document_hash="sha256:" + "c" * 64,
+            content="repeated document text " * 500,
+            start_char=0,
+            end_char=len("repeated document text " * 500),
+            next_cursor=None,
+        )
+
+    service.read = large_read  # type: ignore[method-assign]
+    with TestClient(create_app(loader=lambda: service)) as client:
+        _wait_ready(client)
+        response = client.post(
+            "/read",
+            headers={"Accept-Encoding": "gzip"},
+            json={
+                "corpus_release": "sha256:" + "a" * 64,
+                "document_id": "doc",
+                "document_hash": "sha256:" + "c" * 64,
+                "mode": "full",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-encoding"] == "gzip"
+    assert response.json()["content"].startswith("repeated document text")
+
+
 def test_oversized_chunked_body_is_413_before_service_invocation() -> None:
     service = FakeService(config=_config(max_request_bytes=64))
     payload = iter((b'{"query":"', b"x" * 1_000, b'"}'))

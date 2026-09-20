@@ -15,6 +15,7 @@ from typing import Any, Literal, cast
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 
 from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.models.hf_embedding import (
@@ -129,6 +130,7 @@ def create_app(
             await runtime.shutdown()
 
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.runtime = runtime
 
     @app.middleware("http")

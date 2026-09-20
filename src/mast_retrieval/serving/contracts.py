@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -29,6 +29,7 @@ class ReadRequest(StrictModel):
     document_hash: str
     cursor: str | None = None
     max_tokens: StrictInt = 4096
+    mode: Literal["page", "full"] = "page"
 
 
 class PassageHit(StrictModel):

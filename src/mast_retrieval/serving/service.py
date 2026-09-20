@@ -332,6 +332,22 @@ class RetrievalService:
         document_hash = _document_hash(document)
         if request.document_hash != document_hash:
             raise ServiceError(409, "DOCUMENT_MISMATCH", "document identity is stale")
+        if request.mode == "full":
+            if request.cursor is not None:
+                raise ServiceError(
+                    400,
+                    "INVALID_REQUEST",
+                    "full-document reads do not accept a cursor",
+                )
+            return ReadResponse(
+                corpus_release=release_id,
+                document_id=request.document_id,
+                document_hash=document_hash,
+                content=document.text,
+                start_char=0,
+                end_char=len(document.text),
+                next_cursor=None,
+            )
         if (
             type(request.max_tokens) is not int
             or request.max_tokens <= 0

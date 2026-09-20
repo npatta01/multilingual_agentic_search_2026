@@ -358,6 +358,45 @@ def test_unicode_read_continues_across_service_instances() -> None:
     assert second.next_cursor is None
 
 
+def test_full_read_returns_complete_document_without_cursor() -> None:
+    service, *_ = _service()
+    document = service.release.documents["unicode"]
+
+    response = service.read(
+        ReadRequest(
+            corpus_release=service.release.manifest.release_sha256,
+            document_id="unicode",
+            document_hash="sha256:" + document.text_sha256,
+            mode="full",
+            max_tokens=1,
+        )
+    )
+
+    assert response.content == document.text
+    assert response.start_char == 0
+    assert response.end_char == len(document.text)
+    assert response.next_cursor is None
+
+
+def test_full_read_rejects_cursor() -> None:
+    service, *_ = _service()
+    document = service.release.documents["unicode"]
+
+    with pytest.raises(ServiceError) as caught:
+        service.read(
+            ReadRequest(
+                corpus_release=service.release.manifest.release_sha256,
+                document_id="unicode",
+                document_hash="sha256:" + document.text_sha256,
+                mode="full",
+                cursor="unused",
+            )
+        )
+
+    assert caught.value.status == 400
+    assert caught.value.code == "INVALID_REQUEST"
+
+
 def test_cursor_round_trips_when_binary_signature_contains_delimiter() -> None:
     codec = CursorCodec(b"s" * 32)
     payload = CursorPayload(
