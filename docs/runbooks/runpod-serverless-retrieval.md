@@ -195,6 +195,13 @@ fingerprints, stage timings, and counts, but no query, passage, document,
 authorization header, token, or cursor-secret content. Confirm the release is
 read-only and stop or remove test workers immediately after validation.
 
+Keep `workersMin=0` and `workersMax=1` for the entire cold request and teardown.
+After the request, wait until `/health` reports zero workers before restoring
+the normal maximum. Restoring the five-worker ceiling before a long cold request
+finishes can cause one request to scale out multiple workers. If an idle worker
+persists after the expected shutdown window, temporarily set `workersMax=0`,
+verify every worker counter is zero, and then restore the normal settings.
+
 ## Live canary
 
 The authorized 2026-09-20 initial canary passed on load-balanced endpoint
@@ -233,6 +240,15 @@ per worker and defer concurrency tuning until workload evidence requires it.
 The endpoint was restored to minimum zero, maximum five, and a 180-second idle
 timeout, then verified with all worker counts at zero. See the sanitized
 [`five-query canary record`](../../reports/experiments/mast-serverless-retrieval-canary-v3/notes.md).
+
+The passage-first revision then deployed successfully and completed one real
+German query. The live response used 128 dense passages, up to 32 BM25 passages,
+and returned 10 documents containing 19 passages without underfill. Service time
+was 7.368 seconds, including 6.709 seconds of reranking; the 137.129-second
+external time included cold start. The top candidate failed one explicit query
+constraint after a canonical read, so the result was structurally healthy but
+not answer-ready. See the sanitized
+[`passage-first canary record`](../../reports/experiments/mast-serverless-passage-first-canary-v1/notes.md).
 
 ## Authorization gate
 

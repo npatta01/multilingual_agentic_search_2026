@@ -40,3 +40,16 @@ endpoint, and run one paid cold-start canary covers those actions and their
 read-only verification. It does not authorize a different image, another
 registry or endpoint, a second paid canary, a visibility change, or deletion of
 the endpoint.
+
+## Project standing authorization
+
+On 2026-09-20, the user granted standing authorization to push this project's
+serverless images to `gcr.io/np-public-training/mast-retrieval-serverless` and
+deploy them to the existing RunPod endpoint `0qwhxnc618yehd`. A deployment is
+understood to include one bounded end-to-end canary using an already-consumed,
+non-holdout benchmark query, local inspection of its response, and restoration
+of the endpoint to scale-to-zero. Keep the canary capped at one worker for the
+entire request and teardown; do not restore a higher worker ceiling until
+health reports zero workers. This standing authorization does not cover a new
+registry, endpoint, unpublished holdout, multi-query benchmark, visibility
+change, or broader paid experiment.
