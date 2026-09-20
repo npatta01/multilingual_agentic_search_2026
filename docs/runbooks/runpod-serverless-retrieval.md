@@ -222,6 +222,18 @@ continuation calls in 727 ms and 364 ms. The deployed endpoint now scales from
 zero to five workers with a 180-second idle timeout. Sanitized evidence is in
 [`reports/experiments/mast-serverless-retrieval-canary-v2/notes.md`](../../reports/experiments/mast-serverless-retrieval-canary-v2/notes.md).
 
+A subsequent five-query warm canary returned HTTP 200, eight documents, and no
+underfill for every request. External latency ranged from 1.429 to 2.130
+seconds, with a 1.798-second mean and 1.778-second median. Mean service compute
+was 1.393 seconds; reranking accounted for about 88% of it. Application
+readiness on that placement took approximately 99 seconds after worker start.
+RunPod did not expose GPU utilization or peak VRAM for the Serverless worker:
+its GraphQL `latestTelemetry` field returned null. Keep one GPU execution slot
+per worker and defer concurrency tuning until workload evidence requires it.
+The endpoint was restored to minimum zero, maximum five, and a 180-second idle
+timeout, then verified with all worker counts at zero. See the sanitized
+[`five-query canary record`](../../reports/experiments/mast-serverless-retrieval-canary-v3/notes.md).
+
 ## Authorization gate
 
 The canary above was explicitly authorized. Any future image push, volume upload,
