@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
+
+import pytest
 
 from mast_retrieval.lexical import BM25Index, bm25_documents, tokenize
 from mast_retrieval.types import Passage, QueryRecord
@@ -84,3 +87,30 @@ def test_bm25_condition_labels_keep_native_weak_and_english_controls() -> None:
     assert index.condition_label(native) == "native_weak"
     assert index.condition_label(mt) == "mt_en"
     assert index.condition_label(oracle) == "oracle_en"
+
+
+def test_bm25_round_trip_preserves_passage_order(tmp_path: Path) -> None:
+    passages = (
+        passage("p1", "d1", "rare token alpha"),
+        passage("p2", "d2", "rare token beta"),
+        passage("p3", "d3", "ordinary gamma"),
+        passage("p4", "d4", "unrelated delta"),
+    )
+    original = BM25Index(passages)
+    original.save(tmp_path / "bm25")
+
+    restored = BM25Index.load(tmp_path / "bm25", passages, mmap=True)
+
+    for query in ("rare token", "gamma", "missing"):
+        assert restored.search(query, 3) == original.search(query, 3)
+
+
+def test_bm25_load_rejects_changed_passage_order(tmp_path: Path) -> None:
+    passages = (
+        passage("p1", "d1", "rare token alpha"),
+        passage("p2", "d2", "rare token beta"),
+    )
+    BM25Index(passages).save(tmp_path / "bm25")
+
+    with pytest.raises(ValueError, match="passage identity"):
+        BM25Index.load(tmp_path / "bm25", tuple(reversed(passages)), mmap=True)

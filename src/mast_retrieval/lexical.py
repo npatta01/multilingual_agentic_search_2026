@@ -8,9 +8,12 @@ second, subtly different fairness or tie-breaking path.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 import bm25s  # type: ignore[import-untyped]
@@ -92,6 +95,73 @@ class BM25Index:
         """Construct an index from canonical chunking output."""
 
         return cls(passages, **kwargs)
+
+    def save(self, path: Path) -> None:
+        """Persist the sparse arrays plus ordered passage identity."""
+
+        if self._retriever is None:
+            raise ValueError("cannot persist an empty BM25 index")
+        root = Path(path)
+        if root.exists():
+            raise FileExistsError(root)
+        root.mkdir(parents=True)
+        self._retriever.save(root, show_progress=False)
+        metadata = {
+            "schema": "mast-bm25-v1",
+            "bm25s_version": bm25s.__version__,
+            "k1": self.k1,
+            "b": self.b,
+            "passage_count": len(self.passages),
+            "passage_ids_sha256": _passage_ids_sha256(self.passages),
+        }
+        (root / "mast-bm25.json").write_text(
+            json.dumps(metadata, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+
+    @classmethod
+    def load(
+        cls,
+        path: Path,
+        passages: Iterable[Passage],
+        *,
+        mmap: bool = True,
+    ) -> BM25Index:
+        """Load a saved index only when the canonical passage order matches."""
+
+        root = Path(path)
+        try:
+            metadata = json.loads(
+                (root / "mast-bm25.json").read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("BM25 metadata is invalid") from exc
+        values = tuple(passages)
+        expected_keys = {
+            "schema",
+            "bm25s_version",
+            "k1",
+            "b",
+            "passage_count",
+            "passage_ids_sha256",
+        }
+        if (
+            not isinstance(metadata, dict)
+            or set(metadata) != expected_keys
+            or metadata.get("schema") != "mast-bm25-v1"
+            or metadata.get("bm25s_version") != bm25s.__version__
+            or metadata.get("passage_count") != len(values)
+            or metadata.get("passage_ids_sha256") != _passage_ids_sha256(values)
+        ):
+            raise ValueError("BM25 passage identity mismatch")
+        instance = cls.__new__(cls)
+        instance.passages = values
+        instance.k1 = float(metadata["k1"])
+        instance.b = float(metadata["b"])
+        instance._retriever = bm25s.BM25.load(
+            root, mmap=mmap, load_corpus=False, show_progress=False
+        )
+        return instance
 
     def search(
         self,
@@ -188,6 +258,15 @@ def bm25_documents(
         unique_documents,
         max_passages=max_passages,
     )
+
+
+def _passage_ids_sha256(passages: Iterable[Passage]) -> str:
+    payload = json.dumps(
+        [item.passage_id for item in passages],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(payload).hexdigest()
 
 
 __all__ = ["BM25Index", "bm25_documents", "tokenize"]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from typer.testing import CliRunner
 
@@ -264,3 +265,83 @@ def test_research_bundle_restore_cli_needs_no_provider_credentials(
     assert json.loads(result.stdout)["status"] == "restored"
     assert "private sentinel" not in result.stdout
     assert calls == [(bundle, inputs)]
+
+
+def test_serve_build_release_cli_forwards_and_prints_safe_summary(
+    tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    calls: list[dict[str, object]] = []
+    private_text = "private document sentinel"
+    documents = (SimpleNamespace(text=private_text),)
+    index_rows = (SimpleNamespace(shard="0000"),)
+    serving_config = SimpleNamespace(name="serving")
+
+    monkeypatch.setattr(cli_module, "load_config", lambda _path: object())
+    monkeypatch.setattr(
+        cli_module, "_load_document_source_manifest", lambda _config: object()
+    )
+    monkeypatch.setattr(cli_module, "iter_documents", lambda _manifest: documents)
+    monkeypatch.setattr(
+        cli_module, "load_serving_config", lambda _path: serving_config, raising=False
+    )
+    monkeypatch.setattr(
+        cli_module,
+        "load_shard_index_inputs",
+        lambda _path: index_rows,
+        raising=False,
+    )
+
+    def fake_build(**kwargs):  # type: ignore[no-untyped-def]
+        calls.append(kwargs)
+        return SimpleNamespace(
+            release_sha256="sha256:" + "a" * 64,
+            total_documents=3,
+            total_passages=4,
+            vector_dimension=2,
+            files=(SimpleNamespace(size=10), SimpleNamespace(size=20)),
+        )
+
+    monkeypatch.setattr(
+        cli_module, "build_serving_release", fake_build, raising=False
+    )
+    experiment = tmp_path / "experiment.toml"
+    serving = tmp_path / "serving.toml"
+    inputs = tmp_path / "index-inputs.json"
+    for path in (experiment, serving, inputs):
+        path.write_text(private_text, encoding="utf-8")
+    output = tmp_path / "release"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "serve",
+            "build-release",
+            "--experiment-config",
+            str(experiment),
+            "--serving-config",
+            str(serving),
+            "--index-inputs",
+            str(inputs),
+            "--output-dir",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout) == {
+        "release_sha256": "sha256:" + "a" * 64,
+        "total_bytes": 30,
+        "total_documents": 3,
+        "total_passages": 4,
+        "vector_dimension": 2,
+    }
+    assert private_text not in result.stdout
+    assert calls == [
+        {
+            "config": serving_config,
+            "index_inputs": index_rows,
+            "documents": documents,
+            "output_dir": output,
+            "expected_documents_by_shard": cli_module.MAST_DOCUMENTS_BY_SHARD,
+        }
+    ]
