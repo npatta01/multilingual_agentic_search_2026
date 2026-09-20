@@ -1,7 +1,7 @@
 # RunPod Serverless Retrieval Service Design
 
 Date: 2026-09-19
-Status: proposed
+Status: implemented; passage-first search revised 2026-09-20
 
 ## Objective
 
@@ -23,7 +23,8 @@ search platform.
 - Support live-web retrieval or generic BrowseComp compatibility routes.
 - Let requests select arbitrary corpora, artifact paths, models, or code.
 - Replace the existing private Hugging Face cache or research artifacts.
-- Make lexical fusion part of the retained dense research baseline.
+- Change the retained offline research baseline; this service exposes a separate
+  passage-first profile for agentic search.
 - Add multi-region replication in the first deployment.
 - Deploy or incur paid RunPod usage without separate authorization.
 
@@ -83,42 +84,33 @@ serves a partially loaded release.
 
 ### `POST /search`
 
-`/search` executes query encoding, the profile's named retrievers, optional
-fusion, passage reranking, document grouping, and result materialization in one
-request.
+`/search` executes query encoding, the profile's named passage retrievers,
+passage-ID deduplication, passage reranking, document grouping, and result
+materialization in one request.
 
 ```json
 {
   "query": "question text",
   "profile": "interactive",
   "options": {
-    "candidate_documents": {
-      "semantic_primary": 64,
-      "lexical_primary": 64
+    "candidate_passages": {
+      "semantic_primary": 128,
+      "lexical_primary": 32
     },
-    "passages_per_candidate_document": 2,
-    "candidate_passages_for_ranking": 32,
-    "result_documents": 8,
-    "result_passages_per_document": 1
+    "result_documents": 10,
+    "result_passages_per_document": 3
   }
 }
 ```
 
-Candidate units and stages remain explicit. Retrieval selects candidate
-documents and retains passages for those documents; fusion operates according
-to the selected profile; reranking consumes a bounded passage pool; the result
-groups reranked passages by document. Ties are deterministic by score and then
-stable identifier.
-
-For the interactive hybrid profile, each retriever first ranks passages, then
-aggregates documents by its best passage while retaining the configured number
-of passages per document. RRF fuses the resulting document rankings. The
-reranking pool walks fused documents in order, taking one passage from each
-document before taking a second, until its passage budget is full. After passage
-reranking, each document receives its best reranker score. This prevents one
-long document from consuming the pool and fixes whether fusion is document- or
-passage-level. The dense baseline keeps its existing staged selection instead
-of passing through hybrid fusion.
+Candidate units and stages remain explicit. Dense retrieval returns its top 128
+passages. BM25 returns up to 32 positive-scoring passages, so an unmatched query
+does not add a zero-score tail. The service deduplicates exact passage IDs and
+sends every remaining passage to Qwen for reranking. Only then does it group
+passages by document, order documents by their best reranked passage, and return
+up to 10 documents with up to 3 reranked passages each. Ties are deterministic
+by score and then stable identifier. The dense baseline uses the same
+passage-first pipeline with only its semantic retriever enabled.
 
 Each result contains the immutable release identity, document identity and
 hash, rank, title when present, and one or more complete stored passages:
@@ -207,17 +199,17 @@ Health and read routes do not wait for the GPU execution gate.
 ## Configuration and profiles
 
 Startup configuration defines the corpus release, named retrievers, artifact
-locations, adapters, fusion, pinned models, profiles, and hard resource limits.
+locations, adapters, pinned models, profiles, and hard resource limits.
 Requests may override only bounded numeric depths.
 
 The first release provides two profiles:
 
 - `interactive`: the low-latency BrowseComp-Plus tool profile. It uses the
-  configured semantic and lexical retrievers, fusion, a small reranking pool,
-  and defaults to 64 semantic documents, 64 lexical documents, 32 reranked
-  passages, eight result documents, and one complete passage per document.
-- `dense_baseline`: a pinned dense-only profile that reproduces the retained
-  research stages and excludes lexical fusion. It may be substantially slower.
+  configured semantic and lexical passage retrievers and defaults to 128 dense
+  passages, up to 32 positive BM25 passages, 10 result documents, and up to 3
+  complete reranked passages per document.
+- `dense_baseline`: a pinned dense-only profile using the same passage-first
+  pipeline. It may be substantially slower.
 
 Configuration resolves as defaults, then profile, then request overrides. Hard
 limits validate the resolved request; they do not silently clamp it. Unknown

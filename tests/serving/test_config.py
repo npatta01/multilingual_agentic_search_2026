@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
 from mast_retrieval.serving.config import (
     ConfigError,
+    SearchProfile,
     load_serving_config,
     resolve_search_options,
 )
@@ -14,7 +16,7 @@ from mast_retrieval.serving.contracts import SearchOptionsRequest, SearchRequest
 
 def _config_text(*, max_query_bytes: int = 4096) -> str:
     return f'''\
-schema = "mast-serving-v1"
+schema = "mast-serving-v2"
 corpus_id = "browsecomp-plus"
 corpus_revision = "1111111111111111111111111111111111111111"
 release_dir = "/runpod-volume/releases/browsecomp-plus-v1"
@@ -33,29 +35,21 @@ k1 = 1.5
 b = 0.75
 
 [profiles.interactive]
-candidate_documents = {{ semantic_primary = 64, lexical_primary = 64 }}
-passages_per_candidate_document = 2
-candidate_passages_for_ranking = 32
-result_documents = 8
-result_passages_per_document = 1
-fusion = "rrf"
+candidate_passages = {{ semantic_primary = 128, lexical_primary = 32 }}
+result_documents = 10
+result_passages_per_document = 3
 
 [profiles.dense_baseline]
-candidate_documents = {{ semantic_primary = 500 }}
-passages_per_candidate_document = 8
-candidate_passages_for_ranking = 500
+candidate_passages = {{ semantic_primary = 500 }}
 result_documents = 8
 result_passages_per_document = 1
-fusion = "none"
 
 [limits]
 max_query_bytes = {max_query_bytes}
 max_request_bytes = 16384
-max_candidate_documents_per_retriever = 512
-max_passages_per_candidate_document = 8
-max_candidate_passages_for_ranking = 512
+max_candidate_passages_per_retriever = 512
 max_result_documents = 16
-max_result_passages_per_document = 2
+max_result_passages_per_document = 3
 max_response_bytes = 8388608
 default_read_tokens = 4096
 max_read_tokens = 8192
@@ -82,6 +76,22 @@ def _write_config(tmp_path: Path, text: str | None = None) -> Path:
     return path
 
 
+def test_search_profile_expresses_passage_candidates_directly() -> None:
+    profile = SearchProfile(
+        name="interactive",
+        candidate_passages=MappingProxyType(
+            {"semantic_primary": 128, "lexical_primary": 32}
+        ),
+        result_documents=10,
+        result_passages_per_document=3,
+    )
+
+    assert profile.candidate_passages == {
+        "semantic_primary": 128,
+        "lexical_primary": 32,
+    }
+
+
 def test_interactive_defaults_and_request_override_are_resolved(
     tmp_path: Path,
 ) -> None:
@@ -94,11 +104,10 @@ def test_interactive_defaults_and_request_override_are_resolved(
 
     resolved = resolve_search_options(config, request)
 
-    assert resolved.candidate_documents == {
-        "semantic_primary": 64,
-        "lexical_primary": 64,
+    assert resolved.candidate_passages == {
+        "semantic_primary": 128,
+        "lexical_primary": 32,
     }
-    assert resolved.candidate_passages_for_ranking == 32
     assert resolved.result_documents == 5
     assert len(resolved.fingerprint()) == 64
     assert config.limits.max_request_bytes == 16384
@@ -111,7 +120,7 @@ def test_interactive_defaults_and_request_override_are_resolved(
         (
             SearchRequest(
                 query="x",
-                options=SearchOptionsRequest(candidate_documents={"missing": 1}),
+                options=SearchOptionsRequest(candidate_passages={"missing": 1}),
             ),
             "UNKNOWN_RETRIEVER",
             400,
@@ -119,7 +128,7 @@ def test_interactive_defaults_and_request_override_are_resolved(
         (
             SearchRequest(
                 query="x",
-                options=SearchOptionsRequest(result_passages_per_document=3),
+                options=SearchOptionsRequest(result_passages_per_document=4),
             ),
             "LIMIT_EXCEEDED",
             400,
@@ -127,7 +136,13 @@ def test_interactive_defaults_and_request_override_are_resolved(
         (
             SearchRequest(
                 query="x",
-                options=SearchOptionsRequest(candidate_passages_for_ranking=300),
+                options=SearchOptionsRequest(
+                    candidate_passages={
+                        "semantic_primary": 1,
+                        "lexical_primary": 1,
+                    },
+                    result_documents=3,
+                ),
             ),
             "IMPOSSIBLE_STAGE_DEPTHS",
             400,

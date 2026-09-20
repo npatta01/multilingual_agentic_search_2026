@@ -427,9 +427,8 @@ def test_environment_loader_loads_each_component_once_and_warms(
         def __init__(self, name: str) -> None:
             self.name = name
 
-        def search(self, _query, *, documents, passages_per_document):  # type: ignore[no-untyped-def]
-            assert documents == 1
-            assert passages_per_document == 1
+        def search_passages(self, _query, *, passages):  # type: ignore[no-untyped-def]
+            assert passages == 1
             calls.append(self.name)
             return ()
 
@@ -501,7 +500,7 @@ def test_environment_loader_loads_each_component_once_and_warms(
     )
     monkeypatch.setattr(
         app_module,
-        "LexicalDocumentRetriever",
+        "LexicalPassageRetriever",
         lambda *_a, **_k: (calls.append("lexical") or WarmRetriever("warm-lexical")),
     )
     monkeypatch.setattr(

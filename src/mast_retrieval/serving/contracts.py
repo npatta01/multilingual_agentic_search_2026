@@ -12,9 +12,7 @@ class StrictModel(BaseModel):
 
 
 class SearchOptionsRequest(StrictModel):
-    candidate_documents: dict[str, StrictInt] | None = None
-    passages_per_candidate_document: StrictInt | None = None
-    candidate_passages_for_ranking: StrictInt | None = None
+    candidate_passages: dict[str, StrictInt] | None = None
     result_documents: StrictInt | None = None
     result_passages_per_document: StrictInt | None = None
 

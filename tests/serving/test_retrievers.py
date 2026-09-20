@@ -15,12 +15,10 @@ from mast_retrieval.serving.release import (
 )
 from mast_retrieval.serving.retrievers import (
     CachedQueryEncoder,
-    FusedDocument,
+    LexicalPassageRetriever,
     ResidentExactRetriever,
-    rrf_fuse_documents,
-    select_rerank_pool,
 )
-from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
+from mast_retrieval.types import Passage
 
 
 def _passage(pid: str, docid: str, text: str) -> Passage:
@@ -107,7 +105,7 @@ class FakeCachingEncoder:
         return self.values[query]
 
 
-def test_resident_search_is_deterministic_and_never_rereads_batches(
+def test_resident_passage_search_is_deterministic_and_never_rereads_batches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     encoder = FakeCachingEncoder()
@@ -120,16 +118,41 @@ def test_resident_search_is_deterministic_and_never_rereads_batches(
         ),
     )
 
-    first = retriever.search("alpha", documents=2, passages_per_document=2)
-    second = retriever.search("alpha", documents=2, passages_per_document=2)
+    first = retriever.search_passages("alpha", passages=3)
+    second = retriever.search_passages("alpha", passages=3)
 
     assert first == second
     assert encoder.calls == 1
-    assert [row.docid for row in first] == ["doc-a", "doc-b"]
-    assert [item.passage.passage_id for item in first[0].passages] == [
+    assert [item.passage.passage_id for item in first] == [
         "a-1",
         "a-2",
+        "b-1",
     ]
+
+
+def test_resident_passage_search_keeps_multiple_hits_from_one_document() -> None:
+    retriever = ResidentExactRetriever(
+        _release(), FakeCachingEncoder(), device="cpu"
+    )
+
+    result = retriever.search_passages("alpha", passages=3)
+
+    assert [item.passage.passage_id for item in result] == [
+        "a-1",
+        "a-2",
+        "b-1",
+    ]
+
+
+def test_lexical_passage_search_drops_zero_score_tail() -> None:
+    retriever = LexicalPassageRetriever(_release().bm25)
+
+    positive = retriever.search_passages("alpha", passages=4)
+    missing = retriever.search_passages("not-in-corpus", passages=4)
+
+    assert positive
+    assert all(item.score > 0 for item in positive)
+    assert missing == ()
 
 
 def test_resident_index_rejects_nonnormalized_vectors() -> None:
@@ -158,7 +181,7 @@ def test_resident_search_rejects_query_dimension_before_matmul() -> None:
     )
 
     with pytest.raises(ValueError, match="dimension"):
-        retriever.search("alpha", documents=2, passages_per_document=1)
+        retriever.search_passages("alpha", passages=2)
 
 
 class FakeCache:
@@ -221,51 +244,3 @@ def test_query_cache_identity_includes_pooling_and_token_limit() -> None:
 
     assert identities[0].pooling == "last_token"
     assert identities[0].max_input_tokens == 2048
-
-
-def _ranked(
-    docid: str, rank_score: float, passages: tuple[ScoredPassage, ...]
-) -> RankedDocument:
-    return RankedDocument(docid=docid, score=rank_score, passages=passages)
-
-
-def test_rrf_and_pool_are_deterministic_and_document_fair() -> None:
-    a = tuple(
-        ScoredPassage(_passage(f"a-{index}", "a", f"a {index}"), 10.0 - index)
-        for index in range(3)
-    )
-    b = (ScoredPassage(_passage("b-1", "b", "b"), 5.0),)
-    c = (ScoredPassage(_passage("c-1", "c", "c"), 4.0),)
-    rankings = {
-        "semantic": (
-            _ranked("a", 10.0, a),
-            _ranked("b", 9.0, b),
-            _ranked("c", 8.0, c),
-        ),
-        "lexical": (_ranked("b", 100.0, b), _ranked("a", 90.0, a)),
-    }
-
-    first = rrf_fuse_documents(rankings, rank_constant=60)
-    second = rrf_fuse_documents(rankings, rank_constant=60)
-    pool = select_rerank_pool(first, limit=4)
-
-    assert first == second
-    assert [row.docid for row in first] == ["a", "b", "c"]
-    assert [row.docid for row in pool] == ["a", "b", "c", "a"]
-    assert [row.passage_id for row in pool] == ["a-0", "b-1", "c-1", "a-1"]
-    assert [row.docid for row in select_rerank_pool(first, limit=2)] == ["a", "b"]
-
-
-def test_pool_deduplicates_same_passage_across_retrievers() -> None:
-    passage = _passage("same", "a", "text")
-    fused = (
-        FusedDocument(
-            docid="a",
-            score=1.0,
-            passages=(ScoredPassage(passage, 2.0), ScoredPassage(passage, 1.0)),
-        ),
-    )
-
-    assert [item.passage_id for item in select_rerank_pool(fused, limit=2)] == [
-        "same"
-    ]

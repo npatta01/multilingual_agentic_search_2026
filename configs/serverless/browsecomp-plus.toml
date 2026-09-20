@@ -1,4 +1,4 @@
-schema = "mast-serving-v1"
+schema = "mast-serving-v2"
 corpus_id = "mast-benchmark/100k-corpus-2026"
 corpus_revision = "8c0eab1689410716fe699083b4ea5898e7cc3673"
 release_dir = "/runpod-volume/releases/browsecomp-plus-v1"
@@ -17,29 +17,21 @@ k1 = 1.5
 b = 0.75
 
 [profiles.interactive]
-candidate_documents = { semantic_primary = 64, lexical_primary = 64 }
-passages_per_candidate_document = 2
-candidate_passages_for_ranking = 32
-result_documents = 8
-result_passages_per_document = 1
-fusion = "rrf"
+candidate_passages = { semantic_primary = 128, lexical_primary = 32 }
+result_documents = 10
+result_passages_per_document = 3
 
 [profiles.dense_baseline]
-candidate_documents = { semantic_primary = 500 }
-passages_per_candidate_document = 8
-candidate_passages_for_ranking = 500
+candidate_passages = { semantic_primary = 500 }
 result_documents = 8
 result_passages_per_document = 1
-fusion = "none"
 
 [limits]
 max_query_bytes = 4096
 max_request_bytes = 16384
-max_candidate_documents_per_retriever = 512
-max_passages_per_candidate_document = 8
-max_candidate_passages_for_ranking = 512
+max_candidate_passages_per_retriever = 512
 max_result_documents = 16
-max_result_passages_per_document = 2
+max_result_passages_per_document = 3
 max_response_bytes = 8388608
 default_read_tokens = 4096
 max_read_tokens = 8192
