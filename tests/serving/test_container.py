@@ -22,6 +22,7 @@ def _read(path: Path) -> str:
 def test_browsecomp_serverless_defaults_are_pinned() -> None:
     config = load_serving_config(CONFIG)
 
+    assert config.corpus_id == "mast-benchmark/100k-corpus-2026"
     assert config.release_dir == Path(
         "/runpod-volume/releases/browsecomp-plus-v1"
     )

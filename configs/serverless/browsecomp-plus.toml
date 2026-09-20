@@ -1,5 +1,5 @@
 schema = "mast-serving-v1"
-corpus_id = "browsecomp-plus"
+corpus_id = "mast-benchmark/100k-corpus-2026"
 corpus_revision = "8c0eab1689410716fe699083b4ea5898e7cc3673"
 release_dir = "/runpod-volume/releases/browsecomp-plus-v1"
 model_registry = "configs/models.toml"
