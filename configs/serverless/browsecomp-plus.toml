@@ -1,0 +1,58 @@
+schema = "mast-serving-v1"
+corpus_id = "browsecomp-plus"
+corpus_revision = "8c0eab1689410716fe699083b4ea5898e7cc3673"
+release_dir = "/runpod-volume/releases/browsecomp-plus-v1"
+model_registry = "configs/models.toml"
+embedding_model = "qwen3_8b"
+reranker_model = "qwen3_0_6b"
+embedding_device = "cuda"
+reranker_device = "cuda"
+
+[retrievers.semantic_primary]
+kind = "semantic"
+
+[retrievers.lexical_primary]
+kind = "lexical"
+k1 = 1.5
+b = 0.75
+
+[profiles.interactive]
+candidate_documents = { semantic_primary = 64, lexical_primary = 64 }
+passages_per_candidate_document = 2
+candidate_passages_for_ranking = 32
+result_documents = 8
+result_passages_per_document = 1
+fusion = "rrf"
+
+[profiles.dense_baseline]
+candidate_documents = { semantic_primary = 500 }
+passages_per_candidate_document = 8
+candidate_passages_for_ranking = 500
+result_documents = 8
+result_passages_per_document = 1
+fusion = "none"
+
+[limits]
+max_query_bytes = 4096
+max_candidate_documents_per_retriever = 512
+max_passages_per_candidate_document = 8
+max_candidate_passages_for_ranking = 512
+max_result_documents = 16
+max_result_passages_per_document = 2
+max_response_bytes = 8388608
+default_read_tokens = 4096
+max_read_tokens = 8192
+max_reranker_tokens = 262144
+admission_timeout_ms = 100
+search_deadline_ms = 120000
+read_deadline_ms = 10000
+
+[deployment]
+workers_min = 0
+workers_max = 8
+max_http_concurrency = 2
+gpu_execution_slots = 1
+scaler = "request_count"
+scaler_target = 1
+idle_timeout_seconds = 600
+flashboot = true

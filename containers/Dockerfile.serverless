@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1.7
+FROM --platform=linux/amd64 docker.io/pytorch/pytorch@sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca
+
+ARG MAST_SOURCE_REVISION=unknown
+
+LABEL org.opencontainers.image.title="mast-retrieval-serverless" \
+      org.opencontainers.image.base.name="pytorch/pytorch" \
+      org.opencontainers.image.base.digest="sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca" \
+      org.opencontainers.image.revision="${MAST_SOURCE_REVISION}"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/mast-retrieval/.venv \
+    UV_NO_MANAGED_PYTHON=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_CACHE_DIR=/tmp/uv-cache \
+    UV_HTTP_TIMEOUT=120 \
+    UV_NO_DEV=1 \
+    UV_NO_SYNC=1 \
+    HOME=/tmp \
+    PATH=/opt/mast-retrieval/.venv/bin:/opt/conda/bin:/usr/local/bin:/usr/bin:/bin
+
+WORKDIR /opt/mast-retrieval
+
+RUN python -m pip install --break-system-packages --root-user-action=ignore \
+        --no-cache-dir "uv==0.8.17" \
+    && uv venv --python /usr/bin/python3 --no-managed-python \
+        --no-python-downloads --system-site-packages \
+        /opt/mast-retrieval/.venv
+
+COPY pyproject.toml uv.lock ./
+COPY README.md ./
+RUN uv sync --frozen --no-dev --no-install-project \
+        --no-managed-python --no-python-downloads
+
+COPY src ./src
+COPY configs/models.toml ./configs/models.toml
+COPY configs/serverless ./configs/serverless
+COPY scripts/runpod_serverless.sh ./scripts/runpod_serverless.sh
+
+RUN uv sync --frozen --no-dev --no-managed-python --no-python-downloads \
+    && python -c 'import fastapi, torch, transformers, uvicorn' \
+    && chmod 0755 /opt/mast-retrieval/scripts/runpod_serverless.sh \
+    && mkdir -p /tmp/uv-cache \
+    && chmod -R a+rX /opt/mast-retrieval \
+    && chmod -R a+rwX /tmp/uv-cache
+
+USER 1000
+ENTRYPOINT ["/opt/mast-retrieval/scripts/runpod_serverless.sh"]
