@@ -1,0 +1,33 @@
+schema: mast-serverless-retrieval-canary-v2
+date: 2026-09-20
+status: passed
+source_revision: a64503a3b81b81d9cf672b65e9a43b7c07a64bda
+endpoint_id: 0qwhxnc618yehd
+endpoint_type: LOAD_BALANCER
+image: gcr.io/np-public-training/mast-retrieval-serverless@sha256:72b9ff7ab9a7ddd01ac8559cf0196a53779678f1f3e8cbdefe24447ae499340e
+cloud_build_id: fe36ffbb-b9be-45b4-aad1-42e37d2f76d0
+cloud_build_seconds: 480.216494
+network_volume_id: ibie4u6a4e
+network_volume_data_center: US-IL-1
+corpus_release: sha256:426dda40585d07488bb7369fa03686f53f72179be681209009c3272974f73c1d
+result_count: 8
+underfilled: false
+workers:
+  min: 0
+  max: 5
+  idle_timeout_seconds: 180
+scaling:
+  type: REQUEST_COUNT
+  request_count: 1
+flashboot: true
+startup_seconds:
+  application_after_worker_start: 69
+  request_to_ready_with_capacity_wait: 190
+timings_ms:
+  search_external: 2198.789
+  search_service_total: 1635.291
+  search_retrieval: 140.553
+  search_fusion: 0.343
+  search_rerank: 1494.269
+  first_read_external: 727.456
+  continuation_read_external: 363.713

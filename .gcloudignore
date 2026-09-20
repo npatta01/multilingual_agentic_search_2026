@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!src/**
+!configs/
+!configs/models.toml
+!configs/serverless/
+!configs/serverless/**
+!containers/
+!containers/Dockerfile.serverless
+!scripts/
+!scripts/runpod_serverless.sh
+src/**/__pycache__/
+src/**/*.py[co]

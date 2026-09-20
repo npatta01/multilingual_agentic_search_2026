@@ -1,4 +1,4 @@
-# Keep the GPU image build context limited to files copied by Dockerfile.gpu.
+# Keep image build contexts limited to files copied by the checked-in Dockerfiles.
 **
 !pyproject.toml
 !uv.lock
@@ -7,10 +7,14 @@
 !src/**
 !configs/
 !configs/**
+!configs/serverless/
+!configs/serverless/**
 !scripts/
 !scripts/**
+!scripts/runpod_serverless.sh
 !containers/
 !containers/Dockerfile.gpu
+!containers/Dockerfile.serverless
 
 # Exclude generated Python files even under the allowed source tree.
 src/**/__pycache__/

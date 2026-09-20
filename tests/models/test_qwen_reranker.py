@@ -225,6 +225,22 @@ def test_formatted_input_over_limit_fails_before_model_inference() -> None:
     assert model.calls == 0
 
 
+def test_total_token_count_does_not_run_model_inference() -> None:
+    model = FakeModel()
+    reranker = QwenReranker(
+        model_id="fake/reranker",
+        revision="a" * 40,
+        tokenizer=FakeTokenizer(),
+        model=model,
+        max_input_tokens=64,
+    )
+
+    total = reranker.count_tokens("query", ["first passage", "second passage"])
+
+    assert total > 0
+    assert model.calls == 0
+
+
 def test_only_final_yes_no_logits_are_transferred_from_the_model() -> None:
     model = SliceOnlyModel()
     reranker = QwenReranker(

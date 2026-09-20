@@ -43,6 +43,19 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The optimized RunPod load-balanced retrieval endpoint passed its smoke and
+  five-query warm canaries against the immutable full-corpus release. The five
+  searches all returned HTTP 200, eight documents, and no underfill; external
+  latency ranged from 1.429 to 2.130 seconds with a 1.798-second mean. Mean
+  service compute was 1.393 seconds, about 88% of it reranking. Application
+  readiness varied from 69 to approximately 99 seconds after worker start;
+  regional `US-IL-1` capacity can add scheduling delay. Retain minimum zero,
+  maximum five, one GPU execution slot per worker, and the 180-second idle
+  timeout. Defer concurrency changes. RunPod returned no Serverless GPU/VRAM
+  telemetry for this worker. See the
+  [`five-query record`](reports/experiments/mast-serverless-retrieval-canary-v3/notes.md)
+  and the earlier
+  [`optimized smoke`](reports/experiments/mast-serverless-retrieval-canary-v2/notes.md).
 - The Luna reader baseline completed 1,050 query-language rows across 21
   languages using one untouched native-language search, top-500 dense
   retrieval and reranking, one question-aware reader over the top 50 passages,

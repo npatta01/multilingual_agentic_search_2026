@@ -1,0 +1,40 @@
+schema: mast-serverless-retrieval-canary-v3
+date: 2026-09-20
+status: passed
+hypothesis: five warm representative searches complete within five seconds each
+source_revision: a64503a3b81b81d9cf672b65e9a43b7c07a64bda
+endpoint_id: 0qwhxnc618yehd
+endpoint_type: LOAD_BALANCER
+image: gcr.io/np-public-training/mast-retrieval-serverless@sha256:72b9ff7ab9a7ddd01ac8559cf0196a53779678f1f3e8cbdefe24447ae499340e
+network_volume_id: ibie4u6a4e
+network_volume_data_center: US-IL-1
+corpus_release: sha256:426dda40585d07488bb7369fa03686f53f72179be681209009c3272974f73c1d
+gpu_type: NVIDIA RTX 6000 Ada Generation
+query_count: 5
+http_200_count: 5
+result_count_each: 8
+underfilled_count: 0
+workers:
+  benchmark: 1
+  final_min: 0
+  final_max: 5
+  final_idle_timeout_seconds: 180
+flashboot: true
+startup_seconds:
+  application_after_worker_start: 99
+timings_ms:
+  external: [2130, 2023, 1778, 1632, 1429]
+  service_total: [1462.525, 1338.926, 1386.847, 1483.101, 1291.530]
+  retrieval: [164.650, 221.519, 166.404, 168.781, 136.721]
+  fusion: [0.282, 0.526, 0.526, 0.435, 0.403]
+  rerank: [1297.488, 1116.752, 1219.837, 1313.799, 1154.328]
+  external_mean: 1798.4
+  external_median: 1778
+  service_total_mean: 1392.586
+gpu_telemetry:
+  available: false
+  reason: RunPod returned null latestTelemetry for the Serverless worker
+cost:
+  exact_amount_available: false
+  guard: one benchmark worker; final worker counts verified at zero
+
