@@ -71,6 +71,15 @@ class WorkerRuntime:
             raise
         except Exception as exc:
             self.failure_type = type(exc).__name__
+            logger.error(
+                json.dumps(
+                    {
+                        "event": "worker_initialization_failed",
+                        "failure_type": self.failure_type,
+                    },
+                    sort_keys=True,
+                )
+            )
             self.state = "failed"
             return
         self.service = service

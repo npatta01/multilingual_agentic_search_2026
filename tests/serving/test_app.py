@@ -118,7 +118,7 @@ def test_health_transitions_without_blocking_event_loop() -> None:
     assert service.closed is True
 
 
-def test_loader_failure_is_sanitized_and_unhealthy() -> None:
+def test_loader_failure_is_sanitized_logged_and_unhealthy(caplog) -> None:  # type: ignore[no-untyped-def]
     def loader() -> FakeService:
         raise RuntimeError("private loader secret")
 
@@ -132,6 +132,9 @@ def test_loader_failure_is_sanitized_and_unhealthy() -> None:
     assert ping.status_code == 503
     assert ready.status_code == 503
     assert "private loader secret" not in ready.text
+    assert "private loader secret" not in caplog.text
+    assert '"event": "worker_initialization_failed"' in caplog.text
+    assert '"failure_type": "RuntimeError"' in caplog.text
 
 
 def test_routes_validate_and_map_errors_with_request_ids() -> None:
