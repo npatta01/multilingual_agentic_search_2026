@@ -166,7 +166,7 @@ max_input_tokens = 8192
     config_path = root / "serving.toml"
     config_path.write_text(
         f'''\
-schema = "mast-serving-v1"
+schema = "mast-serving-v2"
 corpus_id = "browsecomp-plus"
 corpus_revision = "{'c' * 40}"
 release_dir = "{release_dir}"
@@ -185,19 +185,14 @@ k1 = 1.5
 b = 0.75
 
 [profiles.interactive]
-candidate_documents = {{ semantic_primary = 2, lexical_primary = 2 }}
-passages_per_candidate_document = 2
-candidate_passages_for_ranking = 4
+candidate_passages = {{ semantic_primary = 2, lexical_primary = 2 }}
 result_documents = 2
 result_passages_per_document = 1
-fusion = "rrf"
 
 [limits]
 max_query_bytes = 4096
 max_request_bytes = 16384
-max_candidate_documents_per_retriever = 8
-max_passages_per_candidate_document = 4
-max_candidate_passages_for_ranking = 16
+max_candidate_passages_per_retriever = 16
 max_result_documents = 8
 max_result_passages_per_document = 2
 max_response_bytes = 1048576

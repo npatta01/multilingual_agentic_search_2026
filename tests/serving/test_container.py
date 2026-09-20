@@ -30,23 +30,17 @@ def test_browsecomp_serverless_defaults_are_pinned() -> None:
     assert config.retrievers["lexical_primary"].kind == "lexical"
 
     interactive = config.profiles["interactive"]
-    assert interactive.candidate_documents == {
-        "semantic_primary": 64,
-        "lexical_primary": 64,
+    assert interactive.candidate_passages == {
+        "semantic_primary": 128,
+        "lexical_primary": 32,
     }
-    assert interactive.passages_per_candidate_document == 2
-    assert interactive.candidate_passages_for_ranking == 32
-    assert interactive.result_documents == 8
-    assert interactive.result_passages_per_document == 1
-    assert interactive.fusion == "rrf"
+    assert interactive.result_documents == 10
+    assert interactive.result_passages_per_document == 3
 
     baseline = config.profiles["dense_baseline"]
-    assert baseline.candidate_documents == {"semantic_primary": 500}
-    assert baseline.passages_per_candidate_document == 8
-    assert baseline.candidate_passages_for_ranking == 500
+    assert baseline.candidate_passages == {"semantic_primary": 500}
     assert baseline.result_documents == 8
     assert baseline.result_passages_per_document == 1
-    assert baseline.fusion == "none"
 
     assert config.limits.default_read_tokens == 4096
     assert config.limits.max_read_tokens == 8192

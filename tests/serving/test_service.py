@@ -61,11 +61,9 @@ def _config() -> ServingConfig:
     limits = ServingLimits(
         max_query_bytes=4096,
         max_request_bytes=16384,
-        max_candidate_documents_per_retriever=8,
-        max_passages_per_candidate_document=4,
-        max_candidate_passages_for_ranking=32,
+        max_candidate_passages_per_retriever=32,
         max_result_documents=8,
-        max_result_passages_per_document=2,
+        max_result_passages_per_document=3,
         max_response_bytes=1_000_000,
         default_read_tokens=4096,
         max_read_tokens=8192,
@@ -77,27 +75,21 @@ def _config() -> ServingConfig:
     profiles = {
         "interactive": SearchProfile(
             name="interactive",
-            candidate_documents=MappingProxyType(
-                {"semantic_primary": 2, "lexical_primary": 2}
+            candidate_passages=MappingProxyType(
+                {"semantic_primary": 3, "lexical_primary": 2}
             ),
-            passages_per_candidate_document=2,
-            candidate_passages_for_ranking=3,
-            result_documents=2,
-            result_passages_per_document=1,
-            fusion="rrf",
+            result_documents=3,
+            result_passages_per_document=3,
         ),
         "dense_baseline": SearchProfile(
             name="dense_baseline",
-            candidate_documents=MappingProxyType({"semantic_primary": 2}),
-            passages_per_candidate_document=2,
-            candidate_passages_for_ranking=4,
+            candidate_passages=MappingProxyType({"semantic_primary": 3}),
             result_documents=2,
             result_passages_per_document=1,
-            fusion="none",
         ),
     }
     return ServingConfig(
-        schema="mast-serving-v1",
+        schema="mast-serving-v2",
         corpus_id="corpus",
         corpus_revision="b" * 40,
         release_dir=Path("/release"),
@@ -121,6 +113,7 @@ def _config() -> ServingConfig:
 def _release(document_text: str = "Ae\u0301🧪Z") -> LoadedServingRelease:
     scored = (
         _passage("a-1", "a", "complete alpha passage", 0.9),
+        _passage("a-2", "a", "another alpha passage", 0.85),
         _passage("b-1", "b", "complete beta passage", 0.8),
         _passage("c-1", "c", "complete gamma passage", 0.7),
     )
@@ -158,11 +151,13 @@ def _release(document_text: str = "Ae\u0301🧪Z") -> LoadedServingRelease:
         tokenizer_revision="1" * 40,
         passage_manifest_sha256="2" * 64,
         total_documents=4,
-        total_passages=3,
+        total_passages=4,
         vector_dimension=2,
         files=(),
     )
-    vectors = np.asarray([[1.0, 0.0], [0.8, 0.6], [0.0, 1.0]], dtype=np.float32)
+    vectors = np.asarray(
+        [[1.0, 0.0], [0.9, 0.1], [0.8, 0.6], [0.0, 1.0]], dtype=np.float32
+    )
     return LoadedServingRelease(
         root=Path("/release"),
         manifest=manifest,
@@ -174,21 +169,21 @@ def _release(document_text: str = "Ae\u0301🧪Z") -> LoadedServingRelease:
 
 
 class FakeRetriever:
-    def __init__(self, result: tuple[RankedDocument, ...]) -> None:
+    def __init__(self, result: tuple[ScoredPassage, ...]) -> None:
         self.result = result
-        self.calls: list[tuple[str, int, int]] = []
+        self.calls: list[tuple[str, int]] = []
 
-    def search(
-        self, query: str, *, documents: int, passages_per_document: int
-    ) -> tuple[RankedDocument, ...]:
-        self.calls.append((query, documents, passages_per_document))
-        return self.result[:documents]
+    def search_passages(
+        self, query: str, *, passages: int
+    ) -> tuple[ScoredPassage, ...]:
+        self.calls.append((query, passages))
+        return self.result[:passages]
 
 
 class FailingRetriever(FakeRetriever):
-    def search(
-        self, query: str, *, documents: int, passages_per_document: int
-    ) -> tuple[RankedDocument, ...]:
+    def search_passages(
+        self, query: str, *, passages: int
+    ) -> tuple[ScoredPassage, ...]:
         raise RuntimeError("private query: " + query)
 
 
@@ -201,7 +196,7 @@ class FakeReranker:
 
     def score_pairs(self, query: str, passages):  # type: ignore[no-untyped-def]
         self.calls.append((query, tuple(item.passage_id for item in passages)))
-        scores = {"a-1": 0.9, "b-1": 0.8, "c-1": 0.7}
+        scores = {"a-1": 0.7, "a-2": 0.9, "b-1": 0.6, "c-1": 0.8}
         return np.asarray([scores[item.passage_id] for item in passages])
 
 
@@ -238,10 +233,11 @@ def _service(
     secret: bytes = b"s" * 32,
 ) -> tuple[RetrievalService, FakeRetriever, FakeRetriever, FakeReranker]:
     a = _passage("a-1", "a", "complete alpha passage", 0.9)
+    a2 = _passage("a-2", "a", "another alpha passage", 0.85)
     b = _passage("b-1", "b", "complete beta passage", 0.8)
     c = _passage("c-1", "c", "complete gamma passage", 0.7)
-    semantic = semantic or FakeRetriever((_ranked("a", a), _ranked("b", b)))
-    lexical = lexical or FakeRetriever((_ranked("b", b), _ranked("c", c)))
+    semantic = semantic or FakeRetriever((a, a2, b))
+    lexical = lexical or FakeRetriever((b, c))
     reranker = reranker or FakeReranker()
     service = RetrievalService(
         config=config or _config(),
@@ -257,21 +253,26 @@ def _service(
     return service, semantic, lexical, reranker
 
 
-def test_interactive_search_retrieves_fuses_and_reranks_without_echoing_query() -> None:
+def test_interactive_search_reranks_passage_union_before_grouping_documents() -> None:
     service, semantic, lexical, reranker = _service()
     query = "private secret question"
 
     response = service.search(SearchRequest(query=query, profile="interactive"))
 
-    assert semantic.calls == [(query, 2, 2)]
-    assert lexical.calls == [(query, 2, 2)]
-    assert len(reranker.calls) == 1
-    assert len(reranker.calls[0][1]) <= 3
-    assert [item.document_id for item in response.results] == ["a", "b"]
-    assert response.results[0].passages[0].text == "complete alpha passage"
+    assert semantic.calls == [(query, 3)]
+    assert lexical.calls == [(query, 2)]
+    assert reranker.calls == [(query, ("a-1", "a-2", "b-1", "c-1"))]
+    assert [item.document_id for item in response.results] == ["a", "c", "b"]
+    assert [item.passage_id for item in response.results[0].passages] == [
+        "a-2",
+        "a-1",
+    ]
     assert response.corpus_release == "sha256:" + "a" * 64
     assert response.results[0].document_hash.startswith("sha256:")
-    assert response.effective_options["candidate_passages_for_ranking"] == 3
+    assert response.effective_options["candidate_passages"] == {
+        "semantic_primary": 3,
+        "lexical_primary": 2,
+    }
     assert response.config_fingerprint
     assert set(response.timings_ms) >= {"retrieval", "rerank", "total"}
     assert query not in response.model_dump_json()
@@ -282,7 +283,7 @@ def test_dense_baseline_does_not_call_lexical_retrieval() -> None:
 
     response = service.search(SearchRequest(query="dense", profile="dense_baseline"))
 
-    assert semantic.calls == [("dense", 2, 2)]
+    assert semantic.calls == [("dense", 3)]
     assert lexical.calls == []
     assert [item.document_id for item in response.results] == ["a", "b"]
 
@@ -294,7 +295,7 @@ def test_invalid_override_fails_before_retrieval() -> None:
         service.search(
             SearchRequest(
                 query="secret",
-                options=SearchOptionsRequest(candidate_documents={"missing": 1}),
+                options=SearchOptionsRequest(candidate_passages={"missing": 1}),
             )
         )
 
@@ -355,6 +356,45 @@ def test_unicode_read_continues_across_service_instances() -> None:
     assert first.content + second.content == document.text
     assert document.text[first.start_char : first.end_char] == first.content
     assert second.next_cursor is None
+
+
+def test_full_read_returns_complete_document_without_cursor() -> None:
+    service, *_ = _service()
+    document = service.release.documents["unicode"]
+
+    response = service.read(
+        ReadRequest(
+            corpus_release=service.release.manifest.release_sha256,
+            document_id="unicode",
+            document_hash="sha256:" + document.text_sha256,
+            mode="full",
+            max_tokens=1,
+        )
+    )
+
+    assert response.content == document.text
+    assert response.start_char == 0
+    assert response.end_char == len(document.text)
+    assert response.next_cursor is None
+
+
+def test_full_read_rejects_cursor() -> None:
+    service, *_ = _service()
+    document = service.release.documents["unicode"]
+
+    with pytest.raises(ServiceError) as caught:
+        service.read(
+            ReadRequest(
+                corpus_release=service.release.manifest.release_sha256,
+                document_id="unicode",
+                document_hash="sha256:" + document.text_sha256,
+                mode="full",
+                cursor="unused",
+            )
+        )
+
+    assert caught.value.status == 400
+    assert caught.value.code == "INVALID_REQUEST"
 
 
 def test_cursor_round_trips_when_binary_signature_contains_delimiter() -> None:
@@ -446,7 +486,7 @@ def test_response_budget_underfills_without_truncating_passage() -> None:
     config = _config()
     config = replace(
         config,
-        limits=replace(config.limits, max_response_bytes=1_000),
+        limits=replace(config.limits, max_response_bytes=1_250),
     )
     service, *_ = _service(config=config)
 
@@ -455,8 +495,8 @@ def test_response_budget_underfills_without_truncating_passage() -> None:
     assert response.underfilled is True
     assert response.underfill_reason == "response_budget"
     assert len(response.results) == 1
-    assert response.results[0].passages[0].text == "complete alpha passage"
-    assert len(response.model_dump_json().encode()) <= 1_000
+    assert response.results[0].passages[0].text == "another alpha passage"
+    assert len(response.model_dump_json().encode()) <= 1_250
 
 
 def test_service_errors_never_serialize_private_payloads() -> None:

@@ -1,10 +1,9 @@
-"""Resident semantic/lexical retrieval and deterministic document fusion."""
+"""Resident semantic and lexical passage retrieval."""
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
 import numpy as np
@@ -16,7 +15,7 @@ from mast_retrieval.query_embedding_cache import (
     QueryEmbeddingIdentity,
 )
 from mast_retrieval.serving.release import LoadedServingRelease
-from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
+from mast_retrieval.types import ScoredPassage
 
 
 class _QueryModel(Protocol):
@@ -131,22 +130,6 @@ class ResidentExactRetriever:
         self.release = release
         self.encoder = encoder
         self.device = device
-        self._document_ids = tuple(sorted({item.docid for item in release.passages}))
-        document_indexes = {
-            docid: index for index, docid in enumerate(self._document_ids)
-        }
-        self._passage_document_indexes = np.asarray(
-            [document_indexes[item.docid] for item in release.passages],
-            dtype=np.int64,
-        )
-        by_document: list[list[int]] = [[] for _ in self._document_ids]
-        for passage_index, document_index in enumerate(
-            self._passage_document_indexes.tolist()
-        ):
-            by_document[document_index].append(passage_index)
-        self._passage_indexes = tuple(
-            np.asarray(indexes, dtype=np.int64) for indexes in by_document
-        )
         if device == "cuda":
             try:
                 import torch  # type: ignore[import-not-found]
@@ -160,15 +143,15 @@ class ResidentExactRetriever:
         else:
             self._vectors = values
 
-    def search(
+    def search_passages(
         self,
         query: str,
         *,
-        documents: int,
-        passages_per_document: int,
-    ) -> tuple[RankedDocument, ...]:
-        _positive("documents", documents)
-        _positive("passages_per_document", passages_per_document)
+        passages: int,
+    ) -> tuple[ScoredPassage, ...]:
+        """Return the highest-scoring passages without document aggregation."""
+
+        _positive("passages", passages)
         query_vector = np.asarray(self.encoder.encode(query), dtype=np.float32)
         if query_vector.shape != (self.release.manifest.vector_dimension,):
             raise ValueError("query and resident vector dimensions do not match")
@@ -177,37 +160,17 @@ class ResidentExactRetriever:
         ):
             raise ValueError("query vector must be finite and unit-normalized")
         scores = self._score(query_vector)
-        document_scores = np.full(len(self._document_ids), -np.inf, dtype=np.float32)
-        np.maximum.at(document_scores, self._passage_document_indexes, scores)
         selected = sorted(
-            range(len(self._document_ids)),
+            range(len(self.release.passages)),
             key=lambda index: (
-                -float(document_scores[index]),
-                self._document_ids[index],
+                -float(scores[index]),
+                self.release.passages[index].passage_id,
             ),
-        )[:documents]
-        result: list[RankedDocument] = []
-        for document_index in selected:
-            passage_indexes = sorted(
-                self._passage_indexes[document_index].tolist(),
-                key=lambda index: (
-                    -float(scores[index]),
-                    self.release.passages[index].passage_id,
-                ),
-            )[:passages_per_document]
-            result.append(
-                RankedDocument(
-                    docid=self._document_ids[document_index],
-                    score=float(document_scores[document_index]),
-                    passages=tuple(
-                        ScoredPassage(
-                            self.release.passages[index], float(scores[index])
-                        )
-                        for index in passage_indexes
-                    ),
-                )
-            )
-        return tuple(result)
+        )[:passages]
+        return tuple(
+            ScoredPassage(self.release.passages[index], float(scores[index]))
+            for index in selected
+        )
 
     def _score(self, query_vector: np.ndarray) -> np.ndarray:
         if self.device == "cpu":
@@ -219,90 +182,22 @@ class ResidentExactRetriever:
         return np.asarray(result, dtype=np.float32)
 
 
-class LexicalDocumentRetriever:
+class LexicalPassageRetriever:
     def __init__(self, index: BM25Index) -> None:
         self.index = index
 
-    def search(
+    def search_passages(
         self,
         query: str,
         *,
-        documents: int,
-        passages_per_document: int,
-    ) -> tuple[RankedDocument, ...]:
-        return self.index.search_documents(
-            query,
-            documents,
-            max_passages=passages_per_document,
+        passages: int,
+    ) -> tuple[ScoredPassage, ...]:
+        """Return only passages with positive lexical evidence."""
+
+        _positive("passages", passages)
+        return tuple(
+            item for item in self.index.search(query, passages) if item.score > 0
         )
-
-
-@dataclass(frozen=True, slots=True)
-class FusedDocument:
-    docid: str
-    score: float
-    passages: tuple[ScoredPassage, ...]
-
-
-def rrf_fuse_documents(
-    rankings: Mapping[str, Sequence[RankedDocument]],
-    *,
-    rank_constant: int,
-) -> tuple[FusedDocument, ...]:
-    _positive("rank_constant", rank_constant)
-    scores: dict[str, float] = {}
-    passages: dict[str, dict[str, ScoredPassage]] = {}
-    for retriever_name in sorted(rankings):
-        seen_documents: set[str] = set()
-        for rank, document in enumerate(rankings[retriever_name], 1):
-            if document.docid in seen_documents:
-                raise ValueError("retriever ranking contains a duplicate document")
-            seen_documents.add(document.docid)
-            scores[document.docid] = scores.get(document.docid, 0.0) + 1.0 / (
-                rank_constant + rank
-            )
-            retained = passages.setdefault(document.docid, {})
-            for scored in document.passages:
-                retained.setdefault(scored.passage.passage_id, scored)
-    result = [
-        FusedDocument(docid, score, tuple(passages[docid].values()))
-        for docid, score in scores.items()
-    ]
-    result.sort(key=lambda item: (-item.score, item.docid))
-    return tuple(result)
-
-
-def select_rerank_pool(
-    fused: Sequence[FusedDocument], *, limit: int
-) -> tuple[Passage, ...]:
-    _positive("limit", limit)
-    result: list[Passage] = []
-    seen: set[str] = set()
-    round_index = 0
-    while len(result) < limit:
-        added = False
-        for document in fused:
-            unique = []
-            local_seen: set[str] = set()
-            for scored in document.passages:
-                pid = scored.passage.passage_id
-                if pid not in local_seen:
-                    local_seen.add(pid)
-                    unique.append(scored.passage)
-            if round_index >= len(unique):
-                continue
-            passage = unique[round_index]
-            if passage.passage_id not in seen:
-                seen.add(passage.passage_id)
-                result.append(passage)
-                added = True
-                if len(result) == limit:
-                    return tuple(result)
-        if not added:
-            break
-        round_index += 1
-    return tuple(result)
-
 
 def _positive(name: str, value: int) -> None:
     if type(value) is not int or value <= 0:
@@ -311,9 +206,6 @@ def _positive(name: str, value: int) -> None:
 
 __all__ = [
     "CachedQueryEncoder",
-    "FusedDocument",
-    "LexicalDocumentRetriever",
+    "LexicalPassageRetriever",
     "ResidentExactRetriever",
-    "rrf_fuse_documents",
-    "select_rerank_pool",
 ]

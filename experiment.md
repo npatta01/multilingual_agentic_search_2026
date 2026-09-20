@@ -43,6 +43,17 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The serverless interactive retrieval contract is now passage-first: retrieve
+  128 dense passages and up to 32 positive-scoring BM25 passages, deduplicate
+  exact passage IDs, rerank the complete remaining union with Qwen, then group
+  by document and return up to 10 documents with up to 3 passages each. The
+  earlier pre-rerank document aggregation and equal-weight document RRF path is
+  removed. Its first live German canary returned 10 documents and 19 passages
+  without underfill in 7.368 seconds of service time, but the top candidate
+  failed an explicit track-23 constraint and the result was not answer-ready.
+  Keep this as a focused-researcher retrieval tool and measure warm latency
+  before changing depth. See the
+  [`canary record`](reports/experiments/mast-serverless-passage-first-canary-v1/notes.md).
 - The optimized RunPod load-balanced retrieval endpoint passed its smoke and
   five-query warm canaries against the immutable full-corpus release. The five
   searches all returned HTTP 200, eight documents, and no underfill; external

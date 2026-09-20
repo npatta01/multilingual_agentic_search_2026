@@ -15,6 +15,7 @@ from typing import Any, Literal, cast
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 
 from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.models.hf_embedding import (
@@ -43,7 +44,7 @@ from mast_retrieval.serving.release import (
 )
 from mast_retrieval.serving.retrievers import (
     CachedQueryEncoder,
-    LexicalDocumentRetriever,
+    LexicalPassageRetriever,
     ResidentExactRetriever,
 )
 from mast_retrieval.serving.service import RetrievalService, ServiceError
@@ -129,6 +130,7 @@ def create_app(
             await runtime.shutdown()
 
     app = FastAPI(lifespan=lifespan)
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.state.runtime = runtime
 
     @app.middleware("http")
@@ -445,16 +447,12 @@ def load_service_from_env() -> RetrievalService:
                 validate_vectors=False,
             )
         else:
-            retrievers[name] = LexicalDocumentRetriever(release.bm25)
+            retrievers[name] = LexicalPassageRetriever(release.bm25)
 
     warm_query = "retrieval service warmup"
     embedding.embed_queries((warm_query,))
     for retriever in retrievers.values():
-        retriever.search(
-            warm_query,
-            documents=1,
-            passages_per_document=1,
-        )
+        retriever.search_passages(warm_query, passages=1)
     warm_text = "synthetic warmup passage"
     warm_passage = Passage(
         passage_id="warmup",

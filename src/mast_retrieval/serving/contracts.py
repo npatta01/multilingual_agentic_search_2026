@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -12,9 +12,7 @@ class StrictModel(BaseModel):
 
 
 class SearchOptionsRequest(StrictModel):
-    candidate_documents: dict[str, StrictInt] | None = None
-    passages_per_candidate_document: StrictInt | None = None
-    candidate_passages_for_ranking: StrictInt | None = None
+    candidate_passages: dict[str, StrictInt] | None = None
     result_documents: StrictInt | None = None
     result_passages_per_document: StrictInt | None = None
 
@@ -31,6 +29,7 @@ class ReadRequest(StrictModel):
     document_hash: str
     cursor: str | None = None
     max_tokens: StrictInt = 4096
+    mode: Literal["page", "full"] = "page"
 
 
 class PassageHit(StrictModel):

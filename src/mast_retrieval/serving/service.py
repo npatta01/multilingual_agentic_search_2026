@@ -30,24 +30,18 @@ from mast_retrieval.serving.contracts import (
     SearchResponse,
 )
 from mast_retrieval.serving.release import LoadedServingRelease, StoredDocument
-from mast_retrieval.serving.retrievers import (
-    FusedDocument,
-    rrf_fuse_documents,
-    select_rerank_pool,
-)
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
 _CURSOR_SCHEMA = "mast-read-cursor-v1"
 
 
 class SearchRetriever(Protocol):
-    def search(
+    def search_passages(
         self,
         query: str,
         *,
-        documents: int,
-        passages_per_document: int,
-    ) -> tuple[RankedDocument, ...]: ...
+        passages: int,
+    ) -> tuple[ScoredPassage, ...]: ...
 
 
 class PassageReranker(Protocol):
@@ -164,12 +158,11 @@ class RetrievalService:
         retrieval_started = time.perf_counter()
         futures = {
             name: self._executor.submit(
-                self.retrievers[name].search,
+                self.retrievers[name].search_passages,
                 request.query,
-                documents=depth,
-                passages_per_document=options.passages_per_candidate_document,
+                passages=depth,
             )
-            for name, depth in options.candidate_documents.items()
+            for name, depth in options.candidate_passages.items()
         }
         try:
             rankings = {name: futures[name].result() for name in futures}
@@ -184,30 +177,20 @@ class RetrievalService:
             ) from None
         retrieval_ms = _elapsed_ms(retrieval_started)
 
-        fusion_started = time.perf_counter()
-        if options.fusion == "rrf":
-            fused = rrf_fuse_documents(rankings, rank_constant=60)
-            pool = select_rerank_pool(
-                fused, limit=options.candidate_passages_for_ranking
-            )
-        else:
-            only_ranking = next(iter(rankings.values()), ())
-            fused = tuple(
-                FusedDocument(item.docid, item.score, item.passages)
-                for item in only_ranking
-            )
-            pool = tuple(
-                item.passage
-                for item in sorted(
-                    (
-                        passage
-                        for document in only_ranking
-                        for passage in document.passages
-                    ),
-                    key=lambda item: (-item.score, item.passage.passage_id),
-                )[: options.candidate_passages_for_ranking]
-            )
-        fusion_ms = _elapsed_ms(fusion_started)
+        merge_started = time.perf_counter()
+        passages_by_id: dict[str, Passage] = {}
+        for ranking in rankings.values():
+            for item in ranking:
+                passage = item.passage
+                existing = passages_by_id.setdefault(passage.passage_id, passage)
+                if existing != passage:
+                    raise ServiceError(
+                        503,
+                        "RELEASE_IDENTITY_FAILED",
+                        "retrievers returned conflicting passage identities",
+                    )
+        pool = tuple(passages_by_id.values())
+        merge_ms = _elapsed_ms(merge_started)
 
         rerank_started = time.perf_counter()
         try:
@@ -250,7 +233,7 @@ class RetrievalService:
 
         timings = {
             "retrieval": retrieval_ms,
-            "fusion": fusion_ms,
+            "candidate_merge": merge_ms,
             "rerank": rerank_ms,
             "total": _elapsed_ms(started),
         }
@@ -349,6 +332,22 @@ class RetrievalService:
         document_hash = _document_hash(document)
         if request.document_hash != document_hash:
             raise ServiceError(409, "DOCUMENT_MISMATCH", "document identity is stale")
+        if request.mode == "full":
+            if request.cursor is not None:
+                raise ServiceError(
+                    400,
+                    "INVALID_REQUEST",
+                    "full-document reads do not accept a cursor",
+                )
+            return ReadResponse(
+                corpus_release=release_id,
+                document_id=request.document_id,
+                document_hash=document_hash,
+                content=document.text,
+                start_char=0,
+                end_char=len(document.text),
+                next_cursor=None,
+            )
         if (
             type(request.max_tokens) is not int
             or request.max_tokens <= 0
