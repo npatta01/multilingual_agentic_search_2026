@@ -19,6 +19,12 @@ class FakeApi:
         return type("BucketInfo", (), {"private": True})()
 
 
+class PublicFakeApi:
+    def bucket_info(self, bucket_id: str) -> object:
+        assert bucket_id == "owner/public-bucket"
+        return type("BucketInfo", (), {"private": False})()
+
+
 class RemoteWriter(io.BytesIO):
     def __init__(self, remote: dict[str, bytes], key: str, error: Exception | None):
         super().__init__()
@@ -111,6 +117,22 @@ def test_corrupt_l1_is_repaired_once_from_valid_l2(tmp_path: Path) -> None:
     assert store.read_validated(key, decode) == b"valid"
     assert store.local_candidate(key).read_bytes() == b"valid"
     assert filesystem.open_calls == 1
+
+
+def test_public_bucket_can_supply_remote_artifacts(tmp_path: Path) -> None:
+    key = "embedding/object.bin"
+    remote = {f"owner/public-bucket/experiment/{key}": b"public"}
+    filesystem = FakeFilesystem(remote)
+    store = ArtifactStore(
+        "owner/public-bucket",
+        tmp_path / "cache",
+        prefix="experiment",
+        api_factory=lambda **_kwargs: PublicFakeApi(),
+        filesystem_factory=lambda *_args, **_kwargs: filesystem,
+    )
+
+    assert store.read(key) == b"public"
+    assert store.local_candidate(key).read_bytes() == b"public"
 
 
 def test_invalid_l2_is_a_miss_and_is_not_left_in_l1(tmp_path: Path) -> None:
