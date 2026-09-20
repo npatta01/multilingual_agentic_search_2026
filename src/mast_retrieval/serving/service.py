@@ -109,7 +109,10 @@ class CursorCodec:
                 altchars=b"-_",
                 validate=True,
             )
-            encoded, signature = envelope.rsplit(b".", 1)
+            if len(envelope) <= 33 or envelope[-33:-32] != b".":
+                raise ValueError("cursor envelope is invalid")
+            encoded = envelope[:-33]
+            signature = envelope[-32:]
             expected = hmac.digest(self.secret, encoded, "sha256")
             if not hmac.compare_digest(signature, expected):
                 raise ValueError("cursor signature mismatch")

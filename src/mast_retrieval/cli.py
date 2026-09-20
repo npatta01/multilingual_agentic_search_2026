@@ -75,7 +75,6 @@ from mast_retrieval.research import (
     restore_retrieval_bundle,
 )
 from mast_retrieval.serving.config import load_serving_config
-from mast_retrieval.serving.release import build_serving_release
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
@@ -152,6 +151,8 @@ def serve_build_release_command(
     output_dir: Annotated[Path, typer.Option("--output-dir")],
 ) -> None:
     """Build one validated serving release without printing private content."""
+
+    from mast_retrieval.serving.release import build_serving_release
 
     experiment = load_config(experiment_config)
     source_manifest = _load_document_source_manifest(experiment)

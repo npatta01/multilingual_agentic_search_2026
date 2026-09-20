@@ -27,7 +27,12 @@ from mast_retrieval.serving.release import (
     ServingReleaseManifest,
     StoredDocument,
 )
-from mast_retrieval.serving.service import RetrievalService, ServiceError
+from mast_retrieval.serving.service import (
+    CursorCodec,
+    CursorPayload,
+    RetrievalService,
+    ServiceError,
+)
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
 
@@ -318,6 +323,22 @@ def test_unicode_read_continues_across_service_instances() -> None:
     assert first.content + second.content == document.text
     assert document.text[first.start_char : first.end_char] == first.content
     assert second.next_cursor is None
+
+
+def test_cursor_round_trips_when_binary_signature_contains_delimiter() -> None:
+    codec = CursorCodec(b"s" * 32)
+    payload = CursorPayload(
+        schema="mast-read-cursor-v1",
+        corpus_release="sha256:" + "a" * 64,
+        document_id="a",
+        document_hash=(
+            "sha256:e76be00567d00902ec691ddd801baa968"
+            "a96f3d4e5b02451efe8d5f6ba666ff2"
+        ),
+        next_offset=20,
+    )
+
+    assert codec.decode(codec.encode(payload)) == payload
 
 
 def test_read_rejects_tampered_cursor_and_stale_identity() -> None:

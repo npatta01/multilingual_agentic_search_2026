@@ -270,6 +270,8 @@ def test_research_bundle_restore_cli_needs_no_provider_credentials(
 def test_serve_build_release_cli_forwards_and_prints_safe_summary(
     tmp_path: Path, monkeypatch
 ) -> None:  # type: ignore[no-untyped-def]
+    from mast_retrieval.serving import release as release_module
+
     calls: list[dict[str, object]] = []
     private_text = "private document sentinel"
     documents = (SimpleNamespace(text=private_text),)
@@ -301,9 +303,7 @@ def test_serve_build_release_cli_forwards_and_prints_safe_summary(
             files=(SimpleNamespace(size=10), SimpleNamespace(size=20)),
         )
 
-    monkeypatch.setattr(
-        cli_module, "build_serving_release", fake_build, raising=False
-    )
+    monkeypatch.setattr(release_module, "build_serving_release", fake_build)
     experiment = tmp_path / "experiment.toml"
     serving = tmp_path / "serving.toml"
     inputs = tmp_path / "index-inputs.json"
