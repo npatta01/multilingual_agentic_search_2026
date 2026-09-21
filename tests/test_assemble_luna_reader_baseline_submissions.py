@@ -150,7 +150,9 @@ def test_indic_mode_rejects_missing_or_non_indic_languages(tmp_path: Path) -> No
         module.assemble([extra], tmp_path / "extra-out", track="indic")
 
 
-def test_indic_mode_rejects_duplicate_language_and_wrong_row_count(tmp_path: Path) -> None:
+def test_indic_mode_rejects_duplicate_language_and_wrong_row_count(
+    tmp_path: Path,
+) -> None:
     module = _load_script()
     first = _indic_run(tmp_path / "duplicate-a")
     second = tmp_path / "duplicate-b"

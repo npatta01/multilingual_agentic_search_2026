@@ -2,7 +2,6 @@ from pathlib import Path
 
 from mast_retrieval.research.config import load_research_config
 
-
 INDIC_LANGUAGES = ("bn", "gu", "hi", "kn", "ml", "or", "pa", "ta", "te")
 INDIC_MODEL = "LingoIITGN/qwen-indic-v1"
 INDIC_REVISION = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"

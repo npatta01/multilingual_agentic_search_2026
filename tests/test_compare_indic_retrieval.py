@@ -6,7 +6,6 @@ from types import ModuleType
 
 import pytest
 
-
 LANGUAGES = ("bn", "gu", "hi", "kn", "ml", "or", "pa", "ta", "te")
 
 
@@ -94,7 +93,9 @@ def test_disjoint_results_report_changed_rankings_and_recall_loss() -> None:
             "model/index provenance",
         ),
         (
-            lambda q, _i: q.update(results=[r for r in q["results"] if r["language"] != "te"]),
+            lambda q, _i: q.update(
+                results=[r for r in q["results"] if r["language"] != "te"]
+            ),
             "nine Indic languages",
         ),
     ],

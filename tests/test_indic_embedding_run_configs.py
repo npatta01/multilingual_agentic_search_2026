@@ -7,7 +7,6 @@ from pathlib import Path
 
 import yaml
 
-
 CONFIG_ROOT = Path("configs/dstack")
 RUNNER = Path("scripts/run_indic_embedding_shard.sh")
 IMAGE = (
