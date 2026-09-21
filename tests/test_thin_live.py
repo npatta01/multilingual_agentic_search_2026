@@ -479,18 +479,12 @@ def test_finalizer_transport_failure_is_not_counted_as_schema_failure() -> None:
     assert answer.answer.startswith("Best-effort answer unavailable")
 
 
-def test_public_transport_imports_without_dirty_rag_provider_failure() -> None:
-    """The clean committed rag module must not be a transport import seam."""
+def test_public_transport_imports_without_rag_provider_failure() -> None:
+    """The RAG module must not be a transport import seam."""
 
     repository = Path(__file__).resolve().parents[1]
-    clean_rag = subprocess.run(
-        ["git", "show", "HEAD:src/mast_retrieval/rag.py"],
-        cwd=repository,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    assert "ProviderCallFailure" not in clean_rag
+    rag_source = (repository / "src/mast_retrieval/rag.py").read_text()
+    assert "ProviderCallFailure" not in rag_source
     code = (
         "import sys, types; "
         "sys.modules['mast_retrieval.rag'] = types.ModuleType('mast_retrieval.rag'); "

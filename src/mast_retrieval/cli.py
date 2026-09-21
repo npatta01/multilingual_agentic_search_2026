@@ -52,6 +52,10 @@ from mast_retrieval.experiment import (
     validate_final_holdout,
     write_stage_record,
 )
+from mast_retrieval.full_index import (
+    MAST_DOCUMENTS_BY_SHARD,
+    load_shard_index_inputs,
+)
 from mast_retrieval.manifest import RunManifest, canonical_json, write_manifest
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
@@ -75,6 +79,7 @@ from mast_retrieval.research import (
     build_retrieval_bundle_from_cache_directory,
     restore_retrieval_bundle,
 )
+from mast_retrieval.serving.config import load_serving_config
 from mast_retrieval.translation import (
     DEFAULT_TRANSLATION_NAME,
     NLLBTranslator,
@@ -102,7 +107,9 @@ from mast_retrieval.workloads import (
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 research_app = typer.Typer(add_completion=False, no_args_is_help=True)
+serve_app = typer.Typer(add_completion=False, no_args_is_help=True)
 app.add_typer(research_app, name="research")
+app.add_typer(serve_app, name="serve")
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _CONFIG_OPTION = typer.Option(..., "--config", exists=True, readable=True)
 _CANARY_OPTION = typer.Option(
@@ -129,6 +136,51 @@ def validate_config(
         f"valid configuration: stage={loaded.stage} "
         f"retrieved_unique_docs={loaded.retrieved_unique_docs} "
         f"rerank_unique_docs={loaded.rerank_unique_docs}"
+    )
+
+
+@serve_app.command("build-release")
+def serve_build_release_command(
+    experiment_config: Annotated[
+        Path,
+        typer.Option("--experiment-config", exists=True, readable=True),
+    ],
+    serving_config: Annotated[
+        Path,
+        typer.Option("--serving-config", exists=True, readable=True),
+    ],
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+    output_dir: Annotated[Path, typer.Option("--output-dir")],
+) -> None:
+    """Build one validated serving release without printing private content."""
+
+    from mast_retrieval.serving.release import build_serving_release
+
+    experiment = load_config(experiment_config)
+    source_manifest = _load_document_source_manifest(experiment)
+    documents = tuple(iter_documents(source_manifest))
+    manifest = build_serving_release(
+        config=load_serving_config(serving_config),
+        index_inputs=load_shard_index_inputs(index_inputs),
+        documents=documents,
+        output_dir=output_dir,
+        expected_documents_by_shard=MAST_DOCUMENTS_BY_SHARD,
+    )
+    typer.echo(
+        json.dumps(
+            {
+                "release_sha256": manifest.release_sha256,
+                "total_bytes": sum(item.size for item in manifest.files),
+                "total_documents": manifest.total_documents,
+                "total_passages": manifest.total_passages,
+                "vector_dimension": manifest.vector_dimension,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
     )
 
 

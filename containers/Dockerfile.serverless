@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1.7
+FROM --platform=linux/amd64 docker.io/runpod/pytorch@sha256:4d1721e62b56d345c83b4fd6090664be6daf9312caab5b2e76f23d8231941851 AS base
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/mast-retrieval/.venv \
+    UV_NO_MANAGED_PYTHON=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_CACHE_DIR=/tmp/uv-cache \
+    UV_HTTP_TIMEOUT=120 \
+    UV_NO_DEV=1 \
+    UV_NO_SYNC=1 \
+    HOME=/tmp \
+    PATH=/opt/mast-retrieval/.venv/bin:/usr/local/bin:/usr/bin:/bin
+
+FROM base AS builder
+WORKDIR /opt/mast-retrieval
+
+RUN python -m pip install --break-system-packages --root-user-action=ignore \
+        --no-cache-dir "uv==0.8.17" \
+    && uv venv --python /usr/bin/python3 --no-managed-python \
+        --no-python-downloads --system-site-packages \
+        /opt/mast-retrieval/.venv
+
+COPY pyproject.toml uv.lock ./
+COPY README.md ./
+COPY src ./src
+COPY configs/models.toml ./configs/models.toml
+COPY configs/serverless ./configs/serverless
+COPY scripts/runpod_serverless.sh ./scripts/runpod_serverless.sh
+
+RUN uv sync --frozen --no-dev --no-managed-python --no-python-downloads \
+    && python -c 'import fastapi, torch, transformers, uvicorn' \
+    && chmod 0755 /opt/mast-retrieval/scripts/runpod_serverless.sh \
+    && rm -rf /tmp/uv-cache
+
+FROM base AS runtime
+ARG MAST_SOURCE_REVISION=unknown
+
+LABEL org.opencontainers.image.title="mast-retrieval-serverless" \
+      org.opencontainers.image.base.name="runpod/pytorch" \
+      org.opencontainers.image.base.digest="sha256:4d1721e62b56d345c83b4fd6090664be6daf9312caab5b2e76f23d8231941851" \
+      org.opencontainers.image.revision="${MAST_SOURCE_REVISION}"
+
+WORKDIR /opt/mast-retrieval
+COPY --from=builder --chown=1000:1000 /opt/mast-retrieval /opt/mast-retrieval
+
+USER 1000
+ENTRYPOINT ["/opt/mast-retrieval/scripts/runpod_serverless.sh"]

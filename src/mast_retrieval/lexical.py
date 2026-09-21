@@ -8,13 +8,15 @@ second, subtly different fairness or tie-breaking path.
 
 from __future__ import annotations
 
+import hashlib
+import importlib.metadata
+import json
 import math
 import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from mast_retrieval.retrieval import collect_unique_documents
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
 
 _TOKEN = re.compile(r"\w+", re.UNICODE)
@@ -94,48 +96,73 @@ class BM25Index:
 
         return cls(passages, **kwargs)
 
-    def save(self, directory: Path) -> None:
-        """Persist the sparse arrays and vocabulary without duplicating passages."""
+    def save(self, path: Path) -> None:
+        """Persist the sparse arrays plus ordered passage identity."""
 
-        if self._retriever is None or not self.passages:
-            raise ValueError("cannot save an empty BM25 index")
-        root = Path(directory)
-        root.mkdir(parents=True, exist_ok=False)
-        self._retriever.save(root, corpus=None, show_progress=False)
+        if self._retriever is None:
+            raise ValueError("cannot persist an empty BM25 index")
+        root = Path(path)
+        if root.exists():
+            raise FileExistsError(root)
+        root.mkdir(parents=True)
+        self._retriever.save(root, show_progress=False)
+        metadata = {
+            "schema": "mast-bm25-v1",
+            "bm25s_version": importlib.metadata.version("bm25s"),
+            "k1": self.k1,
+            "b": self.b,
+            "passage_count": len(self.passages),
+            "passage_ids_sha256": _passage_ids_sha256(self.passages),
+        }
+        (root / "mast-bm25.json").write_text(
+            json.dumps(metadata, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
 
     @classmethod
     def load(
         cls,
+        path: Path,
         passages: Iterable[Passage],
-        directory: Path,
         *,
-        k1: float = 1.5,
-        b: float = 0.75,
         mmap: bool = True,
     ) -> BM25Index:
-        """Load saved sparse arrays and bind them to validated canonical passages."""
+        """Load a saved index only when the canonical passage order matches."""
 
         import bm25s  # type: ignore[import-untyped]
 
+        root = Path(path)
+        try:
+            metadata = json.loads(
+                (root / "mast-bm25.json").read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("BM25 metadata is invalid") from exc
         values = tuple(passages)
-        instance = cls((), k1=k1, b=b)
-        if not values:
-            raise ValueError("saved BM25 index requires passages")
-        if any(not isinstance(item, Passage) for item in values):
-            raise TypeError("BM25 passages must be Passage records")
-        if len({item.passage_id for item in values}) != len(values):
-            raise ValueError("BM25 passage IDs must be unique")
-        retriever = bm25s.BM25.load(
-            Path(directory),
-            load_corpus=False,
-            mmap=mmap,
-            allow_pickle=False,
-            show_progress=False,
-        )
-        if int(retriever.scores["num_docs"]) != len(values):
-            raise ValueError("saved BM25 index passage count mismatch")
+        expected_keys = {
+            "schema",
+            "bm25s_version",
+            "k1",
+            "b",
+            "passage_count",
+            "passage_ids_sha256",
+        }
+        if (
+            not isinstance(metadata, dict)
+            or set(metadata) != expected_keys
+            or metadata.get("schema") != "mast-bm25-v1"
+            or metadata.get("bm25s_version") != importlib.metadata.version("bm25s")
+            or metadata.get("passage_count") != len(values)
+            or metadata.get("passage_ids_sha256") != _passage_ids_sha256(values)
+        ):
+            raise ValueError("BM25 passage identity mismatch")
+        instance = cls.__new__(cls)
         instance.passages = values
-        instance._retriever = retriever
+        instance.k1 = float(metadata["k1"])
+        instance.b = float(metadata["b"])
+        instance._retriever = bm25s.BM25.load(
+            root, mmap=mmap, load_corpus=False, show_progress=False
+        )
         return instance
 
     def search(
@@ -180,32 +207,18 @@ class BM25Index:
             raise ValueError("unique_documents must be a non-negative integer")
         if unique_documents == 0:
             return ()
-        depth = max(1, min(unique_documents, len(self.passages)))
-        exhausted = False
-
-        def search_more() -> tuple[ScoredPassage, ...]:
-            nonlocal depth, exhausted
-            if exhausted:
-                return ()
-            result = self.search(query, depth)
-            if len(result) < depth or depth >= len(self.passages):
-                exhausted = True
-            else:
-                depth = min(len(self.passages), max(depth + 1, depth * 2))
-            return result
-
-        ranked = collect_unique_documents(search_more, unique_documents)
-        # collect_unique_documents retains the shared aggregate_documents
-        # behavior (max score, two top passages, stable doc-id ties).  Reapply
-        # only when callers explicitly request a different passage budget.
-        if max_passages == 2:
-            return ranked
         from mast_retrieval.retrieval import aggregate_documents
 
-        return aggregate_documents(
-            (item for doc in ranked for item in doc.passages),
-            max_passages=max_passages,
+        depth = max(
+            1,
+            min(unique_documents * max_passages, len(self.passages)),
         )
+        while True:
+            page = self.search(query, depth)
+            ranked = aggregate_documents(page, max_passages=max_passages)
+            if len(ranked) >= unique_documents or depth >= len(self.passages):
+                return ranked[:unique_documents]
+            depth = min(len(self.passages), max(depth + 1, depth * 2))
 
     def condition_label(self, query: QueryRecord) -> str:
         """Label BM25 controls, marking native as a weak sanity check."""
@@ -233,6 +246,15 @@ def bm25_documents(
         unique_documents,
         max_passages=max_passages,
     )
+
+
+def _passage_ids_sha256(passages: Iterable[Passage]) -> str:
+    payload = json.dumps(
+        [item.passage_id for item in passages],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode()
+    return hashlib.sha256(payload).hexdigest()
 
 
 __all__ = ["BM25Index", "bm25_documents", "tokenize"]

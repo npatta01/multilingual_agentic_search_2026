@@ -1,0 +1,12 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --platform=linux/amd64
+      - --file=containers/Dockerfile.serverless
+      - --build-arg=MAST_SOURCE_REVISION=${_SOURCE_REVISION}
+      - --tag=${_IMAGE}
+      - .
+images:
+  - ${_IMAGE}
+timeout: 1800s

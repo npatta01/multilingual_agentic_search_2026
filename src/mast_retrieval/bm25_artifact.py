@@ -242,9 +242,10 @@ def load_bm25_artifact(
             or _sha256_file(candidate) != member.sha256
         ):
             raise ValueError("BM25 artifact member integrity failure")
-    return BM25Index.load(
-        values, root, k1=manifest.k1, b=manifest.b, mmap=mmap
-    )
+    index = BM25Index.load(root, values, mmap=mmap)
+    if index.k1 != manifest.k1 or index.b != manifest.b:
+        raise ValueError("BM25 artifact parameters do not match manifest")
+    return index
 
 
 __all__ = [

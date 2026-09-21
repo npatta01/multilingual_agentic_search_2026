@@ -246,6 +246,8 @@ class FullCorpusRawRetriever:
         dtype = "float16" if self.runtime.device != "cpu" else "float32"
         if spec.dimension is None:
             raise ValueError("Qwen embedding dimension is missing from registry")
+        if spec.max_input_tokens is None:
+            raise ValueError("Qwen embedding token limit is missing from registry")
         return QueryEmbeddingIdentity(
             model_id=spec.model_id,
             model_revision=spec.revision,
@@ -253,6 +255,8 @@ class FullCorpusRawRetriever:
             query_instruction=spec.query_instruction,
             query_template=spec.query_template
             or "Instruct: {instruction}\nQuery: {text}",
+            pooling=spec.pooling,
+            max_input_tokens=spec.max_input_tokens,
             normalize=spec.normalize,
             inference_dtype=dtype,
             model_batch_size=spec.batch_size,

@@ -9,8 +9,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from mast_retrieval import rag
 from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.provider_failure import ProviderCallFailure
 from mast_retrieval.research import runner
 from mast_retrieval.research.contracts import SearchAudit
 from mast_retrieval.research.queries import SelectedQuery
@@ -90,7 +90,7 @@ def _failure_from_openrouter(
     outcome: object,
     *,
     api_key: str = "test-key",
-) -> rag.ProviderCallFailure:
+) -> ProviderCallFailure:
     monkeypatch.setenv("OPENROUTER_API_KEY", api_key)
     clock = iter((10.0, 10.125))
     monkeypatch.setattr(runner.time, "monotonic", lambda: next(clock))
@@ -104,7 +104,7 @@ def _failure_from_openrouter(
         return outcome
 
     monkeypatch.setattr(runner.httpx, "post", post)
-    with pytest.raises(rag.ProviderCallFailure) as raised:
+    with pytest.raises(ProviderCallFailure) as raised:
         runner._openrouter({"messages": [], "max_tokens": 1})
     failure = raised.value
     assert failure.dispatched is bool(dispatched)
@@ -175,7 +175,7 @@ def test_openrouter_missing_configuration_is_nonretryable_and_not_dispatched(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    with pytest.raises(rag.ProviderCallFailure) as raised:
+    with pytest.raises(ProviderCallFailure) as raised:
         runner._openrouter({"messages": [], "max_tokens": 1})
 
     failure = raised.value
@@ -226,7 +226,7 @@ def test_openrouter_classifies_malformed_success_bodies_safely(
 def test_counted_provider_usage_failure_is_fixed_and_dispatched() -> None:
     """Invalid usage must remain a response failure, not generic transport text."""
 
-    usage_error = rag.ProviderCallFailure(
+    usage_error = ProviderCallFailure(
         reason_code="invalid_usage",
         http_status=None,
         elapsed_ms=125,
@@ -256,7 +256,7 @@ def test_canary_counted_provider_classifies_invalid_usage_once(
         query_text,
         hashlib.sha256(query_text.encode()).hexdigest(),
     )
-    observed: list[rag.ProviderCallFailure] = []
+    observed: list[ProviderCallFailure] = []
     raw = {
         "model": CANARY.PINNED_MODEL,
         "provider": "OpenAI",
@@ -274,7 +274,7 @@ def test_canary_counted_provider_classifies_invalid_usage_once(
     def fake_reader(_source: object, **kwargs: object) -> object:
         provider_call = kwargs["provider_call"]
         assert callable(provider_call)
-        with pytest.raises(rag.ProviderCallFailure) as raised:
+        with pytest.raises(ProviderCallFailure) as raised:
             provider_call(provider_body)
         observed.append(raised.value)
         raise raised.value
@@ -320,21 +320,21 @@ def test_canary_counted_provider_classifies_invalid_usage_once(
 @pytest.mark.parametrize(
     "failure",
     [
-        rag.ProviderCallFailure(
+        ProviderCallFailure(
             reason_code="configuration_error",
             http_status=None,
             elapsed_ms=0,
             dispatched=False,
             retryable=False,
         ),
-        rag.ProviderCallFailure(
+        ProviderCallFailure(
             reason_code="http_error",
             http_status=401,
             elapsed_ms=125,
             dispatched=True,
             retryable=False,
         ),
-        rag.ProviderCallFailure(
+        ProviderCallFailure(
             reason_code="http_error",
             http_status=403,
             elapsed_ms=125,
@@ -346,7 +346,7 @@ def test_canary_counted_provider_classifies_invalid_usage_once(
 def test_canary_auth_failure_stops_before_lead(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    failure: rag.ProviderCallFailure,
+    failure: ProviderCallFailure,
 ) -> None:
     query_text = "Welche Person erhielt den Preis?"
     query = SelectedQuery(
@@ -367,7 +367,7 @@ def test_canary_auth_failure_stops_before_lead(
         assert callable(provider_call)
         try:
             provider_call(provider_body)
-        except rag.ProviderCallFailure as caught:
+        except ProviderCallFailure as caught:
             raise RuntimeError("reader wrapper") from caught
         raise AssertionError("provider failure should stop reader")
 

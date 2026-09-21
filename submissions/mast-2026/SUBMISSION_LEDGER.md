@@ -7,41 +7,107 @@ organizer identifiers, or portal timestamps.
 Allowed statuses are `candidate`, `validated`, `submitted`, `accepted`, and
 `rejected`.
 
+## Frozen artifact V2
+
+The exact validated upload archives, member manifest, strict validation
+reports, checksums, and architecture visual are tracked under
+[`luna-reader-baseline-v1-artifact-v2/`](luna-reader-baseline-v1-artifact-v2/README.md).
+The repository owner explicitly authorized this private-repository snapshot.
+Portal submission is recorded only from the organizer receipts below.
+
+| Track | Tracked upload archive | Archive validation |
+|---|---|---|
+| Multilingual | [`mast-luna-reader-baseline-multilingual-v2.tar.gz`](luna-reader-baseline-v1-artifact-v2/mast-luna-reader-baseline-multilingual-v2.tar.gz) | [`multilingual-archive.json`](luna-reader-baseline-v1-artifact-v2/validation/multilingual-archive.json) |
+| Indic | [`mast-luna-reader-baseline-indic-v2.tar.gz`](luna-reader-baseline-v1-artifact-v2/mast-luna-reader-baseline-indic-v2.tar.gz) | [`indic-archive.json`](luna-reader-baseline-v1-artifact-v2/validation/indic-archive.json) |
+
+The per-language `Upload file` cells below preserve the historical extracted-file
+provenance. For a clean clone, use the tracked archives above; their mirrored
+per-language validation reports are under
+[`luna-reader-baseline-v1-artifact-v2/validation/`](luna-reader-baseline-v1-artifact-v2/validation/).
+
+## Portal submission evidence
+
+Both tracked archives were submitted unchanged for registered team `NP` using
+the registered contact on 2026-09-21. The portal validated every language with
+zero errors and zero warnings and assigned slot 1 throughout. The portal
+receipt hashes below identify its stored per-language payloads; they are
+distinct from the source JSONL and archive hashes because the portal stores
+its own normalized submission objects.
+
+| Track | Uploaded at (UTC) | Bulk receipt | Coverage | Slot |
+|---|---|---|---:|---:|
+| Multilingual | `2026-09-21T01:35:28+00:00` | `20260921T013528Z-1a7867d9` | 15 / 15 | 1 |
+| Indic | `2026-09-21T01:36:57+00:00` | `20260921T013657Z-151ad526` | 9 / 9 | 1 |
+
+### Multilingual portal receipts
+
+| Language | Receipt | Portal-stored SHA-256 |
+|---|---|---|
+| ar | `20260921T013528Z-a66d67e7` | `a66d67e77b287e8ceb26d5a0bca38eccc426480ec65f8d6c44d662b922563643` |
+| bn | `20260921T013528Z-2bf8d9fc` | `2bf8d9fcc32e9e6bcb4fbaceb266cbebcbdaa342d29b878596fab69e29f2e1ba` |
+| cy | `20260921T013528Z-a324b392` | `a324b3923d7943d6f8bedfddbc4bebb368e31c0263c2398a95a7cb4cb932e8ea` |
+| de | `20260921T013528Z-91ba8320` | `91ba83202ddfcb6284d28912de6a88314a85e46c762723be95ac59b30e911b32` |
+| en | `20260921T013528Z-622b1aad` | `622b1aadb66dbc3d26fd562cfa6b332630353c0c1c789d40b4d7c74dc7523be1` |
+| es | `20260921T013528Z-5071b640` | `5071b6402194e0ec75324ebd5e121855450110e8eb1db38a4ae58d6ef32a9c37` |
+| fi | `20260921T013528Z-9c14d59f` | `9c14d59f65067b0e7f05f44fb92e9b588e5e9a36297ef5ac0f6f51e58c174e78` |
+| fr | `20260921T013528Z-f6af3507` | `f6af350748a6bb822fc4e88e9c8310a721c686a670e4e15b2753e209a8ef2f83` |
+| hi | `20260921T013528Z-64c69a2c` | `64c69a2c02456819564ad521d486513896ab7d452523f2b27032ca0497e2a3e6` |
+| ru | `20260921T013528Z-e4d8bd21` | `e4d8bd215fc536eb17e381be581af15e011e886d19a9e100c49be23dd8bf8c42` |
+| sw | `20260921T013528Z-d42482d2` | `d42482d2f45d5bf962da607d98b662508600a792899d04c30ca4a70a426708a9` |
+| ta | `20260921T013528Z-21407807` | `214078074ea0d0c2da99cd31a0f4b9ff5ef57313e8e657859bc850db156f6622` |
+| th | `20260921T013528Z-cd18adab` | `cd18adab7d1d6ac27b2b3aa80e907cab4028533a629132025523d904c02684a7` |
+| ur | `20260921T013528Z-c8753ea9` | `c8753ea9bf8704b538538c5296d08de9ee9c737ed9c229bb897d83c09261e559` |
+| zh | `20260921T013528Z-95d36cfe` | `95d36cfecf1b42a2032d925d92d4f640ce50a50fc5e4b01ed3053a3a056571f1` |
+
+### Indic portal receipts
+
+| Language | Receipt | Portal-stored SHA-256 |
+|---|---|---|
+| bn | `20260921T013657Z-2bf8d9fc` | `2bf8d9fcc32e9e6bcb4fbaceb266cbebcbdaa342d29b878596fab69e29f2e1ba` |
+| gu | `20260921T013657Z-15018cbe` | `15018cbea9dc05f6c8092b39e4387386a4484c1ff6e408e6f951354330fa21db` |
+| hi | `20260921T013657Z-64c69a2c` | `64c69a2c02456819564ad521d486513896ab7d452523f2b27032ca0497e2a3e6` |
+| kn | `20260921T013657Z-7510e27e` | `7510e27ea607998131589a7480a52ae482561cfe63b662853924825418ff27ee` |
+| ml | `20260921T013657Z-dbdc5d5a` | `dbdc5d5aebd9307db761964acfdfc05261030952ed783d9105c166d8cf23baa0` |
+| or | `20260921T013657Z-cd8a7f8d` | `cd8a7f8de9197fd396a96e1d94f82a79310604bdd0b8305e7cbc16f86ba57224` |
+| pa | `20260921T013657Z-53078734` | `53078734fe3ec7c6f18d4ea10a875d86416094cf3944a97b186ab35cbc2d5f0c` |
+| ta | `20260921T013657Z-21407807` | `214078074ea0d0c2da99cd31a0f4b9ff5ef57313e8e657859bc850db156f6622` |
+| te | `20260921T013657Z-f9bb79da` | `f9bb79da843a9f61f4f3a386b68605d747c6dffbe7f27d79668c740660bbd496` |
+
 ## Multilingual track
 
 | Priority | Language/config | Run ID | Status | Upload file | SHA-256 | Rows | Validation evidence | Portal receipt |
 |---:|---|---|---|---|---|---:|---|---|
 
-| 1 | ar / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ar.jsonl` | `096d1ce03bcd14c2914cc2cca341625443b55c20d84b12fbd7f3e7b96c9f4359` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ar.json` | — |
-| 1 | bn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/bn.jsonl` | `ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-bn.json` | — |
-| 1 | cy / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/cy.jsonl` | `070ca788c86e001fb4f26a25c92f1e470010a2f0dac131017d283c3eeb28aef4` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-cy.json` | — |
-| 1 | de / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/de.jsonl` | `24dc825663f394e77c5dc8f2c108a791be5727d62aab9986ea91a9a189476ffe` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-de.json` | — |
-| 1 | en / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/en.jsonl` | `a7f611e2b6512d2d0e5061fc1677fdea29e050a23c9b8502338e11370250a67d` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-en.json` | — |
-| 1 | es / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/es.jsonl` | `1ebaffba95cec86bd707fed6f84b864953a50aa7e3f4ee5be324b13209ec4d27` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-es.json` | — |
-| 1 | fi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/fi.jsonl` | `58b66a60c82ff44667df43f7b6f103c396799b8e39c1777c0b7ce3b1795bae4b` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-fi.json` | — |
-| 1 | fr / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/fr.jsonl` | `98385dbf176d55ed120f3369ec3b8bc573d6a040c8b9d8648281490bf6f0e1e3` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-fr.json` | — |
-| 1 | hi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/hi.jsonl` | `a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-hi.json` | — |
-| 1 | ru / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ru.jsonl` | `9e44b7c2d85c5fd445a6b2871b74bed6c8aedc67509b071f7e965821d8b24556` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ru.json` | — |
-| 1 | sw / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/sw.jsonl` | `c8e446c2cb927e780700921145c7d7816efd65e09a28c12793a9e470e6325c6a` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-sw.json` | — |
-| 1 | ta / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ta.jsonl` | `ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ta.json` | — |
-| 1 | th / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/th.jsonl` | `f1bc4f5fabe85478879b6afcac2c069dc24b6be3fc9d57c6dcfe01a40c370b5c` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-th.json` | — |
-| 1 | ur / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ur.jsonl` | `4b0708f93bd3f26a84c6714c65a5628d334440e6c2335e706d4379276caa65d8` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ur.json` | — |
-| 1 | zh / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/zh.jsonl` | `9e9c5a29ea2bbf06694d5ad8ad08245a72a966186697ec438da1027d38f53d2c` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-zh.json` | — |
+| 1 | ar / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ar.jsonl` | `096d1ce03bcd14c2914cc2cca341625443b55c20d84b12fbd7f3e7b96c9f4359` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ar.json` | See portal evidence above. |
+| 1 | bn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/bn.jsonl` | `ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-bn.json` | See portal evidence above. |
+| 1 | cy / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/cy.jsonl` | `070ca788c86e001fb4f26a25c92f1e470010a2f0dac131017d283c3eeb28aef4` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-cy.json` | See portal evidence above. |
+| 1 | de / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/de.jsonl` | `24dc825663f394e77c5dc8f2c108a791be5727d62aab9986ea91a9a189476ffe` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-de.json` | See portal evidence above. |
+| 1 | en / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/en.jsonl` | `a7f611e2b6512d2d0e5061fc1677fdea29e050a23c9b8502338e11370250a67d` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-en.json` | See portal evidence above. |
+| 1 | es / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/es.jsonl` | `1ebaffba95cec86bd707fed6f84b864953a50aa7e3f4ee5be324b13209ec4d27` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-es.json` | See portal evidence above. |
+| 1 | fi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/fi.jsonl` | `58b66a60c82ff44667df43f7b6f103c396799b8e39c1777c0b7ce3b1795bae4b` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-fi.json` | See portal evidence above. |
+| 1 | fr / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/fr.jsonl` | `98385dbf176d55ed120f3369ec3b8bc573d6a040c8b9d8648281490bf6f0e1e3` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-fr.json` | See portal evidence above. |
+| 1 | hi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/hi.jsonl` | `a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-hi.json` | See portal evidence above. |
+| 1 | ru / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ru.jsonl` | `9e44b7c2d85c5fd445a6b2871b74bed6c8aedc67509b071f7e965821d8b24556` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ru.json` | See portal evidence above. |
+| 1 | sw / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/sw.jsonl` | `c8e446c2cb927e780700921145c7d7816efd65e09a28c12793a9e470e6325c6a` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-sw.json` | See portal evidence above. |
+| 1 | ta / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ta.jsonl` | `ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ta.json` | See portal evidence above. |
+| 1 | th / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/th.jsonl` | `f1bc4f5fabe85478879b6afcac2c069dc24b6be3fc9d57c6dcfe01a40c370b5c` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-th.json` | See portal evidence above. |
+| 1 | ur / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ur.jsonl` | `4b0708f93bd3f26a84c6714c65a5628d334440e6c2335e706d4379276caa65d8` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-ur.json` | See portal evidence above. |
+| 1 | zh / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/zh.jsonl` | `9e9c5a29ea2bbf06694d5ad8ad08245a72a966186697ec438da1027d38f53d2c` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/multilingual-zh.json` | See portal evidence above. |
 
 ## Indic track
 
 | Priority | Language/config | Run ID | Status | Upload file | SHA-256 | Rows | Validation evidence | Portal receipt |
 |---:|---|---|---|---|---|---:|---|---|
 
-| 1 | bn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/bn.jsonl` | `ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-bn.json` | — |
-| 1 | gu / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/gu.jsonl` | `85b8ef575359f5152cb9841fe6aa9535be38e8574a7232ab6743e69f343eb875` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-gu.json` | — |
-| 1 | hi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/hi.jsonl` | `a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-hi.json` | — |
-| 1 | kn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/kn.jsonl` | `87a724a4d60a3125d677234e3ccec9543c01d6406790c96b8198ed25bc702c89` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-kn.json` | — |
-| 1 | ml / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ml.jsonl` | `8013a4ee52854b026f5155f0428d79ae46172cf500cd12218207d46d9a666684` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-ml.json` | — |
-| 1 | or / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/or.jsonl` | `63a5cc9274ce6e8f574b9f9c21425631dc0558d860ee06b6c259703361952923` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-or.json` | — |
-| 1 | pa / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/pa.jsonl` | `3c7c6cccea3f8c95c2edb7cb24bc5a1fc327a054a4d3334edb0b3ab83472faec` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-pa.json` | — |
-| 1 | ta / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ta.jsonl` | `ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-ta.json` | — |
-| 1 | te / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | validated | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/te.jsonl` | `58e2b3c0e54808fa9d6ce69d204d58536b580a51a56dfacb099ac6ce4471935d` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-te.json` | — |
+| 1 | bn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/bn.jsonl` | `ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-bn.json` | See portal evidence above. |
+| 1 | gu / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/gu.jsonl` | `85b8ef575359f5152cb9841fe6aa9535be38e8574a7232ab6743e69f343eb875` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-gu.json` | See portal evidence above. |
+| 1 | hi / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/hi.jsonl` | `a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-hi.json` | See portal evidence above. |
+| 1 | kn / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/kn.jsonl` | `87a724a4d60a3125d677234e3ccec9543c01d6406790c96b8198ed25bc702c89` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-kn.json` | See portal evidence above. |
+| 1 | ml / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ml.jsonl` | `8013a4ee52854b026f5155f0428d79ae46172cf500cd12218207d46d9a666684` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-ml.json` | See portal evidence above. |
+| 1 | or / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/or.jsonl` | `63a5cc9274ce6e8f574b9f9c21425631dc0558d860ee06b6c259703361952923` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-or.json` | See portal evidence above. |
+| 1 | pa / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/pa.jsonl` | `3c7c6cccea3f8c95c2edb7cb24bc5a1fc327a054a4d3334edb0b3ab83472faec` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-pa.json` | See portal evidence above. |
+| 1 | ta / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ta.jsonl` | `ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-ta.json` | See portal evidence above. |
+| 1 | te / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/te.jsonl` | `58e2b3c0e54808fa9d6ce69d204d58536b580a51a56dfacb099ac6ce4471935d` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-te.json` | See portal evidence above. |
 
 ## Contract checks
 

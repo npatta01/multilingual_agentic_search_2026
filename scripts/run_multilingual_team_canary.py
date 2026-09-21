@@ -22,6 +22,7 @@ import msgspec
 
 from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.provider_failure import ProviderCallFailure
 from mast_retrieval.question_aware_reader import (
     ReaderGenerationResult,
     ReaderOutputInvalid,
@@ -33,7 +34,6 @@ from mast_retrieval.rag import (
     CostBudget,
     CostCapExceeded,
     EvidenceBundle,
-    ProviderCallFailure,
     build_evidence_bundle,
 )
 from mast_retrieval.research.config import load_research_config

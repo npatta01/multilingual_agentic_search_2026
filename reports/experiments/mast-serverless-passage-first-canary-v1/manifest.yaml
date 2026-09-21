@@ -1,0 +1,39 @@
+schema: mast-serverless-passage-first-canary-v1
+date: 2026-09-20
+status: passed_with_quality_gap
+source_revision: 6655a21
+cloud_build_id: ee4c8cba-14e7-4ef6-a307-522fd6d72ea7
+endpoint_id: 0qwhxnc618yehd
+image: gcr.io/np-public-training/mast-retrieval-serverless@sha256:1dafd148115e511b101423426113d8e459eb1a5c4e9c8725d807ee283ce0fb33
+query_id: de-1110
+query_language: de
+http_status: 200
+corpus_release: sha256:426dda40585d07488bb7369fa03686f53f72179be681209009c3272974f73c1d
+config_fingerprint: 325b1e8f58d500181dd69cbd5aae1332448e86c6355befce6d41b3508fe0ce1e
+effective_options:
+  dense_candidate_passages: 128
+  bm25_candidate_passages_max: 32
+  result_documents: 10
+  result_passages_per_document_max: 3
+result_documents: 10
+result_passages: 19
+underfilled: false
+answer_ready: false
+timings_ms:
+  external_cold: 137128.677
+  service_total: 7368.044
+  retrieval: 658.960
+  candidate_merge: 0.369
+  rerank: 6708.592
+  top_document_read: 512.771
+cost:
+  exact_amount_available: false
+  observed_balance_delta_upper_bound_usd: 0.162746
+process_issue:
+  unintended_peak_workers: 5
+  teardown_workers_max: 0
+final_endpoint:
+  workers_min: 0
+  workers_max: 5
+  idle_timeout_seconds: 180
+  live_workers: 0

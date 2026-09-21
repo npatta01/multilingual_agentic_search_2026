@@ -40,11 +40,11 @@ from mast_retrieval.evidence_context import EvidenceContext
 from mast_retrieval.final_evidence import AnswerProposal, project_final_evidence
 from mast_retrieval.lexical import BM25Index
 from mast_retrieval.llm_cache import LLMCacheIdentity, LLMResponseCache
+from mast_retrieval.provider_failure import ProviderCallFailure
 from mast_retrieval.rag import (
     CostBudget,
     CostCapExceeded,
     ProviderCall,
-    ProviderCallFailure,
 )
 from mast_retrieval.subresearch import (
     AssignmentState,

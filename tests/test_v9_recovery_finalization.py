@@ -268,7 +268,7 @@ def test_successful_recovery_final_is_cached_and_replayable(tmp_path: Path) -> N
 def test_nonrecoverable_provider_failures_skip_uncached_finalizer(
     tmp_path, failure_kind
 ):
-    from mast_retrieval.rag import ProviderCallFailure
+    from mast_retrieval.provider_failure import ProviderCallFailure
 
     provider = _RecoveryProvider(worker_failure="transport")
     calls = []

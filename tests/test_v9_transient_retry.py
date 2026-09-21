@@ -7,7 +7,8 @@ import json
 import pytest
 
 from mast_retrieval.llm_cache import LLMResponseCache
-from mast_retrieval.rag import CostBudget, CostCapExceeded, ProviderCallFailure
+from mast_retrieval.provider_failure import ProviderCallFailure
+from mast_retrieval.rag import CostBudget, CostCapExceeded
 from test_budgeted_subresearcher_trial import RUNNER, _MemoryStore
 
 

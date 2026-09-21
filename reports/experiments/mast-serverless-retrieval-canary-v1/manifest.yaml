@@ -1,0 +1,37 @@
+schema: mast-serverless-retrieval-canary-v1
+date: 2026-09-20
+status: passed_with_cold_start_follow_up
+source_revision: b84db9965dfbf769f7b769172aa473e01b1893ae
+endpoint_id: 0qwhxnc618yehd
+endpoint_type: LOAD_BALANCER
+image: ghcr.io/npatta01/mast-retrieval-serverless:git-b84db99
+image_size_bytes: 9029161194
+gpu_pool: ADA_48_PRO
+observed_gpu: NVIDIA RTX 6000 Ada Generation
+network_volume_id: ibie4u6a4e
+corpus_release: sha256:426dda40585d07488bb7369fa03686f53f72179be681209009c3272974f73c1d
+query_sha256: 0fcf6ca9de336ef8fae86cd9e8d5c7fbf9e6ab60d386bb1e5a23110c75888e00
+result_count: 8
+workers:
+  min: 0
+  max: 5
+  idle_timeout_seconds: 600
+scaling:
+  type: REQUEST_COUNT
+  request_count: 1
+flashboot: true
+model_revisions:
+  embedding: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker: e61197ed45024b0ed8a2d74b80b4d909f1255473
+timings_ms:
+  first_search_external: 1906.012
+  first_search_service_total: 1676.932
+  first_search_retrieval: 366.979
+  first_search_rerank: 1309.021
+  repeated_search_external: 2647.631
+  repeated_search_service_total: 1381.870
+  repeated_search_retrieval: 107.543
+  repeated_search_rerank: 1273.418
+  first_read_external: 191.661
+  continuation_read_external: 135.730
+
