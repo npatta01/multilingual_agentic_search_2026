@@ -14,6 +14,27 @@ CANARY_CACHE_RETRY_TASK = Path(
 )
 BN_CONFIG = "luna-indic-embedding-bn.toml"
 BN_TASK = Path("configs/dstack/luna-indic-embedding-bn-v1.dstack.yml")
+TA_TE_TAIL_CONFIG = "luna-indic-embedding-ta-te-tail.toml"
+TA_TE_TAIL_TASK = Path(
+    "configs/dstack/luna-indic-embedding-ta-te-tail-v2.dstack.yml"
+)
+TA_TE_MISSING_QIDS = (
+    "te-553",
+    "te-560",
+    "te-58",
+    "te-582",
+    "te-618",
+    "te-679",
+    "te-684",
+    "te-720",
+    "te-798",
+    "te-865",
+    "te-894",
+    "te-942",
+    "te-943",
+    "te-963",
+    "te-968",
+)
 REMAINING_PARTITIONS = (
     ("gu-hi", ("gu", "hi")),
     ("kn-ml", ("kn", "ml")),
@@ -148,3 +169,20 @@ def test_remaining_production_partitions_cover_each_non_bengali_language_once() 
         covered_languages.extend(languages)
 
     assert tuple(covered_languages) == INDIC_LANGUAGES[1:]
+
+
+def test_ta_te_tail_retries_only_missing_cases_with_proven_large_request_budget() -> None:
+    config = _config(TA_TE_TAIL_CONFIG)
+    task = yaml.safe_load(TA_TE_TAIL_TASK.read_text(encoding="utf-8"))
+    env = task["env"]
+
+    _assert_unchanged_luna_contract(config)
+    assert config.queries.languages == ()
+    assert config.queries.qids == TA_TE_MISSING_QIDS
+    assert config.reader is not None
+    assert config.reader.request_byte_budget == 1_000_000
+    assert task["name"] == "mast-indic-embedding-luna-ta-te-tail-v2"
+    assert env["MAST_EXPECTED_QUERY_COUNT"] == 15
+    assert env["MAST_EXPECTED_LANGUAGES"] == "te"
+    assert env["MAST_VALIDATE_COMPLETE"] == "true"
+    assert env["MAST_RESUME_MAX_ATTEMPTS"] == 3
