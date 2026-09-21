@@ -111,6 +111,7 @@ def assemble(
     output_dir: Path,
     *,
     artifact_version: str = "v1",
+    track: str | None = None,
 ) -> dict[str, Any]:
     if not run_dirs:
         raise ValueError("at least one partition run directory is required")
@@ -128,22 +129,30 @@ def assemble(
                 raise ValueError(f"duplicate language across partitions: {language}")
             by_language[language] = payload
 
-    expected_union = set(TRACK_LANGUAGES["multilingual_queries"]) | set(
-        TRACK_LANGUAGES["indic_queries"]
-    )
-    if set(by_language) != expected_union:
-        raise ValueError("partition outputs do not cover the 21-language union")
-
-    tracks = {
-        "multilingual": TRACK_LANGUAGES["multilingual_queries"],
-        "indic": TRACK_LANGUAGES["indic_queries"],
-    }
+    if track is None:
+        expected_union = set(TRACK_LANGUAGES["multilingual_queries"]) | set(
+            TRACK_LANGUAGES["indic_queries"]
+        )
+        if set(by_language) != expected_union:
+            raise ValueError("partition outputs do not cover the 21-language union")
+        tracks = {
+            "multilingual": TRACK_LANGUAGES["multilingual_queries"],
+            "indic": TRACK_LANGUAGES["indic_queries"],
+        }
+    elif track == "indic":
+        if set(by_language) != set(TRACK_LANGUAGES["indic_queries"]):
+            raise ValueError("Indic mode requires exactly the nine Indic languages")
+        tracks = {"indic": TRACK_LANGUAGES["indic_queries"]}
+    else:
+        raise ValueError("track must be indic when explicitly selected")
     manifest_tracks: dict[str, Any] = {}
     for track, languages in tracks.items():
         members = {f"{language}.jsonl": by_language[language] for language in languages}
         archive = _deterministic_tar_gz(members)
         archive_name = (
-            f"mast-luna-reader-baseline-{track}-{artifact_version}.tar.gz"
+            f"mast-luna-reader-indic-embedding-{artifact_version}.tar.gz"
+            if track == "indic" and len(tracks) == 1
+            else f"mast-luna-reader-baseline-{track}-{artifact_version}.tar.gz"
         )
         _atomic_bytes(resolved_output / archive_name, archive)
         manifest_tracks[track] = {
@@ -175,11 +184,13 @@ def main() -> None:
     parser.add_argument("--run-dir", action="append", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--artifact-version", default="v1")
+    parser.add_argument("--track", choices=("indic",))
     args = parser.parse_args()
     manifest = assemble(
         args.run_dir,
         args.output_dir,
         artifact_version=args.artifact_version,
+        track=args.track,
     )
     print(
         json.dumps(
