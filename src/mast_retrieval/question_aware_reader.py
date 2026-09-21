@@ -234,6 +234,7 @@ class ReaderTransportFailure(RuntimeError):
         latency_seconds: float,
         validation_errors: tuple[str, ...],
         reason_code: str = "transport_error",
+        dispatched: bool = True,
     ) -> None:
         super().__init__(message)
         self.provider_calls = provider_calls
@@ -243,6 +244,7 @@ class ReaderTransportFailure(RuntimeError):
         self.latency_seconds = latency_seconds
         self.validation_errors = validation_errors
         self.reason_code = reason_code
+        self.dispatched = dispatched
 
 
 ProviderCall = Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]]
@@ -1072,10 +1074,13 @@ def generate_cached_reader(
                 exc.reported_cost_usd = reported_cost
                 raise
         try:
-            if budget is not None:
-                budget.record_call()
             raw, latency = provider_call(body)
         except RuntimeError as exc:
+            dispatched = getattr(exc, "dispatched", True) is True
+            if budget is not None and dispatched:
+                budget.record_call()
+                budget.charge_unknown(reservation)
+            provider_calls += int(dispatched)
             reason_code = getattr(exc, "reason_code", "transport_error")
             if not isinstance(reason_code, str) or not reason_code:
                 reason_code = "transport_error"
@@ -1088,7 +1093,10 @@ def generate_cached_reader(
                 latency_seconds=latency_seconds,
                 validation_errors=tuple(validation_errors),
                 reason_code=reason_code,
+                dispatched=dispatched,
             ) from exc
+        if budget is not None:
+            budget.record_call()
         provider_calls += 1
         try:
             usage = _usage(raw)
@@ -1104,6 +1112,7 @@ def generate_cached_reader(
                 latency_seconds=latency_seconds + float(latency),
                 validation_errors=tuple(validation_errors),
                 reason_code="invalid_usage",
+                dispatched=True,
             ) from None
         call_cost = float(usage["cost"])
         reported_cost += call_cost

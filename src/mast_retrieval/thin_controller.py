@@ -285,6 +285,20 @@ class ExpectedResearchInterruption(RuntimeError):
         self.reason_code = reason_code
 
 
+def _append_interruption_codes(target: list[str], values: object) -> None:
+    """Append unique, sanitized backend interruption codes in observation order."""
+
+    if not isinstance(values, (tuple, list)):
+        return
+    for code in values:
+        if (
+            isinstance(code, str)
+            and re.fullmatch(r"[a-z0-9_]{1,64}", code)
+            and code not in target
+        ):
+            target.append(code)
+
+
 class _InitialSearchInterrupted(ExpectedResearchInterruption):
     """Round-zero retrieval failed before the initial reader was invoked."""
 
@@ -635,6 +649,7 @@ class ThinResearchController:
             initial = self.run_initial(case, read_usage=read_usage)
         except (_InitialSearchInterrupted, _InitialReaderInterrupted) as exc:
             initial = InitialReport(case.qid, case.question_sha256, (), "")
+            initial_interruption_codes = [exc.reason_code]
             stop_reason = (
                 "initial_search_interrupted"
                 if isinstance(exc, _InitialSearchInterrupted)
@@ -642,8 +657,16 @@ class ThinResearchController:
             )
             try:
                 answer = self.finalizer.finalize(case, initial, (), stop_reason, None)
-            except (ExpectedResearchInterruption, TypeError, ValueError):
+            except ExpectedResearchInterruption as final_exc:
+                if final_exc.reason_code not in initial_interruption_codes:
+                    initial_interruption_codes.append(final_exc.reason_code)
                 answer = _minimal_final_answer(initial, [])
+            except (TypeError, ValueError):
+                answer = _minimal_final_answer(initial, [])
+            _append_interruption_codes(
+                initial_interruption_codes,
+                getattr(self.finalizer, "interruption_codes", ()),
+            )
             if not isinstance(answer, FinalAnswer) or not _well_formed_final_answer(
                 answer
             ):
@@ -662,7 +685,7 @@ class ThinResearchController:
                 reader_backend_calls=read_usage["backend_calls"],
                 worker_read_invocations=read_usage["worker_invocations"],
                 read_cache_hits=read_usage["cache_hits"],
-                interruption_codes=(exc.reason_code,),
+                interruption_codes=tuple(initial_interruption_codes),
             )
         reports: list[ResearchReport] = []
         searches = 1
@@ -877,8 +900,16 @@ class ThinResearchController:
                 final_stop_reason,
                 terminal_decision,
             )
-        except (ExpectedResearchInterruption, TypeError, ValueError):
+        except ExpectedResearchInterruption as exc:
+            if exc.reason_code not in interruption_codes:
+                interruption_codes.append(exc.reason_code)
             answer = _minimal_final_answer(initial, reports)
+        except (TypeError, ValueError):
+            answer = _minimal_final_answer(initial, reports)
+        _append_interruption_codes(
+            interruption_codes,
+            getattr(self.finalizer, "interruption_codes", ()),
+        )
         if not isinstance(answer, FinalAnswer) or not _well_formed_final_answer(answer):
             answer = _minimal_final_answer(initial, reports)
         known_quote_ids = {

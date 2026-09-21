@@ -8,6 +8,7 @@ import pytest
 
 from mast_retrieval.artifact_store import ArtifactValidationError
 from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.openrouter import OpenRouterCallFailure
 from mast_retrieval.question_aware_reader import (
     READER_MODEL,
     READER_PROVIDER,
@@ -251,6 +252,35 @@ def test_malformed_provider_usage_becomes_a_costed_typed_interruption() -> None:
     assert interrupted.value.provider_calls == 1
     assert budget.provider_calls == 1
     assert budget.spent_usd > 0
+
+
+def test_nondispatched_reader_failure_is_not_counted_or_charged() -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-config-failure-test")
+    budget = CostBudget(1.0)
+
+    def fail(_body: object) -> tuple[dict[str, object], float]:
+        raise OpenRouterCallFailure(
+            reason_code="configuration_error",
+            http_status=None,
+            elapsed_ms=0,
+            dispatched=False,
+            retryable=False,
+        )
+
+    with pytest.raises(ReaderTransportFailure) as interrupted:
+        generate_cached_reader(
+            source,
+            cache=cache,
+            provider_call=fail,
+            budget=budget,
+            reading_scope="packet",
+        )
+
+    assert interrupted.value.dispatched is False
+    assert interrupted.value.provider_calls == 0
+    assert budget.provider_calls == 0
+    assert budget.spent_usd == 0.0
 
 
 def test_repaired_generation_replays_without_repeating_invalid_provider_call() -> None:

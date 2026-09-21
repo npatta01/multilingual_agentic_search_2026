@@ -24,7 +24,6 @@ from mast_retrieval.question_aware_reader import (
     ReaderNeed,
     ReaderOutputInvalid,
     ReaderTransportFailure,
-    build_reader_request,
     generate_cached_reader,
 )
 from mast_retrieval.rag import (
@@ -111,11 +110,20 @@ def compact_prompt_context(values: Sequence[str], *, max_chars: int = 160) -> st
 class StructuredCallFailure(RuntimeError):
     """A structured worker call could not be dispatched within the budget."""
 
-    def __init__(self, message: str, *, reason_code: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason_code: str,
+        provider_calls: int = 0,
+        cost_usd: float = 0.0,
+    ) -> None:
         if not re.fullmatch(r"[a-z0-9_]{1,64}", reason_code):
             raise ValueError("structured failure reason code is invalid")
         super().__init__(message)
         self.reason_code = reason_code
+        self.provider_calls = provider_calls
+        self.cost_usd = cost_usd
 
 
 class _StructuredCacheRecord(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
@@ -247,11 +255,12 @@ def _structured_call(
             "structured call exceeds shared cost budget",
             reason_code="budget_exhausted",
         ) from exc
-    budget.record_call()
     try:
         raw, latency = provider_call(request)
     except (OSError, RuntimeError) as exc:
-        if getattr(exc, "dispatched", False) is True:
+        dispatched = getattr(exc, "dispatched", True) is True
+        if dispatched:
+            budget.record_call()
             budget.charge_unknown(reservation)
         provider_reason = getattr(exc, "reason_code", "transport_error")
         if not isinstance(provider_reason, str) or not re.fullmatch(
@@ -261,7 +270,10 @@ def _structured_call(
         raise StructuredCallFailure(
             "structured provider call failed",
             reason_code=f"provider_{provider_reason}",
+            provider_calls=int(dispatched),
+            cost_usd=reservation if dispatched else 0.0,
         ) from exc
+    budget.record_call()
     cost = _usage_cost(raw, reservation)
     try:
         budget.charge(cost, reserved_cost_usd=reservation)
@@ -452,41 +464,6 @@ def _local_section_context(source: str, exact_quote: str, *, radius: int = 240) 
     return source[start:end]
 
 
-def _reader_reservation(
-    bundle: EvidenceBundle, focused_need: ReaderNeed | None
-) -> float:
-    requests = (
-        build_reader_request(
-            bundle,
-            focused_need=focused_need,
-            model=PINNED_MODEL,
-            model_revision=PINNED_MODEL_REVISION,
-            provider=PINNED_PROVIDER,
-            max_tokens=READER_MAX_TOKENS,
-            reading_scope="packet",
-        ),
-        build_reader_request(
-            bundle,
-            focused_need=focused_need,
-            repair=True,
-            validation_errors=("reader_transport_failure",),
-            model=PINNED_MODEL,
-            model_revision=PINNED_MODEL_REVISION,
-            provider=PINNED_PROVIDER,
-            max_tokens=READER_MAX_TOKENS,
-            reading_scope="packet",
-        ),
-    )
-    return max(
-        safe_max_request_cost_usd(
-            request,
-            input_price_usd_per_million=0.20,
-            output_price_usd_per_million=1.20,
-        )
-        for request in requests
-    )
-
-
 class CachedLunaReaderBackend(ReaderBackend):
     """Keep source bytes inside the existing cached reader boundary."""
 
@@ -514,7 +491,6 @@ class CachedLunaReaderBackend(ReaderBackend):
         focused_question: str | None,
     ) -> tuple[tuple[QuoteRecord, ...], tuple[ReaderNeed, ...]]:
         bundle = build_reader_bundle(case, result)
-        starting_provider_calls = self.budget.provider_calls
         focused_need = None
         if focused_question is not None:
             focused_need = ReaderNeed(
@@ -538,17 +514,7 @@ class CachedLunaReaderBackend(ReaderBackend):
                 defer_l2_publication=True,
             )
         except ReaderTransportFailure as exc:
-            dispatched_failures = max(
-                0,
-                self.budget.provider_calls
-                - starting_provider_calls
-                - exc.provider_calls,
-            )
-            if dispatched_failures:
-                reservation = _reader_reservation(bundle, focused_need)
-                for _ in range(dispatched_failures):
-                    self.budget.charge_unknown(reservation)
-            self.provider_calls += exc.provider_calls + dispatched_failures
+            self.provider_calls += exc.provider_calls
             self.cost_usd += exc.reported_cost_usd
             raise ExpectedResearchInterruption(
                 "document reader transport failed",
@@ -1379,6 +1345,8 @@ class LunaFinalizerBackend:
             )
         except StructuredCallFailure as exc:
             self.interruption_codes.append(exc.reason_code)
+            self.provider_calls += exc.provider_calls
+            self.cost_usd += exc.cost_usd
             return FinalAnswer(
                 answer=fallback.answer,
                 citation_ids=(),
@@ -1414,9 +1382,14 @@ class LunaFinalizerBackend:
                     fallback=fallback,
                     provider_call=self.provider_call,
                 )
-            except StructuredCallFailure:
-                repair = StructuredCallResult(
-                    fallback, False, 0, 0.0, True, repair_body
+            except StructuredCallFailure as exc:
+                self.interruption_codes.append(exc.reason_code)
+                self.provider_calls += result.provider_calls + exc.provider_calls
+                self.cost_usd += result.cost_usd + exc.cost_usd
+                return FinalAnswer(
+                    answer=fallback.answer,
+                    citation_ids=(),
+                    uncertainty=fallback.uncertainty,
                 )
             result = StructuredCallResult(
                 repair.payload,

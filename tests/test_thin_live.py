@@ -479,6 +479,62 @@ def test_finalizer_transport_failure_is_not_counted_as_schema_failure() -> None:
     assert answer.answer.startswith("Best-effort answer unavailable")
 
 
+def test_finalizer_repair_transport_failure_preserves_first_call_and_reason() -> None:
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    calls = 0
+
+    def provider(_body: object) -> tuple[dict[str, object], float]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {
+                "model": "openai/gpt-5.6-luna-20260709",
+                "provider": "OpenAI",
+                "usage": {"cost": 0.0001},
+                "choices": [{"message": {"content": "not-json"}}],
+            }, 0.01
+        raise OpenRouterCallFailure(
+            reason_code="timeout",
+            http_status=None,
+            elapsed_ms=1,
+            dispatched=True,
+            retryable=True,
+        )
+
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    case = CaseIdentity.from_text(qid="ru-10", language="ru", question="native")
+    finalizer = LunaFinalizerBackend(
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    answer = finalizer.finalize(
+        case,
+        InitialReport(case.qid, case.question_sha256, (), ""),
+        (),
+        "lead_finalized",
+    )
+
+    assert calls == 2
+    assert finalizer.provider_calls == 2
+    assert finalizer.validation_failures == 1
+    assert finalizer.interruption_codes == ["provider_timeout"]
+    assert answer.answer.startswith("Best-effort answer unavailable")
+
+
 def test_public_transport_imports_without_rag_provider_failure() -> None:
     """The RAG module must not be a transport import seam."""
 

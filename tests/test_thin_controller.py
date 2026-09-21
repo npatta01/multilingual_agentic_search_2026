@@ -235,6 +235,7 @@ class RecordingFinalizer:
         self.return_empty = False
         self.citation_ids: tuple[str, ...] = ()
         self.uncertainty = "uncertain"
+        self.interruption_codes: list[str] = []
 
     def finalize(
         self,
@@ -250,7 +251,9 @@ class RecordingFinalizer:
         self.stop_reasons.append(stop_reason)
         self.lead_decisions.append(lead_decision)
         if self.raise_expected:
-            raise ExpectedResearchInterruption("expected finalizer interruption")
+            raise ExpectedResearchInterruption(
+                "expected finalizer interruption", reason_code="finalizer_timeout"
+            )
         if self.return_invalid:
             return object()  # type: ignore[return-value]
         if self.return_empty:
@@ -630,6 +633,19 @@ def test_expected_finalizer_interruption_returns_minimal_answer() -> None:
 
     assert result.answer.answer.startswith("Best-effort")
     assert "Final English synthesis was unavailable" in result.answer.uncertainty
+    assert result.interruption_codes == ("finalizer_timeout",)
+
+
+def test_finalizer_backend_interruption_codes_are_persisted() -> None:
+    harness = make_harness()
+    harness.finalizer.interruption_codes.append("provider_timeout")
+
+    result = harness.controller.run(harness.case)
+
+    assert result.interruption_codes == ("provider_timeout",)
+    assert sanitized_run_record(result)["interruption_codes"] == [
+        "provider_timeout"
+    ]
 
 
 def test_empty_finalizer_fields_return_minimal_answer() -> None:
@@ -938,9 +954,12 @@ def test_initial_reader_interruption_returns_terminal_best_effort_result() -> No
     harness = make_harness()
 
     def interrupt_initial(*_args: object, **_kwargs: object) -> InitialReport:
-        raise ExpectedResearchInterruption("reader unavailable")
+        raise ExpectedResearchInterruption(
+            "reader unavailable", reason_code="reader_timeout"
+        )
 
     harness.reader.read_initial = interrupt_initial  # type: ignore[method-assign]
+    harness.finalizer.interruption_codes.append("provider_timeout")
 
     result = harness.controller.run(harness.case)
 
@@ -948,6 +967,7 @@ def test_initial_reader_interruption_returns_terminal_best_effort_result() -> No
     assert result.searches == 1
     assert result.reports == ()
     assert harness.finalizer.calls == 1
+    assert result.interruption_codes == ("reader_timeout", "provider_timeout")
 
 
 def test_initial_search_interruption_is_not_mislabeled_as_reader_failure() -> None:
