@@ -138,7 +138,17 @@ decision:
   evidence: All 1,050 rows are structurally valid. Valid reader audits record an unresolved evidence need for 653 cases, while 181 invalid-reader cases have no valid needs assessment; the next arm should test targeted retrieval on these diagnostic groups before scaling.
 
 privacy:
-  plaintext_queries_committed: false
-  raw_document_text_committed: false
-  provider_responses_committed: false
-  generated_answers_committed: false
+  run_artifacts_committed_at_experiment_close:
+    plaintext_queries: false
+    raw_document_text: false
+    provider_responses: false
+    generated_answers: false
+  authorized_submission_snapshot:
+    tracked: true
+    path: submissions/mast-2026/luna-reader-baseline-v1-artifact-v2
+    contains_plaintext_queries: true
+    contains_generated_answers: true
+    contains_retrieval_traces: true
+    contains_raw_document_text: false
+    contains_provider_responses: false
+    authorization_scope: private_repository_submission_snapshot
