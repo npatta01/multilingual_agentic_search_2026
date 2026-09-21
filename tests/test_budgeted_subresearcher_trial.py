@@ -15,9 +15,7 @@ from mast_retrieval.rag import CostBudget, CostCapExceeded
 from mast_retrieval.subresearch import SubresearcherLimits
 from mast_retrieval.types import Passage
 
-RUNNER_PATH = (
-    Path(__file__).parents[1] / "scripts/run_budgeted_subresearcher_trial.py"
-)
+RUNNER_PATH = Path(__file__).parents[1] / "scripts/run_budgeted_subresearcher_trial.py"
 SPEC = importlib.util.spec_from_file_location(
     "budgeted_subresearcher_runner", RUNNER_PATH
 )
@@ -155,9 +153,7 @@ def _make_prior_run(
                                 "claim": "The named support was the Moon Award.",
                                 "exact_quote": "Moon Award",
                                 "passage_id": "P-DOC",
-                                "passage_text_sha256": _sha256_text(
-                                    document_only_text
-                                ),
+                                "passage_text_sha256": _sha256_text(document_only_text),
                                 "requirement_ids": ["R1"],
                             }
                         ],
@@ -201,18 +197,14 @@ def _make_prior_run(
                             "doc_rank": 1,
                             "docid": "D1",
                             "passages": [
-                                _passage(
-                                    "P1", "D1", 0, "candidate A paper context"
-                                )
+                                _passage("P1", "D1", 0, "candidate A paper context")
                             ],
                         },
                         {
                             "doc_rank": 2,
                             "docid": "D2",
                             "passages": [
-                                _passage(
-                                    "P-DOC", "D2", 0, document_only_text
-                                )
+                                _passage("P-DOC", "D2", 0, document_only_text)
                             ],
                         },
                     ],
@@ -220,11 +212,7 @@ def _make_prior_run(
             ],
         },
     )
-    p2_text = (
-        "conflicting content"
-        if conflicting_passage
-        else funded_text
-    )
+    p2_text = "conflicting content" if conflicting_passage else funded_text
     _round(
         root,
         2,
@@ -430,7 +418,7 @@ def test_coordinated_answer_requires_an_llm_selected_ledger_citation() -> None:
         )
 
 
-def test_coordinator_repairs_final_citations_outside_the_ledger(
+def test_coordinator_stops_after_repeated_final_citations_outside_the_ledger(
     tmp_path: Path,
 ) -> None:
     base = _runtime_pool()
@@ -457,6 +445,8 @@ def test_coordinator_repairs_final_citations_outside_the_ledger(
     final_outside_ledger = {
         "answer": "The conflicting record prevents a reliable answer.",
         "cited_fact_ids": ["D0F2"],
+        "candidate_handles": ["candidate-a"],
+        "answer_candidate_handle": "candidate-a",
     }
     provider = _OrderedProvider(
         [
@@ -468,8 +458,14 @@ def test_coordinator_repairs_final_citations_outside_the_ledger(
                         "need": "Find the funding award.",
                         "status": "partial",
                         "support_fact_ids": ["D0F1"],
-                        "contradictions": [
-                            "A conflicting funding record remains unresolved."
+                        "contradictions": [],
+                        "candidate_dispositions": [
+                            {
+                                "candidate_handle": "candidate-a",
+                                "disposition": "support",
+                                "fact_ids": ["D0F1"],
+                                "relationship_ids": [],
+                            }
                         ],
                     }
                 ],
@@ -486,14 +482,15 @@ def test_coordinator_repairs_final_citations_outside_the_ledger(
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
-        cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
     )
 
-    assert result.answer.answer == (
-        "The available evidence only partially supports a reliable answer."
-    )
+    assert result.stop_reason == "ProviderResponseError"
+    assert result.answer.answer == "Insufficient evidence."
+    assert result.answer.answer_kind == "insufficient_evidence"
+    assert RUNNER.summarize_coordinated_trial(result)["status"] == "stopped"
     assert result.answer.evidence_status == "partial"
-    assert result.answer.cited_fact_ids == ("D0F1",)
+    assert result.answer.cited_fact_ids == ()
     assert result.usage.provider_calls == 3
 
 
@@ -517,9 +514,7 @@ class _OrderedProvider:
                     "completion_tokens": 20,
                     "cost": 0.001,
                 },
-                "choices": [
-                    {"message": {"content": json.dumps(payload)}}
-                ],
+                "choices": [{"message": {"content": json.dumps(payload)}}],
             },
             0.01,
         )
@@ -560,9 +555,7 @@ def _runtime_pool() -> object:
                 requirement_ids=("R1",),
             ),
         ),
-        original_requirements=(
-            OriginalRequirement("R1", "Find the funding award."),
-        ),
+        original_requirements=(OriginalRequirement("R1", "Find the funding award."),),
     )
 
 
@@ -570,18 +563,23 @@ def _extraction(
     fact_id: str | None,
     claim: str = "",
     quote: str = "",
+    *,
+    candidate_handle: str | None = None,
+    candidate_disposition: str | None = None,
 ) -> dict[str, object]:
     facts: list[dict[str, object]] = []
     if fact_id is not None:
-        facts.append(
-            {
-                "fact_id": fact_id,
-                "claim": claim,
-                "exact_quote": quote,
-                "passage_handle": "P1",
-                "requirement_ids": ["R1"],
-            }
-        )
+        candidate_handle = candidate_handle or "candidate-a"
+        fact = {
+            "fact_id": fact_id,
+            "claim": claim,
+            "exact_quote": quote,
+            "passage_handle": "P1",
+            "requirement_ids": ["R1"],
+        }
+        fact["candidate_handle"] = candidate_handle
+        fact["candidate_disposition"] = candidate_disposition or "support"
+        facts.append(fact)
     return {"facts": facts, "requirement_updates": []}
 
 
@@ -593,7 +591,12 @@ def _progress_payloads() -> list[dict[str, object]]:
             "need": "Find direct evidence naming the funding award.",
             "initial_query": "alpha proof funding award",
         },
-        _extraction("F1", "Candidate A has supporting evidence.", "Alpha proof"),
+        _extraction(
+            "F1",
+            "Candidate A has supporting evidence.",
+            "Alpha proof",
+            candidate_handle="candidate-a",
+        ),
         {
             "status": "partial",
             "relevant_fact_ids": ["A1S1D1F1"],
@@ -602,8 +605,20 @@ def _progress_payloads() -> list[dict[str, object]]:
             "remaining_gap": "The award name still needs direct support.",
             "next_query": "beta evidence award",
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S1D1F1"],
+                }
+            ],
         },
-        _extraction("F1", "The evidence narrows the award.", "Beta evidence"),
+        _extraction(
+            "F1",
+            "The evidence narrows the award.",
+            "Beta evidence",
+            candidate_handle="candidate-a",
+        ),
         {
             "status": "partial",
             "relevant_fact_ids": [],
@@ -615,8 +630,14 @@ def _progress_payloads() -> list[dict[str, object]]:
                 "Search one grounded the candidate and this query targets the "
                 "remaining name directly."
             ),
+            "candidate_dispositions": [],
         },
-        _extraction("F1", "The award is the Moon Award.", "Moon Award"),
+        _extraction(
+            "F1",
+            "The award is the Moon Award.",
+            "Moon Award",
+            candidate_handle="candidate-a",
+        ),
         {
             "status": "supported",
             "relevant_fact_ids": ["A1S3D1F1"],
@@ -625,6 +646,13 @@ def _progress_payloads() -> list[dict[str, object]]:
             "remaining_gap": "",
             "next_query": None,
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S3D1F1"],
+                }
+            ],
         },
         {
             "status": "supported",
@@ -634,12 +662,22 @@ def _progress_payloads() -> list[dict[str, object]]:
             "contradictions": [],
             "remaining_gap": None,
             "suggested_next_investigation": None,
+            "candidate_fact_ids": ["A1S1D1F1", "A1S3D1F1"],
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S1D1F1", "A1S3D1F1"],
+                }
+            ],
         },
         {
             "answer": "Moon Award",
             "evidence_status": "supported",
             "cited_fact_ids": ["A1S3D1F1"],
             "unresolved": [],
+            "candidate_handles": ["candidate-a"],
+            "answer_candidate_handle": "candidate-a",
         },
     ]
 
@@ -720,12 +758,49 @@ def test_run_qid_reflects_each_round_and_unlocks_grounded_third_search(
     assert len(list((tmp_path / "run").glob("search-*/reflection.json"))) == 3
 
 
+def test_run_qid_packet_only_skips_final_answer_and_answer_checkpoint(
+    tmp_path: Path,
+) -> None:
+    provider = _OrderedProvider(_progress_payloads()[:-1])
+    run_dir = tmp_path / "run"
+
+    result = run_qid(
+        _runtime_pool(),
+        run_dir=run_dir,
+        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
+        provider_call=provider,
+        cost_budget=CostBudget(0.10),
+        limits=SubresearcherLimits(3, 1, 3),
+        generate_answer=False,
+    )
+
+    assert result.answer is None
+    assert result.answer_evidence_sha256 is None
+    assert result.packet_evidence_sha256
+    assert result.usage.provider_calls == 8
+    assert (run_dir / "evidence-packet.json").is_file()
+    assert not (run_dir / "answer.json").exists()
+    summary = json.loads((run_dir / "result-summary.json").read_text())
+    assert summary["answer_evidence_sha256"] is None
+    assert summary["packet_evidence_sha256"] == result.packet_evidence_sha256
+    assert summary["evidence_status"] is None
+
+
 def test_run_qid_retries_supported_packet_that_retains_a_contradiction(
     tmp_path: Path,
 ) -> None:
     invalid_packet = {
         "status": "supported",
         "accepted_fact_ids": ["A1S1D1F1"],
+        "candidate_fact_ids": ["A1S1D1F1"],
+        "candidate_dispositions": [
+            {
+                "candidate_handle": "candidate-a",
+                "disposition": "support",
+                "fact_ids": ["A1S1D1F1"],
+                "relationship_ids": [],
+            }
+        ],
         "candidate_updates": [],
         "candidate_rejections": [],
         "contradictions": ["A conflicting source remains unresolved."],
@@ -751,13 +826,28 @@ def test_run_qid_retries_supported_packet_that_retains_a_contradiction(
                 "Alpha proof",
             ),
             {
-                "status": "supported",
+                "status": "partial",
                 "relevant_fact_ids": ["A1S1D1F1"],
                 "candidate_updates": [],
-                "contradictions": [],
-                "remaining_gap": "",
+                "contradictions": ["A conflicting source remains unresolved."],
+                "source_conflicts": [
+                    {
+                        "fact_id_a": "A1S1D1F1",
+                        "fact_id_b": "D0F1",
+                        "description": "A conflicting source remains unresolved.",
+                    }
+                ],
+                "remaining_gap": "Resolve the conflicting source.",
                 "next_query": None,
                 "closing_search_justification": None,
+                "candidate_dispositions": [
+                    {
+                        "candidate_handle": "candidate-a",
+                        "disposition": "support",
+                        "fact_ids": ["A1S1D1F1"],
+                        "relationship_ids": [],
+                    }
+                ],
             },
             invalid_packet,
             valid_packet,
@@ -766,6 +856,8 @@ def test_run_qid_retries_supported_packet_that_retains_a_contradiction(
                 "evidence_status": "partial",
                 "cited_fact_ids": ["A1S1D1F1"],
                 "unresolved": ["Resolve the conflicting source."],
+                "candidate_handles": ["candidate-a"],
+                "answer_candidate_handle": "candidate-a",
             },
         ]
     )
@@ -781,15 +873,14 @@ def test_run_qid_retries_supported_packet_that_retains_a_contradiction(
     )
 
     assert result.packet.status == "partial"
-    assert result.packet.contradictions == (
-        "A conflicting source remains unresolved.",
-    )
+    assert result.packet.contradictions == ("A conflicting source remains unresolved.",)
     assert len(provider.requests) == 6
     assert [
         request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         for request in provider.requests
     ].count("evidence_packet") == 2
-    assert len(store.objects) == 5
+    # Five complete response records plus the informed-retry repair index.
+    assert len(store.objects) == 6
 
 
 def test_run_qid_uses_injected_searcher_for_each_reflected_query(
@@ -911,25 +1002,22 @@ def test_raw_document_text_is_seen_only_by_its_extraction_call(tmp_path: Path) -
             "Beta evidence narrows",
             "Gamma proof names",
         )
-        assert all(
-            term not in "".join(prompts_by_name[name])
-            for term in raw_phrases
-        )
+        assert all(term not in "".join(prompts_by_name[name]) for term in raw_phrases)
     packet_request = next(
         request
         for request in provider.requests
         if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         == "evidence_packet"
     )
-    assert packet_request["max_tokens"] == 3_200
+    assert packet_request["max_tokens"] == 8_192
     final_request = next(
         request
         for request in provider.requests
         if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         == "final_answer"
     )
-    assert final_request["max_tokens"] == 2_000
-    assert final_request["reasoning"] == {"effort": "low"}
+    assert final_request["max_tokens"] == 8_192
+    assert final_request["reasoning"] == {"effort": "medium"}
 
 
 def test_candidate_restatement_stops_after_second_search(tmp_path: Path) -> None:
@@ -959,6 +1047,25 @@ def test_candidate_restatement_stops_after_second_search(tmp_path: Path) -> None
     )
 
 
+def _conflicting_award_pool():
+    pool = _runtime_pool()
+    facts = (
+        replace(
+            pool.original_facts[0],
+            claim="The paper was funded by Moon Award.",
+            exact_quote="Moon Award",
+        ),
+        OriginalFact(
+            "D0F2",
+            "The same paper was funded by Star Award instead.",
+            "Star Award",
+            "P00",
+            ("R1",),
+        ),
+    )
+    return replace(pool, original_facts=facts, original_fact_ids=("D0F1", "D0F2"))
+
+
 def test_supported_reflection_with_contradiction_is_retried_before_stopping(
     tmp_path: Path,
 ) -> None:
@@ -985,18 +1092,48 @@ def test_supported_reflection_with_contradiction_is_retried_before_stopping(
             "relevant_fact_ids": ["A1S2D1F1"],
             "candidate_updates": [],
             "contradictions": ["Two sources name different awards."],
+            "source_conflicts": [
+                {
+                    "fact_id_a": "D0F1",
+                    "fact_id_b": "D0F2",
+                    "description": "Two sources name different awards.",
+                }
+            ],
             "remaining_gap": "Resolve which award is correct.",
             "next_query": None,
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S2D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
             "status": "contradicted",
             "relevant_fact_ids": ["A1S2D1F1"],
             "candidate_updates": [],
             "contradictions": ["Two sources name different awards."],
+            "source_conflicts": [
+                {
+                    "fact_id_a": "D0F1",
+                    "fact_id_b": "D0F2",
+                    "description": "Two sources name different awards.",
+                }
+            ],
             "remaining_gap": "Resolve which award is correct.",
             "next_query": "gamma proof Moon Award",
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "uncertain",
+                    "fact_ids": ["A1S2D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         _extraction("F1", "The award is the Moon Award.", "Moon Award"),
         {
@@ -1007,27 +1144,48 @@ def test_supported_reflection_with_contradiction_is_retried_before_stopping(
             "remaining_gap": "",
             "next_query": None,
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S3D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
-            "status": "supported",
+            "status": "partial",
             "accepted_fact_ids": ["A1S3D1F1"],
             "candidate_updates": [],
             "candidate_rejections": [],
-            "contradictions": [],
-            "remaining_gap": None,
+            "contradictions": ["Two sources name different awards."],
+            "remaining_gap": (
+                "The earlier source conflict has not been explicitly resolved."
+            ),
             "suggested_next_investigation": None,
+            "candidate_fact_ids": ["A1S3D1F1"],
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S3D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
-            "answer": "Moon Award",
-            "evidence_status": "supported",
+            "answer": "Tentative: Moon Award",
+            "evidence_status": "partial",
             "cited_fact_ids": ["A1S3D1F1"],
-            "unresolved": [],
+            "unresolved": ["The source conflict remains unresolved."],
+            "candidate_handles": ["candidate-a"],
+            "answer_candidate_handle": "candidate-a",
         },
     ]
     provider = _OrderedProvider(payloads)
 
     result = run_qid(
-        _runtime_pool(),
+        _conflicting_award_pool(),
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
@@ -1036,7 +1194,8 @@ def test_supported_reflection_with_contradiction_is_retried_before_stopping(
     )
 
     assert result.packet.usage.searches == 3
-    assert result.packet.status == "supported"
+    assert result.packet.status == "partial"
+    assert result.packet.contradictions == ("Two sources name different awards.",)
     assert [
         request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         for request in provider.requests
@@ -1060,6 +1219,9 @@ def test_repeated_contradiction_does_not_unlock_third_search(
             "relevant_fact_ids": [],
             "candidate_updates": [],
             "contradictions": [repeated],
+            "source_conflicts": [
+                {"fact_id_a": "D0F1", "fact_id_b": "D0F2", "description": repeated}
+            ],
             "remaining_gap": "Resolve the conflicting award names.",
             "next_query": "beta evidence award",
             "closing_search_justification": None,
@@ -1070,6 +1232,9 @@ def test_repeated_contradiction_does_not_unlock_third_search(
             "relevant_fact_ids": [],
             "candidate_updates": [],
             "contradictions": [repeated],
+            "source_conflicts": [
+                {"fact_id_a": "D0F1", "fact_id_b": "D0F2", "description": repeated}
+            ],
             "remaining_gap": "The same conflict remains unresolved.",
             "next_query": "gamma proof Moon Award",
             "closing_search_justification": None,
@@ -1084,7 +1249,7 @@ def test_repeated_contradiction_does_not_unlock_third_search(
     provider = _OrderedProvider(payloads)
 
     result = run_qid(
-        _runtime_pool(),
+        _conflicting_award_pool(),
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
@@ -1297,7 +1462,7 @@ def test_domain_invalid_structured_response_is_not_cached() -> None:
     def reject(_payload: object) -> None:
         raise ValueError("domain rejected payload")
 
-    with pytest.raises(ValueError, match="domain rejected"):
+    with pytest.raises(RUNNER.ProviderResponseError, match="domain-invalid"):
         RUNNER._structured_call(
             response_name="final_answer",
             response_type=RUNNER.FinalAnswerPayload,
@@ -1351,10 +1516,11 @@ def test_domain_invalid_structured_response_can_be_repaired() -> None:
 
     assert result.payload.evidence_status == "partial"
     assert result.provider_calls == 2
-    assert len(store.objects) == 1
+    # The repaired response and its deterministic repair index are cached.
+    assert len(store.objects) == 2
 
 
-def test_domain_fallback_is_validated_and_cached_after_retry_exhaustion() -> None:
+def test_domain_fallback_is_validated_and_not_cached_after_retry_exhaustion() -> None:
     store = _MemoryStore()
     cache = LLMResponseCache(store, namespace="test-v1")
     invalid = {
@@ -1391,7 +1557,7 @@ def test_domain_fallback_is_validated_and_cached_after_retry_exhaustion() -> Non
 
     assert result.payload.evidence_status == "partial"
     assert result.provider_calls == 2
-    assert len(store.objects) == 1
+    assert len(store.objects) == 0
 
 
 def test_truncated_structured_response_retries_with_larger_budget() -> None:
@@ -1514,7 +1680,7 @@ def test_schema_fallback_is_validated_after_two_truncated_responses() -> None:
     assert result.payload == fallback
     assert result.provider_calls == 2
     assert len(requests) == 2
-    assert len(store.objects) == 1
+    assert len(store.objects) == 0
 
 
 def test_non_text_structured_content_uses_bounded_retry() -> None:
@@ -1563,7 +1729,7 @@ def test_non_text_structured_content_uses_bounded_retry() -> None:
     assert len(store.objects) == 1
 
 
-def test_assignment_query_length_is_an_llm_choice() -> None:
+def test_assignment_query_length_enforces_focused_bound() -> None:
     pool = _runtime_pool()
     query = " ".join(f"anchor{index}" for index in range(40))
     plan = RUNNER.AssignmentPlan(
@@ -1573,9 +1739,8 @@ def test_assignment_query_length_is_an_llm_choice() -> None:
         initial_query=query,
     )
 
-    validated = RUNNER._validate_assignment(plan, pool)
-
-    assert validated.initial_query == query
+    with pytest.raises(ValueError, match="3 to 24 words"):
+        RUNNER._validate_assignment(plan, pool)
 
 
 def test_generic_research_prompts_reconcile_evidence_and_focus_followups() -> None:
@@ -1650,6 +1815,14 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
             "remaining_gap": "",
             "next_query": None,
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S1D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
             "status": "supported",
@@ -1659,12 +1832,15 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
             "contradictions": [],
             "remaining_gap": None,
             "suggested_next_investigation": None,
-        },
-        {
-            "answer": "Moon Award",
-            "evidence_status": "supported",
-            "cited_fact_ids": ["A1S1D1F1"],
-            "unresolved": [],
+            "candidate_fact_ids": ["A1S1D1F1"],
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A1S1D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
             "decision": "delegate",
@@ -1675,6 +1851,14 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
                     "status": "supported",
                     "support_fact_ids": ["A1S1D1F1"],
                     "contradictions": [],
+                    "candidate_dispositions": [
+                        {
+                            "candidate_handle": "candidate-a",
+                            "disposition": "support",
+                            "fact_ids": ["A1S1D1F1"],
+                            "relationship_ids": [],
+                        }
+                    ],
                 },
                 {
                     "requirement_id": "R2",
@@ -1712,6 +1896,14 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
             "remaining_gap": "",
             "next_query": None,
             "closing_search_justification": None,
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A2S1D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
             "status": "supported",
@@ -1721,12 +1913,15 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
             "contradictions": [],
             "remaining_gap": None,
             "suggested_next_investigation": None,
-        },
-        {
-            "answer": "2020",
-            "evidence_status": "supported",
-            "cited_fact_ids": ["A2S1D1F1"],
-            "unresolved": [],
+            "candidate_fact_ids": ["A2S1D1F1"],
+            "candidate_dispositions": [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": ["A2S1D1F1"],
+                    "relationship_ids": [],
+                }
+            ],
         },
         {
             "decision": "finalize",
@@ -1744,14 +1939,31 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
                     "status": "supported",
                     "support_fact_ids": ["A2S1D1F1"],
                     "contradictions": [],
+                    "candidate_dispositions": [
+                        {
+                            "candidate_handle": "candidate-a",
+                            "disposition": "support",
+                            "fact_ids": ["A2S1D1F1"],
+                            "relationship_ids": [],
+                        }
+                    ],
                 },
             ],
             "assignment": None,
             "rationale": "Both delegated needs now have grounded evidence.",
         },
         {
-            "answer": "The paper was funded by the Moon Award in 2020.",
+            "answer": "Alpha proof",
             "cited_fact_ids": ["A1S1D1F1", "A2S1D1F1"],
+            "candidate_handles": ["candidate-a"],
+            "answer_candidate_handle": "candidate-a",
+        },
+        {
+            "value_support": "supported",
+            "identity_support": "supported",
+            "premise_fact_ids": ["A1S1D1F1", "A2S1D1F1"],
+            "assumptions": [],
+            "rationale": "Source premises establish the value and candidate.",
         },
     ]
     provider = _OrderedProvider(payloads)
@@ -1761,7 +1973,7 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
-        cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
         local_limits=SubresearcherLimits(1, 1, 1),
     )
 
@@ -1771,18 +1983,14 @@ def test_coordinator_reassesses_sequentially_after_each_worker(
     assert result.subresearchers == 2
     assert result.usage.searches == 2
     assert result.usage.documents == 2
-    assert result.usage.provider_calls == 12
+    assert result.usage.provider_calls == 11
     assert len(result.accepted_facts) == 2
     assert [row.status for row in result.requirement_ledger] == [
         "supported",
         "supported",
     ]
-    assert (
-        tmp_path / "run/step-02/requirement-ledger-after-worker.json"
-    ).is_file()
-    assert {
-        packet.assignment_id for packet in result.packets
-    } == {"A1", "A2"}
+    assert (tmp_path / "run/step-02/requirement-ledger-after-worker.json").is_file()
+    assert {packet.assignment_id for packet in result.packets} == {"A1", "A2"}
     assert len(list((tmp_path / "run").glob("step-*/plan.json"))) == 3
 
 
@@ -1818,12 +2026,6 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
             "closing_search_justification": None,
         },
         {
-            "answer": "Moon Award",
-            "evidence_status": "best_effort",
-            "cited_fact_ids": [],
-            "unresolved": ["The award remains unsupported."],
-        },
-        {
             "decision": "finalize",
             "requirements": [
                 {
@@ -1840,6 +2042,7 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
         {
             "answer": "Moon Award",
             "cited_fact_ids": [],
+            "answer_kind": "insufficient_evidence",
         },
     ]
     provider = _OrderedProvider(payloads)
@@ -1849,7 +2052,7 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
-        cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
         local_limits=SubresearcherLimits(1, 1, 1),
     )
 
@@ -1865,7 +2068,10 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
     assert result.accepted_facts == ()
     assert result.answer.evidence_status == "best_effort"
     assert result.answer.cited_fact_ids == ()
-    assert result.answer.unresolved == ("R1: Find the funding award.",)
+    assert result.answer.unresolved == (
+        "R1: Find the funding award.",
+        "The requested answer remains unresolved.",
+    )
     assert all(
         request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         != "evidence_packet"
@@ -1873,7 +2079,7 @@ def test_coordinator_reassesses_once_after_zero_progress(tmp_path: Path) -> None
     )
 
 
-def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
+def test_coordinator_explores_untried_needs_then_stops_zero_yield(
     tmp_path: Path,
 ) -> None:
     requirements = [
@@ -1909,24 +2115,27 @@ def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
         "next_query": None,
         "closing_search_justification": None,
     }
-    worker_final = {
-        "answer": "No grounded result.",
-        "evidence_status": "best_effort",
-        "cited_fact_ids": [],
-        "unresolved": ["The assigned evidence remains missing."],
-    }
     payloads = [
         delegate(1),
         _extraction(None),
         zero_reflection,
-        worker_final,
         delegate(2),
         _extraction(None),
         zero_reflection,
-        worker_final,
         delegate(3),
-        delegate(3),
-        {"answer": "No grounded result.", "cited_fact_ids": []},
+        _extraction(None),
+        zero_reflection,
+        {
+            "decision": "finalize",
+            "requirements": requirements,
+            "assignment": None,
+            "rationale": "All avenues exhausted.",
+        },
+        {
+            "answer": "No grounded result.",
+            "cited_fact_ids": [],
+            "answer_kind": "insufficient_evidence",
+        },
     ]
     provider = _OrderedProvider(payloads)
     pool = replace(
@@ -1942,7 +2151,7 @@ def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
-        cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
         local_limits=SubresearcherLimits(1, 1, 1),
     )
 
@@ -1952,25 +2161,26 @@ def test_coordinator_stops_after_two_consecutive_zero_yield_workers(
         if request["response_format"]["json_schema"]["name"]  # type: ignore[index]
         == "coordinator_plan_v2"
     ]
-    final_coordinator_prompt = coordinator_calls[-2]["messages"][-1]["content"]
+    final_coordinator_prompt = coordinator_calls[-1]["messages"][-1]["content"]
     assert '"delegation_allowed":false' in final_coordinator_prompt
     assert '"question_level_no_progress_stop_reached":true' in (
         final_coordinator_prompt
     )
-    assert result.coordinator_steps == 3
-    assert result.subresearchers == 2
-    assert result.usage.searches == 2
-    assert result.usage.documents == 2
-    assert sum(
-        request["response_format"]["json_schema"]["name"]  # type: ignore[index]
-        == "document_extraction"
-        for request in provider.requests
-    ) == 2
+    assert result.coordinator_steps == 4
+    assert result.subresearchers == 3
+    assert result.usage.searches == 3
+    assert result.usage.documents == 3
+    assert (
+        sum(
+            request["response_format"]["json_schema"]["name"]  # type: ignore[index]
+            == "document_extraction"
+            for request in provider.requests
+        )
+        == 3
+    )
 
 
-def test_coordinator_can_revise_an_over_specified_requirement_before_search(
-    tmp_path: Path,
-) -> None:
+def test_coordinator_normalizes_over_specified_requirement_by_id() -> None:
     pool = replace(
         _runtime_pool(),
         original_requirements=(
@@ -1982,48 +2192,27 @@ def test_coordinator_can_revise_an_over_specified_requirement_before_search(
             ),
         ),
     )
-    payloads: list[dict[str, object]] = [
-        {
-            "decision": "finalize",
-            "requirements": [
-                {
-                    "requirement_id": "R1",
-                    "need": (
-                        "Establish that AF and AP divided sections 1-3 and 4-5 "
-                        "without assuming which initials map to each range."
-                    ),
-                    "status": "supported",
-                    "support_fact_ids": [],
-                    "contradictions": [],
-                }
-            ],
-            "assignment": None,
-            "rationale": "The prior requirement invented a mapping.",
-        },
-        {
-            "answer": "The authors divided the two section ranges.",
-            "cited_fact_ids": ["D0F1"],
-        },
-    ]
-    provider = _OrderedProvider(payloads)
-
-    result = run_coordinated_qid(
-        pool,
-        run_dir=tmp_path / "run",
-        cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
-        provider_call=provider,
-        cost_budget=CostBudget(0.10),
+    assessment = RUNNER.RequirementAssessmentPayload(
+        requirement_id="R1",
+        need=(
+            "Establish that AF and AP divided sections 1-3 and 4-5 "
+            "without assuming which initials map to each range."
+        ),
+        status="supported",
+        support_fact_ids=("D0F1",),
+        contradictions=(),
+        candidate_dispositions=(
+            RUNNER.CandidateDispositionPayload("candidate-a", "support", ("D0F1",), ()),
+        ),
     )
 
-    assert result.coordinator_steps == 1
-    assert result.subresearchers == 0
-    assert result.usage.searches == 0
-    assert result.requirement_ledger[0].status == "supported"
-    assert result.requirement_ledger[0].support_fact_ids == ("D0F1",)
-    assert result.requirement_ledger[0].need == (
-        "Establish that AF and AP divided sections 1-3 and 4-5 without "
-        "assuming which initials map to each range."
+    normalized = RUNNER._validate_requirement_assessments(
+        (assessment,),
+        current_ledger=RUNNER._initial_requirement_ledger(pool),
+        pool=pool,
     )
+    assert normalized[0].need == pool.original_requirements[0].need
+    assert normalized[0].support_fact_ids == ("D0F1",)
 
 
 def test_coordinator_can_reassign_an_unresolved_need_with_a_new_query() -> None:
@@ -2060,7 +2249,7 @@ def test_coordinator_can_reassign_an_unresolved_need_with_a_new_query() -> None:
     assert validated == plan
 
 
-def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
+def test_worker_prompts_preserve_question_but_exclude_unassigned_facts() -> None:
     pool = replace(
         _runtime_pool(),
         original_fact_ids=("D0F1", "D0F2"),
@@ -2082,9 +2271,7 @@ def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
         ),
         original_requirements=(
             OriginalRequirement("R1", "Find the funding award."),
-            OriginalRequirement(
-                "R2", "Identify the paper.", "supported", ("D0F2",)
-            ),
+            OriginalRequirement("R2", "Identify the paper.", "supported", ("D0F2",)),
         ),
     )
     document = RUNNER.CachedDocument(
@@ -2110,12 +2297,17 @@ def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
     )
     payload = json.loads(prompt)
 
-    assert "original_question" not in payload
+    assert payload["question_context"]["original_question"] == pool.question
+    assert payload["question_context"]["question_sha256"] == pool.question_sha256
     assert payload["assignment"]["need"] == (
         "Find direct evidence naming the funding award."
     )
     assert payload["grounded_context_facts"] == [
         {
+            "deterministic_rejection": False,
+            "basis": "unspecified",
+            "assumptions": [],
+            "rationale": "",
             "claim": "The funding award remains unknown.",
             "exact_quote": "funding award",
             "fact_id": "D0F1",
@@ -2137,10 +2329,9 @@ def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
             remaining_documents=10,
         )
     )
-    assert "original_question" not in reflection
-    assert [row["fact_id"] for row in reflection["relevant_original_facts"]] == [
-        "D0F1"
-    ]
+    assert reflection["question_context"]["original_question"] == pool.question
+    assert reflection["question_context"]["question_sha256"] == pool.question_sha256
+    assert [row["fact_id"] for row in reflection["relevant_original_facts"]] == ["D0F1"]
 
     packet = json.loads(
         RUNNER._packet_prompt(
@@ -2152,10 +2343,9 @@ def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
             reflections=(),
         )
     )
-    assert "original_question" not in packet
-    assert [row["fact_id"] for row in packet["validated_original_facts"]] == [
-        "D0F1"
-    ]
+    assert packet["question_context"]["original_question"] == pool.question
+    assert packet["question_context"]["question_sha256"] == pool.question_sha256
+    assert [row["fact_id"] for row in packet["validated_original_facts"]] == ["D0F1"]
 
     final_prompt = json.loads(
         RUNNER._final_prompt(
@@ -2179,18 +2369,17 @@ def test_worker_prompts_exclude_full_question_and_unassigned_facts() -> None:
             accepted_facts=(),
         )
     )
-    assert "original_question" not in final_prompt
-    assert [
-        row["fact_id"] for row in final_prompt["validated_original_facts"]
-    ] == ["D0F1"]
+    assert final_prompt["question_context"]["original_question"] == pool.question
+    assert final_prompt["question_context"]["question_sha256"] == pool.question_sha256
+    assert [row["fact_id"] for row in final_prompt["validated_original_facts"]] == [
+        "D0F1"
+    ]
 
 
 def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
     tmp_path: Path,
 ) -> None:
-    passage = _runtime_passage(
-        "P0", "D0", "The acknowledgments name the Moon Award."
-    )
+    passage = _runtime_passage("P0", "D0", "The acknowledgments name the Moon Award.")
     pool = replace(_runtime_pool(), passages=(passage,))
     observed_seen: list[set[str]] = []
 
@@ -2245,6 +2434,14 @@ def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
                 "remaining_gap": "",
                 "next_query": None,
                 "closing_search_justification": None,
+                "candidate_dispositions": [
+                    {
+                        "candidate_handle": "candidate-a",
+                        "disposition": "support",
+                        "fact_ids": ["A1S1D1F1"],
+                        "relationship_ids": [],
+                    }
+                ],
             },
             {
                 "status": "supported",
@@ -2254,12 +2451,15 @@ def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
                 "contradictions": [],
                 "remaining_gap": None,
                 "suggested_next_investigation": None,
-            },
-            {
-                "answer": "Moon Award",
-                "evidence_status": "supported",
-                "cited_fact_ids": ["A1S1D1F1"],
-                "unresolved": [],
+                "candidate_fact_ids": ["A1S1D1F1"],
+                "candidate_dispositions": [
+                    {
+                        "candidate_handle": "candidate-a",
+                        "disposition": "support",
+                        "fact_ids": ["A1S1D1F1"],
+                        "relationship_ids": [],
+                    }
+                ],
             },
             {
                 "decision": "finalize",
@@ -2270,12 +2470,32 @@ def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
                         "status": "supported",
                         "support_fact_ids": ["A1S1D1F1"],
                         "contradictions": [],
+                        "candidate_dispositions": [
+                            {
+                                "candidate_handle": "candidate-a",
+                                "disposition": "support",
+                                "fact_ids": ["A1S1D1F1"],
+                                "relationship_ids": [],
+                            }
+                        ],
                     }
                 ],
                 "assignment": None,
                 "rationale": "The answer-critical need is now supported.",
             },
-            {"answer": "Moon Award", "cited_fact_ids": ["A1S1D1F1"]},
+            {
+                "answer": "Moon Award",
+                "cited_fact_ids": ["A1S1D1F1"],
+                "candidate_handles": ["candidate-a"],
+                "answer_candidate_handle": "candidate-a",
+            },
+            {
+                "value_support": "supported",
+                "identity_support": "supported",
+                "premise_fact_ids": ["A1S1D1F1"],
+                "assumptions": [],
+                "rationale": "Source premises establish the value and candidate.",
+            },
         ]
     )
 
@@ -2284,7 +2504,7 @@ def test_coordinator_allows_requirement_specific_reextraction_of_prior_document(
         run_dir=tmp_path / "run",
         cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
         provider_call=provider,
-        cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
         document_search=search,
         local_limits=SubresearcherLimits(1, 1, 1),
     )
@@ -2389,7 +2609,7 @@ def test_coordinator_rejects_prior_state_that_exhausted_global_budget(
             run_dir=tmp_path / "run",
             cache=LLMResponseCache(_MemoryStore(), namespace="test-v1"),
             provider_call=provider,
-            cost_budget=CostBudget(0.10),
+        cost_budget=CostBudget(RUNNER._finalization_reserve() + 0.50),
         )
 
     assert provider.requests == []

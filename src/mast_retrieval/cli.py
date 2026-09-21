@@ -17,6 +17,11 @@ from typing import Annotated, Any
 import typer
 
 from mast_retrieval.artifact_store import ArtifactStore
+from mast_retrieval.bm25_artifact import (
+    BM25ArtifactManifest,
+    build_bm25_artifact,
+    load_canonical_passages,
+)
 from mast_retrieval.chunking import (
     ChunkSpec,
     PassageChunker,
@@ -227,6 +232,41 @@ def _bundle_summary(
         "shard_count": len(manifest.shards),
         "archive_bytes": sum(shard.size for shard in manifest.shards),
     }
+
+
+def _bm25_summary(
+    manifest: BM25ArtifactManifest, *, status: str
+) -> dict[str, object]:
+    return {
+        "schema": manifest.schema,
+        "status": status,
+        "artifact_id": manifest.artifact_id,
+        "passage_count": manifest.passage_count,
+        "artifact_bytes": sum(member.size for member in manifest.members),
+        "passage_order_sha256": manifest.passage_order_sha256,
+    }
+
+
+@research_app.command("bm25-build")
+def research_bm25_build_command(
+    index_inputs: Annotated[
+        Path,
+        typer.Option("--index-inputs", exists=True, readable=True),
+    ],
+    output_dir: Annotated[Path, typer.Option("--output-dir")],
+) -> None:
+    """Build a deterministic, validated BM25 artifact for every passage."""
+
+    manifest = build_bm25_artifact(
+        load_canonical_passages(index_inputs), output_dir
+    )
+    typer.echo(
+        json.dumps(
+            _bm25_summary(manifest, status="built"),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
 
 
 @research_app.command("bundle-build")

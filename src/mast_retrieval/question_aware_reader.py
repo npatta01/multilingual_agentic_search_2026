@@ -233,6 +233,7 @@ class ReaderTransportFailure(RuntimeError):
         completion_tokens: int,
         latency_seconds: float,
         validation_errors: tuple[str, ...],
+        reason_code: str = "transport_error",
     ) -> None:
         super().__init__(message)
         self.provider_calls = provider_calls
@@ -241,6 +242,7 @@ class ReaderTransportFailure(RuntimeError):
         self.completion_tokens = completion_tokens
         self.latency_seconds = latency_seconds
         self.validation_errors = validation_errors
+        self.reason_code = reason_code
 
 
 ProviderCall = Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]]
@@ -536,7 +538,7 @@ def build_reader_request(
                 ),
             },
         },
-        "reasoning": {"effort": "low"},
+        "reasoning": {"effort": "medium"},
         "usage": {"include": True},
         "seed": 42,
         "max_tokens": max_tokens,
@@ -935,6 +937,7 @@ def generate_cached_reader(
     input_price_usd_per_million: float = READER_INPUT_PRICE_USD_PER_MILLION,
     output_price_usd_per_million: float = READER_OUTPUT_PRICE_USD_PER_MILLION,
     reading_scope: ReaderScope = "document_batch",
+    defer_l2_publication: bool = False,
 ) -> ReaderGenerationResult:
     """Use V1 cache-aside reading with one explicit malformed-output repair."""
 
@@ -1029,11 +1032,19 @@ def generate_cached_reader(
                 cache.store.evict_local(identity.object_key(cache.namespace))
             else:
                 try:
-                    l2_published = cache.write(
-                        result_identity,
-                        _ReaderCachedResult(record=cached, repair_used=repair),
-                        _ReaderCachedResult,
-                    )
+                    if defer_l2_publication:
+                        cache.write_deferred(
+                            result_identity,
+                            _ReaderCachedResult(record=cached, repair_used=repair),
+                            _ReaderCachedResult,
+                        )
+                        l2_published = None
+                    else:
+                        l2_published = cache.write(
+                            result_identity,
+                            _ReaderCachedResult(record=cached, repair_used=repair),
+                            _ReaderCachedResult,
+                        )
                 except ArtifactStoreError:
                     l2_published = False
                 return ReaderGenerationResult(
@@ -1065,6 +1076,9 @@ def generate_cached_reader(
                 budget.record_call()
             raw, latency = provider_call(body)
         except RuntimeError as exc:
+            reason_code = getattr(exc, "reason_code", "transport_error")
+            if not isinstance(reason_code, str) or not reason_code:
+                reason_code = "transport_error"
             raise ReaderTransportFailure(
                 str(exc),
                 provider_calls=provider_calls,
@@ -1073,9 +1087,24 @@ def generate_cached_reader(
                 completion_tokens=completion_tokens,
                 latency_seconds=latency_seconds,
                 validation_errors=tuple(validation_errors),
+                reason_code=reason_code,
             ) from exc
         provider_calls += 1
-        usage = _usage(raw)
+        try:
+            usage = _usage(raw)
+        except ValueError:
+            if budget is not None:
+                budget.charge_unknown(reservation)
+            raise ReaderTransportFailure(
+                "reader provider returned invalid usage",
+                provider_calls=provider_calls,
+                reported_cost_usd=reported_cost,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                latency_seconds=latency_seconds + float(latency),
+                validation_errors=tuple(validation_errors),
+                reason_code="invalid_usage",
+            ) from None
         call_cost = float(usage["cost"])
         reported_cost += call_cost
         prompt_tokens += int(usage.get("prompt_tokens", 0) or 0)
@@ -1142,16 +1171,25 @@ def generate_cached_reader(
             continue
 
         try:
-            attempt_published = cache.write(identity, record, ReaderRecord)
-            result_published = cache.write(
-                result_identity,
-                _ReaderCachedResult(record=record, repair_used=repair),
-                _ReaderCachedResult,
-            )
-            l2_published = attempt_published and result_published
+            if defer_l2_publication:
+                cache.write_deferred(identity, record, ReaderRecord)
+                cache.write_deferred(
+                    result_identity,
+                    _ReaderCachedResult(record=record, repair_used=repair),
+                    _ReaderCachedResult,
+                )
+                l2_published = None
+            else:
+                attempt_published = cache.write(identity, record, ReaderRecord)
+                result_published = cache.write(
+                    result_identity,
+                    _ReaderCachedResult(record=record, repair_used=repair),
+                    _ReaderCachedResult,
+                )
+                l2_published = attempt_published and result_published
         except ArtifactStoreError:
             l2_published = False
-        if not l2_published:
+        if l2_published is False:
             warnings.warn(
                 "reader cache publication failed; validated local result retained",
                 RuntimeWarning,

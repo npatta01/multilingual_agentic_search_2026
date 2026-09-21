@@ -33,6 +33,9 @@ See [`experiment.md`](experiment.md) for the decision ledger and
   per-experiment record convention.
 - [`docs/luna-reader-baseline.md`](docs/luna-reader-baseline.md) — visual map of
   the current single-query baseline and the proposed follow-up arm.
+- [`docs/subresearcher-architecture.md`](docs/subresearcher-architecture.md) —
+  approved lead-researcher, isolated-reader, and subresearcher architecture,
+  with the bounded pilot and test contract.
 - [`reports/experiments/mast-luna-reader-baseline-v1/notes.md`](reports/experiments/mast-luna-reader-baseline-v1/notes.md)
   — current single-query Luna baseline method, results, and limitations.
 - [`reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml)

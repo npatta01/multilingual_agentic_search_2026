@@ -1,15 +1,18 @@
-"""Small byte store backed by a private Hugging Face Bucket."""
+"""Small byte store backed by a visibility-pinned Hugging Face Bucket."""
 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import queue
 import subprocess
+import threading
 import uuid
 import warnings
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 
 import fsspec  # type: ignore[import-untyped]
 from huggingface_hub import HfApi
@@ -58,6 +61,7 @@ class ArtifactStore:
         prefix: str = "",
         token: str | bool | None = None,
         namespace: str = "mast-2026-v1",
+        bucket_visibility: Literal["private", "public"] = "private",
         api_factory: Callable[..., Any] | None = None,
         filesystem_factory: Callable[..., Any] | None = None,
     ) -> None:
@@ -74,12 +78,24 @@ class ArtifactStore:
         os.chmod(self.local_dir, 0o700)
         self.token = token
         self.namespace = self._validate_path(namespace)
+        if bucket_visibility not in {"private", "public"}:
+            raise ArtifactStoreConfigurationError(
+                "artifact bucket visibility must be 'private' or 'public'"
+            )
+        self.bucket_visibility = bucket_visibility
         self._api_factory = api_factory or HfApi
         self._filesystem_factory = filesystem_factory or fsspec.filesystem
         self._api: Any | None = None
         self._filesystem: Any | None = None
-        self._private_verified = False
+        self._visibility_verified = False
         self._remote_write_disabled = False
+        self._pending_dir = self.local_dir / "pending-l2"
+        self._pending_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self._pending_dir, 0o700)
+        self._publish_queue: queue.Queue[str] = queue.Queue()
+        self._scheduled_keys: set[str] = set()
+        self._publisher_lock = threading.Lock()
+        self._publisher_thread: threading.Thread | None = None
 
     @classmethod
     def from_env(cls) -> ArtifactStore:
@@ -90,6 +106,21 @@ class ArtifactStore:
             raise ArtifactStoreConfigurationError(
                 "MAST_HF_BUCKET_ID is required for embedding work"
             )
+        bucket_visibility = os.getenv("MAST_HF_BUCKET_VISIBILITY", "").strip()
+        if bucket_visibility not in {"private", "public"}:
+            raise ArtifactStoreConfigurationError(
+                "MAST_HF_BUCKET_VISIBILITY must explicitly be 'private' or 'public'"
+            )
+        prefix = os.getenv("MAST_ARTIFACT_PREFIX", "").strip()
+        if not prefix:
+            raise ArtifactStoreConfigurationError(
+                "MAST_ARTIFACT_PREFIX is required for artifact identity"
+            )
+        namespace = os.getenv("MAST_CACHE_NAMESPACE", "").strip()
+        if not namespace:
+            raise ArtifactStoreConfigurationError(
+                "MAST_CACHE_NAMESPACE is required for cache identity"
+            )
         local_value = os.getenv("MAST_ARTIFACT_CACHE_DIR", "").strip()
         local_dir = (
             Path(local_value).expanduser()
@@ -99,8 +130,9 @@ class ArtifactStore:
         return cls(
             bucket_id,
             local_dir,
-            prefix=os.getenv("MAST_ARTIFACT_PREFIX", "").strip(),
-            namespace=os.getenv("MAST_CACHE_NAMESPACE", "mast-2026-v1").strip(),
+            prefix=prefix,
+            namespace=namespace,
+            bucket_visibility=bucket_visibility,
             token=os.getenv("HF_TOKEN") or None,
         )
 
@@ -113,8 +145,10 @@ class ArtifactStore:
             not part or part in {".", ".."} for part in parts
         ):
             raise ArtifactStoreConfigurationError("artifact path is invalid")
-        if value.startswith("/") or value.endswith("/") or any(
-            char in value for char in "?#\\"
+        if (
+            value.startswith("/")
+            or value.endswith("/")
+            or any(char in value for char in "?#\\")
         ):
             raise ArtifactStoreConfigurationError("artifact path is invalid")
         return value
@@ -193,8 +227,8 @@ class ArtifactStore:
                 ) from None
         return self._filesystem
 
-    def _verify_private_bucket(self) -> None:
-        if self._private_verified:
+    def _verify_bucket_visibility(self) -> None:
+        if self._visibility_verified:
             return
         try:
             info = self._get_api().bucket_info(self.bucket_id)
@@ -202,11 +236,14 @@ class ArtifactStore:
             raise ArtifactStoreRemoteError(
                 "failed to inspect the configured Hugging Face bucket"
             ) from None
-        if getattr(info, "private", None) is not True:
+        actual_private = getattr(info, "private", None)
+        expected_private = self.bucket_visibility == "private"
+        if actual_private is not expected_private:
             raise ArtifactStoreRemoteError(
-                "configured Hugging Face bucket is not private"
+                "configured Hugging Face bucket visibility does not match "
+                "MAST_HF_BUCKET_VISIBILITY"
             )
-        self._private_verified = True
+        self._visibility_verified = True
 
     @staticmethod
     def _atomic_local_write(path: Path, payload: bytes) -> None:
@@ -222,7 +259,7 @@ class ArtifactStore:
             temporary.unlink(missing_ok=True)
 
     def _read_remote(self, object_key: str) -> bytes | None:
-        self._verify_private_bucket()
+        self._verify_bucket_visibility()
         filesystem = self._get_filesystem()
         remote_path = self._remote_path(object_key)
         try:
@@ -248,7 +285,7 @@ class ArtifactStore:
             ) from None
 
     def read(self, object_key: str) -> bytes | None:
-        """Return local bytes before consulting the private bucket."""
+        """Return local bytes before consulting the configured bucket."""
 
         candidate = self.local_candidate(object_key)
         try:
@@ -278,8 +315,24 @@ class ArtifactStore:
             self.evict_local(object_key)
             return None
 
+    def read_local_validated(
+        self, object_key: str, decoder: Callable[[bytes], T]
+    ) -> T | None:
+        """Return a validated L1 object without consulting the remote bucket."""
+
+        candidate = self.local_candidate(object_key)
+        try:
+            payload = candidate.read_bytes()
+        except FileNotFoundError:
+            return None
+        try:
+            return decoder(payload)
+        except ArtifactValidationError:
+            self.evict_local(object_key)
+            return None
+
     def write(self, object_key: str, payload: bytes) -> bool:
-        """Write L1 first and return whether the private L2 write succeeded."""
+        """Write L1 first and return whether the configured L2 write succeeded."""
 
         if not isinstance(payload, bytes):
             raise ArtifactStoreConfigurationError("artifact payload must be bytes")
@@ -288,7 +341,7 @@ class ArtifactStore:
         if self._remote_write_disabled:
             return False
         try:
-            self._verify_private_bucket()
+            self._verify_bucket_visibility()
             with self._get_filesystem().open(
                 self._remote_path(object_key), "wb"
             ) as handle:
@@ -306,6 +359,122 @@ class ArtifactStore:
             return False
         self._atomic_local_write(candidate, payload)
         return True
+
+    def _pending_marker(self, object_key: str) -> Path:
+        digest = hashlib.sha256(self._remote_path(object_key).encode()).hexdigest()
+        return self._pending_dir / f"{digest}.json"
+
+    @property
+    def pending_count(self) -> int:
+        """Return the number of durable L2 publications still pending."""
+
+        return sum(1 for _path in self._pending_dir.glob("*.json"))
+
+    def write_deferred(self, object_key: str, payload: bytes) -> None:
+        """Durably write L1 and queue best-effort L2 publication off-path."""
+
+        if not isinstance(payload, bytes):
+            raise ArtifactStoreConfigurationError("artifact payload must be bytes")
+        key = self._validate_path(object_key)
+        candidate = self.local_candidate(key)
+        self._atomic_local_write(candidate, payload)
+        marker = json.dumps(
+            {
+                "object_key": key,
+                "payload_sha256": hashlib.sha256(payload).hexdigest(),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+        self._atomic_local_write(self._pending_marker(key), marker)
+        self._enqueue_pending(key)
+
+    def _enqueue_pending(self, object_key: str) -> None:
+        with self._publisher_lock:
+            if object_key in self._scheduled_keys:
+                return
+            self._scheduled_keys.add(object_key)
+            self._publish_queue.put(object_key)
+            if self._publisher_thread is None or not self._publisher_thread.is_alive():
+                self._publisher_thread = threading.Thread(
+                    target=self._publisher_loop,
+                    name="mast-artifact-l2-publisher",
+                    daemon=True,
+                )
+                self._publisher_thread.start()
+
+    def _publisher_loop(self) -> None:
+        while True:
+            object_key = self._publish_queue.get()
+            retry = False
+            try:
+                retry = self._publish_deferred(object_key)
+            finally:
+                with self._publisher_lock:
+                    self._scheduled_keys.discard(object_key)
+                if retry:
+                    self._enqueue_pending(object_key)
+                self._publish_queue.task_done()
+
+    def _publish_deferred(self, object_key: str) -> bool:
+        """Publish one marker generation and report whether a newer one exists."""
+
+        marker = self._pending_marker(object_key)
+        candidate = self.local_candidate(object_key)
+        try:
+            metadata = json.loads(marker.read_text())
+            payload = candidate.read_bytes()
+            generation = metadata.get("payload_sha256")
+            if metadata.get("object_key") != object_key or not isinstance(
+                generation, str
+            ):
+                raise ArtifactValidationError("pending artifact provenance mismatch")
+            if generation != hashlib.sha256(payload).hexdigest():
+                # A same-key writer may be between atomically replacing the
+                # candidate and its marker. Let that generation finish, then
+                # retry without publishing mismatched bytes.
+                return True
+            self._verify_bucket_visibility()
+            with self._get_filesystem().open(
+                self._remote_path(object_key), "wb"
+            ) as handle:
+                handle.write(payload)
+        except Exception:
+            warnings.warn(
+                "deferred remote artifact write failed; pending local bytes retained",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return False
+        try:
+            current_metadata = json.loads(marker.read_text())
+            current_payload_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            return True
+        if (
+            current_metadata.get("object_key") != object_key
+            or current_metadata.get("payload_sha256") != generation
+            or current_payload_hash != generation
+        ):
+            # A newer same-key write landed while this upload was in flight.
+            # Its L1 bytes and marker own the next publication attempt.
+            return True
+        self._atomic_local_write(candidate, payload)
+        marker.unlink(missing_ok=True)
+        return False
+
+    def flush_pending(self) -> bool:
+        """Attempt every durable pending publication and wait for this drain."""
+
+        for marker in tuple(self._pending_dir.glob("*.json")):
+            try:
+                metadata = json.loads(marker.read_text())
+                object_key = self._validate_path(str(metadata["object_key"]))
+            except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                continue
+            self._enqueue_pending(object_key)
+        self._publish_queue.join()
+        return self.pending_count == 0
 
     def evict_local(self, object_key: str) -> None:
         self.local_candidate(object_key).unlink(missing_ok=True)

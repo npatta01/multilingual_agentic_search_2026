@@ -11,9 +11,8 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
-
-import bm25s  # type: ignore[import-untyped]
 
 from mast_retrieval.retrieval import collect_unique_documents
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
@@ -39,6 +38,8 @@ class BM25Index:
         k1: float = 1.5,
         b: float = 0.75,
     ) -> None:
+        import bm25s  # type: ignore[import-untyped]
+
         if not math.isfinite(k1) or k1 <= 0:
             raise ValueError("k1 must be positive and finite")
         if not math.isfinite(b) or not 0 <= b <= 1:
@@ -92,6 +93,50 @@ class BM25Index:
         """Construct an index from canonical chunking output."""
 
         return cls(passages, **kwargs)
+
+    def save(self, directory: Path) -> None:
+        """Persist the sparse arrays and vocabulary without duplicating passages."""
+
+        if self._retriever is None or not self.passages:
+            raise ValueError("cannot save an empty BM25 index")
+        root = Path(directory)
+        root.mkdir(parents=True, exist_ok=False)
+        self._retriever.save(root, corpus=None, show_progress=False)
+
+    @classmethod
+    def load(
+        cls,
+        passages: Iterable[Passage],
+        directory: Path,
+        *,
+        k1: float = 1.5,
+        b: float = 0.75,
+        mmap: bool = True,
+    ) -> BM25Index:
+        """Load saved sparse arrays and bind them to validated canonical passages."""
+
+        import bm25s  # type: ignore[import-untyped]
+
+        values = tuple(passages)
+        instance = cls((), k1=k1, b=b)
+        if not values:
+            raise ValueError("saved BM25 index requires passages")
+        if any(not isinstance(item, Passage) for item in values):
+            raise TypeError("BM25 passages must be Passage records")
+        if len({item.passage_id for item in values}) != len(values):
+            raise ValueError("BM25 passage IDs must be unique")
+        retriever = bm25s.BM25.load(
+            Path(directory),
+            load_corpus=False,
+            mmap=mmap,
+            allow_pickle=False,
+            show_progress=False,
+        )
+        if int(retriever.scores["num_docs"]) != len(values):
+            raise ValueError("saved BM25 index passage count mismatch")
+        instance.passages = values
+        instance._retriever = retriever
+        return instance
 
     def search(
         self,

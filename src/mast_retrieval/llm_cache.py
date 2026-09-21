@@ -131,11 +131,31 @@ class LLMResponseCache:
             lambda payload: self._decode(payload, identity, response_type),
         )
 
+    def read_local(
+        self, identity: LLMCacheIdentity, response_type: type[T]
+    ) -> T | None:
+        """Return a validated L1 response without consulting the remote store."""
+
+        reader = getattr(self.store, "read_local_validated", None)
+        if not callable(reader):
+            return None
+        return reader(
+            identity.object_key(self.namespace),
+            lambda payload: self._decode(payload, identity, response_type),
+        )
+
     def write(
         self, identity: LLMCacheIdentity, response: T, response_type: type[T]
     ) -> bool:
         """Validate locally, then write one complete typed response."""
 
+        payload = self._encode(identity, response, response_type)
+        return self.store.write(identity.object_key(self.namespace), payload)
+
+    @staticmethod
+    def _encode(
+        identity: LLMCacheIdentity, response: T, response_type: type[T]
+    ) -> bytes:
         try:
             response_json = msgspec.json.encode(response)
             msgspec.json.decode(response_json, type=response_type)
@@ -147,9 +167,19 @@ class LLMResponseCache:
             payload_sha256=hashlib.sha256(response_json).hexdigest(),
             payload_json=response_json,
         )
-        return self.store.write(
-            identity.object_key(self.namespace), msgspec.msgpack.encode(envelope)
-        )
+        return msgspec.msgpack.encode(envelope)
+
+    def write_deferred(
+        self, identity: LLMCacheIdentity, response: T, response_type: type[T]
+    ) -> None:
+        """Write a validated typed response to L1 and publish L2 off-path."""
+
+        payload = self._encode(identity, response, response_type)
+        writer = getattr(self.store, "write_deferred", None)
+        if callable(writer):
+            writer(identity.object_key(self.namespace), payload)
+            return
+        self.store.write(identity.object_key(self.namespace), payload)
 
 
 __all__ = ["LLMCacheIdentity", "LLMResponseCache"]

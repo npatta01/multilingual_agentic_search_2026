@@ -49,9 +49,10 @@ COPY scripts ./scripts
 
 RUN uv sync --frozen --no-dev --no-managed-python --no-python-downloads \
     && python -c 'import sys, torch, transformers; assert sys.version_info[:2] == (3, 12); assert torch.__version__ == "2.10.0+cu128"; assert torch.version.cuda == "12.8"; assert transformers.__version__ == "5.15.1"' \
+    && python -c 'import bm25s; from mast_retrieval.lexical import BM25Index; from mast_retrieval.types import Passage; assert bm25s.__version__ == "0.3.11"; passage = Passage("smoke-p1", "smoke-d1", 0, 0, 10, "alpha beta", "0" * 64); result = BM25Index((passage,)).search("alpha", 1); assert len(result) == 1 and result[0].passage.passage_id == "smoke-p1"' \
     && chmod 0755 /opt/mast-retrieval/scripts/runpod_job.sh \
     && sha256sum uv.lock > /opt/mast-retrieval/lockfile.sha256 \
-    && printf '{"schema":"mast-gpu-build-v2","base_image":"pytorch/pytorch","base_digest":"sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca","source_revision":"%s","uv":"0.8.17","python":"3.12.3","torch":"2.10.0+cu128","cuda":"12.8","transformers":"5.15.1"}\n' "${MAST_SOURCE_REVISION}" > /opt/mast-retrieval/build-manifest.json \
+    && printf '{"schema":"mast-gpu-build-v3","base_image":"pytorch/pytorch","base_digest":"sha256:b85566342b86d13a67712e9315d40cdc2dad7f8d86df1aff3831f80835edbcca","source_revision":"%s","uv":"0.8.17","python":"3.12.3","torch":"2.10.0+cu128","cuda":"12.8","transformers":"5.15.1","bm25s":"0.3.11","bm25_smoke":"passed"}\n' "${MAST_SOURCE_REVISION}" > /opt/mast-retrieval/build-manifest.json \
     && mkdir -p /opt/mast-retrieval/artifacts/private \
     && mkdir -p /tmp/uv-cache \
     && chmod -R a+rX /opt/mast-retrieval \

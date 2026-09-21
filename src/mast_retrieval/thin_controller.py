@@ -56,6 +56,10 @@ class SourcePassage:
     document_id: str
     passage_id: str
     text: str
+    corpus_release: str | None = None
+    document_hash: str | None = None
+    start_char: int | None = None
+    end_char: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +88,16 @@ class QuoteRecord:
     exact_quote: str
     observation: str
     uncertainty: str = ""
+    fact_id: str = ""
+    section_context: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ReadEvidence:
+    """Canonical source windows and the quotations extracted from them."""
+
+    passages: tuple[SourcePassage, ...]
+    quotes: tuple[QuoteRecord, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +106,7 @@ class InitialReport:
     case_question_sha256: str
     quotes: tuple[QuoteRecord, ...]
     summary: str
+    unresolved_needs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +115,17 @@ class ResearchAssignment:
     wave_index: int
     objective: str
     context_quotes: tuple[QuoteRecord, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateAssessment:
+    """One candidate compared against explicitly referenced evidence."""
+
+    candidate: str
+    support_quote_ids: tuple[str, ...] = ()
+    conflict_quote_ids: tuple[str, ...] = ()
+    missing_links: tuple[str, ...] = ()
+    rationale: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +145,7 @@ class ResearchReport:
     searches_used: int
     reads_used: int = 0
     quote_refs: tuple[str, ...] = ()
+    candidate_assessments: tuple[CandidateAssessment, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +153,13 @@ class LeadDecision:
     action: Literal["research", "finalize"]
     assignments: tuple[ResearchAssignment, ...]
     unresolved_gaps: tuple[str, ...]
+    stop_basis: Literal[
+        "supported", "best_effort_no_promising_search", "budget_or_interruption"
+    ] | None = None
+    selected_candidate: str = ""
+    support_quote_ids: tuple[str, ...] = ()
+    conflict_quote_ids: tuple[str, ...] = ()
+    comparison_rationale: str = ""
 
     @classmethod
     def research(
@@ -137,8 +171,30 @@ class LeadDecision:
         return cls("research", tuple(assignments), tuple(unresolved_gaps))
 
     @classmethod
-    def finalize(cls, *, unresolved_gaps: tuple[str, ...]) -> LeadDecision:
-        return cls("finalize", (), tuple(unresolved_gaps))
+    def finalize(
+        cls,
+        *,
+        unresolved_gaps: tuple[str, ...],
+        stop_basis: Literal[
+            "supported",
+            "best_effort_no_promising_search",
+            "budget_or_interruption",
+        ] | None = None,
+        selected_candidate: str = "",
+        support_quote_ids: tuple[str, ...] = (),
+        conflict_quote_ids: tuple[str, ...] = (),
+        comparison_rationale: str = "",
+    ) -> LeadDecision:
+        return cls(
+            "finalize",
+            (),
+            tuple(unresolved_gaps),
+            stop_basis,
+            selected_candidate,
+            tuple(support_quote_ids),
+            tuple(conflict_quote_ids),
+            comparison_rationale,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +218,9 @@ class ThinRun:
     reader_backend_calls: int = 0
     worker_read_invocations: int = 0
     read_cache_hits: int = 0
+    lead_stop_basis: str | None = None
+    unresolved_gaps: tuple[str, ...] = ()
+    interruption_codes: tuple[str, ...] = ()
 
 
 def sanitized_run_record(run: ThinRun) -> dict[str, object]:
@@ -207,6 +266,7 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
         "read_cache_hits": run.read_cache_hits,
         "waves": run.waves,
         "stop_reason": run.stop_reason,
+        "interruption_codes": list(run.interruption_codes),
         "answer_citation_ids": [
             _opaque_id(value) for value in run.answer.citation_ids
         ],
@@ -215,6 +275,26 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
 
 class ExpectedResearchInterruption(RuntimeError):
     """A typed provider interruption that permits best-effort finalization."""
+
+    def __init__(
+        self, message: str = "research interrupted", *, reason_code: str = "unknown"
+    ) -> None:
+        if not _valid_identifier(reason_code):
+            raise ValueError("interruption reason code must be a bounded identifier")
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+class _InitialSearchInterrupted(ExpectedResearchInterruption):
+    """Round-zero retrieval failed before the initial reader was invoked."""
+
+
+class _InitialReaderInterrupted(ExpectedResearchInterruption):
+    """Round-zero retrieval succeeded but initial evidence extraction failed."""
+
+
+class ResearchActionRejected(ValueError):
+    """A recoverable worker action was rejected before backend dispatch."""
 
 
 class _SearchAllowanceExhausted(RuntimeError):
@@ -239,7 +319,7 @@ class ReaderBackend(Protocol):
         case_identity: tuple[str, str],
         result: SearchResult,
         focused_question: str,
-    ) -> tuple[QuoteRecord, ...]: ...
+    ) -> tuple[QuoteRecord, ...] | ReadEvidence: ...
 
 
 class ResearcherBackend(Protocol):
@@ -268,6 +348,7 @@ class FinalizerBackend(Protocol):
         initial: InitialReport,
         reports: tuple[ResearchReport, ...],
         stop_reason: str,
+        lead_decision: LeadDecision | None = None,
     ) -> FinalAnswer: ...
 
 
@@ -286,7 +367,7 @@ class WorkerTools:
         source_registry: dict[tuple[str, str], SourcePassage],
         seen_query_keys: set[str],
         read_usage: dict[str, int],
-        read_cache: dict[tuple[object, ...], tuple[QuoteRecord, ...]],
+        read_cache: dict[tuple[object, ...], ReadEvidence],
         max_total_reads: int,
     ) -> None:
         self._search_backend = search
@@ -349,7 +430,7 @@ class WorkerTools:
             raise ValueError("search purpose must not copy the original question")
         query_key = _normalized_query_key(query)
         if query_key in self._seen_query_keys:
-            raise ValueError("repeated search query")
+            raise ResearchActionRejected("repeated search query")
         # Record every backend attempt before calling out.  A failed attempt
         # consumes the local/global allowance, but commits no dedup key,
         # result, or source-registry state so a researcher may retry it.
@@ -408,23 +489,64 @@ class WorkerTools:
         if cached is not None:
             self._read_cache_hits += 1
             self._read_usage["cache_hits"] += 1
-            self._quote_refs.extend(quote.quote_id for quote in cached)
-            return cached
+            self._register_read_evidence(result, cached)
+            self._accept_quotes(cached.quotes)
+            self._quote_refs.extend(quote.quote_id for quote in cached.quotes)
+            return cached.quotes
         # Count every reader backend attempt before calling out.  A failed
         # attempt consumes the allowance but does not populate the cache.
         self._read_usage["backend_calls"] += 1
         self._read_backend_calls += 1
-        quotes = self._reader_backend.read_document(
+        raw_evidence = self._reader_backend.read_document(
             (self._case.qid, self._case.question_sha256),
             result,
             focused_question,
         )
-        _validate_quotes_against_passages(result.passages, quotes)
-        self._read_cache[read_key] = quotes
-        for quote in quotes:
-            if quote.quote_id not in {item.quote_id for item in self._quotes}:
-                self._quotes.append(quote)
+        evidence = (
+            raw_evidence
+            if isinstance(raw_evidence, ReadEvidence)
+            else ReadEvidence((), tuple(raw_evidence))
+        )
+        self._register_read_evidence(result, evidence)
+        self._read_cache[read_key] = evidence
+        quotes = evidence.quotes
+        self._accept_quotes(quotes)
         return quotes
+
+    def _accept_quotes(self, quotes: tuple[QuoteRecord, ...]) -> None:
+        accepted = {quote.quote_id: quote for quote in self._quotes}
+        for quote in quotes:
+            existing = accepted.get(quote.quote_id)
+            if existing is None:
+                self._quotes.append(quote)
+                accepted[quote.quote_id] = quote
+            elif existing != quote:
+                raise ValueError("duplicate quote ID has conflicting evidence")
+
+    def _register_read_evidence(
+        self, result: SearchResult, evidence: ReadEvidence
+    ) -> None:
+        result_document_ids = {passage.document_id for passage in result.passages}
+        staged: dict[tuple[str, str], SourcePassage] = {}
+        for passage in evidence.passages:
+            if not isinstance(passage, SourcePassage):
+                raise ValueError("reader returned an invalid source passage")
+            if passage.document_id not in result_document_ids:
+                raise ValueError("reader returned a window for an unknown document")
+            if not _valid_identifier(passage.document_id) or not _valid_identifier(
+                passage.passage_id
+            ):
+                raise ValueError("reader returned an invalid source passage ID")
+            key = (passage.document_id, passage.passage_id)
+            existing = self._source_registry.get(key)
+            if existing is not None and existing != passage:
+                raise ValueError("reader returned a conflicting source passage")
+            if key in staged and staged[key] != passage:
+                raise ValueError("reader returned duplicate conflicting passages")
+            staged[key] = passage
+        accepted_passages = tuple(result.passages) + tuple(staged.values())
+        _validate_quotes_against_passages(accepted_passages, evidence.quotes)
+        self._source_registry.update(staged)
 
 
 class ThinResearchController:
@@ -463,13 +585,23 @@ class ThinResearchController:
             wave_index=0,
             original_query=True,
         )
-        result = self.search.search(case, event)
+        try:
+            result = self.search.search(case, event)
+        except ExpectedResearchInterruption as exc:
+            raise _InitialSearchInterrupted(
+                "initial search interrupted", reason_code=exc.reason_code
+            ) from exc
         _validate_search_result(case, event, result)
 
         if read_usage is not None:
             read_usage["total_reads"] += 1
             read_usage["backend_calls"] += 1
-        report = self.reader.read_initial(case, result)
+        try:
+            report = self.reader.read_initial(case, result)
+        except ExpectedResearchInterruption as exc:
+            raise _InitialReaderInterrupted(
+                "initial reader interrupted", reason_code=exc.reason_code
+            ) from exc
         _validate_initial_report(case, result, report)
         self._source_registry = {
             (passage.document_id, passage.passage_id): passage
@@ -499,15 +631,51 @@ class ThinResearchController:
             "worker_invocations": 0,
             "cache_hits": 0,
         }
-        initial = self.run_initial(case, read_usage=read_usage)
+        try:
+            initial = self.run_initial(case, read_usage=read_usage)
+        except (_InitialSearchInterrupted, _InitialReaderInterrupted) as exc:
+            initial = InitialReport(case.qid, case.question_sha256, (), "")
+            stop_reason = (
+                "initial_search_interrupted"
+                if isinstance(exc, _InitialSearchInterrupted)
+                else "initial_reader_interrupted"
+            )
+            try:
+                answer = self.finalizer.finalize(case, initial, (), stop_reason, None)
+            except (ExpectedResearchInterruption, TypeError, ValueError):
+                answer = _minimal_final_answer(initial, [])
+            if not isinstance(answer, FinalAnswer) or not _well_formed_final_answer(
+                answer
+            ):
+                answer = _minimal_final_answer(initial, [])
+            answer = _scrub_final_answer(answer, set())
+            return ThinRun(
+                qid=case.qid,
+                question_sha256=case.question_sha256,
+                initial_report=initial,
+                reports=(),
+                answer=answer,
+                stop_reason=stop_reason,
+                searches=1,
+                waves=0,
+                reads=read_usage["total_reads"],
+                reader_backend_calls=read_usage["backend_calls"],
+                worker_read_invocations=read_usage["worker_invocations"],
+                read_cache_hits=read_usage["cache_hits"],
+                interruption_codes=(exc.reason_code,),
+            )
         reports: list[ResearchReport] = []
         searches = 1
         waves = 0
+        zero_progress_waves = 0
         stop_reason: str | None = None
         seen_assignment_ids: set[str] = set()
         seen_quote_ids = {quote.quote_id for quote in initial.quotes}
+        accepted_quotes = {quote.quote_id: quote for quote in initial.quotes}
         seen_query_keys = {_normalized_query_key(case.question)}
-        read_cache: dict[tuple[object, ...], tuple[QuoteRecord, ...]] = {}
+        read_cache: dict[tuple[object, ...], ReadEvidence] = {}
+        terminal_decision: LeadDecision | None = None
+        interruption_codes: list[str] = []
 
         while stop_reason is None:
             if searches >= self.limits.max_total_searches:
@@ -521,12 +689,14 @@ class ThinResearchController:
                     tuple(reports),
                     self.limits.max_total_searches - searches,
                 )
-            except ExpectedResearchInterruption:
+            except ExpectedResearchInterruption as exc:
+                interruption_codes.append(exc.reason_code)
                 stop_reason = "lead_interrupted"
                 break
             if not isinstance(decision, LeadDecision):
                 raise ValueError("lead returned an invalid decision")
             if decision.action == "finalize":
+                terminal_decision = decision
                 stop_reason = "lead_finalized"
                 break
             if decision.action != "research":
@@ -565,6 +735,7 @@ class ThinResearchController:
                 )
 
             wave_started = False
+            searches_before_wave = searches
             dispatch_limit = min(
                 self.researchers_per_wave, self.limits.max_workers_per_wave
             )
@@ -598,18 +769,41 @@ class ThinResearchController:
                     report = self.researcher.research(
                         (case.qid, case.question_sha256), assignment, tools
                     )
-                except _SearchAllowanceExhausted:
-                    searches += tools.searches_used
-                    stop_reason = "research_exhausted"
-                    break
-                except _ReadAllowanceExhausted:
-                    searches += tools.searches_used
-                    stop_reason = "document_reads_exhausted"
-                    break
-                except ExpectedResearchInterruption:
-                    searches += tools.searches_used
-                    stop_reason = "research_interrupted"
-                    break
+                except (
+                    _SearchAllowanceExhausted,
+                    _ReadAllowanceExhausted,
+                    ExpectedResearchInterruption,
+                    ResearchActionRejected,
+                ) as exc:
+                    if isinstance(exc, _SearchAllowanceExhausted):
+                        stop_reason = "research_exhausted"
+                    elif isinstance(exc, _ReadAllowanceExhausted):
+                        stop_reason = "document_reads_exhausted"
+                    elif isinstance(exc, ExpectedResearchInterruption):
+                        interruption_codes.append(exc.reason_code)
+                        stop_reason = "research_interrupted"
+                    else:
+                        stop_reason = "research_action_rejected"
+                    # Preserve validated evidence already committed before the
+                    # interruption so finalization remains genuinely best effort.
+                    report = ResearchReport(
+                        qid=case.qid,
+                        case_question_sha256=case.question_sha256,
+                        assignment_id=assignment.assignment_id,
+                        wave_index=assignment.wave_index,
+                        quotes=(),
+                        candidates=(),
+                        contradictions=(),
+                        assumptions=(),
+                        uncertainty=(
+                            "Research ended before this assignment was synthesized: "
+                            f"{exc}",
+                        ),
+                        queries_tried=(),
+                        document_ids=(),
+                        remaining_gap=assignment.objective,
+                        searches_used=0,
+                    )
 
                 searches += tools.searches_used
                 if not isinstance(report, ResearchReport):
@@ -626,14 +820,26 @@ class ThinResearchController:
                     set(),
                     "research report",
                 )
+                new_quotes: list[QuoteRecord] = []
+                reused_quote_ids: list[str] = []
+                for quote in tools.quotes:
+                    accepted = accepted_quotes.get(quote.quote_id)
+                    if accepted is None:
+                        new_quotes.append(quote)
+                    elif accepted == quote:
+                        reused_quote_ids.append(quote.quote_id)
+                    else:
+                        raise ValueError("duplicate quote ID has conflicting evidence")
                 report = replace(
                     report,
-                    quotes=tools.quotes,
+                    quotes=tuple(new_quotes),
                     queries_tried=tools.queries_tried,
                     document_ids=tools.document_ids,
                     searches_used=tools.searches_used,
                     reads_used=tools.reads_used,
-                    quote_refs=tools.quote_refs,
+                    quote_refs=tuple(
+                        dict.fromkeys((*tools.quote_refs, *reused_quote_ids))
+                    ),
                 )
                 _validate_research_report(
                     case,
@@ -643,21 +849,33 @@ class ThinResearchController:
                     seen_quote_ids,
                 )
                 reports.append(report)
-                if tools.searches_used == 0:
-                    stop_reason = "research_exhausted"
+                accepted_quotes.update(
+                    (quote.quote_id, quote) for quote in report.quotes
+                )
+                if stop_reason is not None:
                     break
-
             if wave_started:
                 waves += 1
             if stop_reason is not None:
                 break
+            if searches == searches_before_wave:
+                zero_progress_waves += 1
+                if zero_progress_waves >= 2:
+                    stop_reason = "research_exhausted"
+                    break
+            else:
+                zero_progress_waves = 0
             if searches >= self.limits.max_total_searches:
                 stop_reason = "max_total_searches"
 
         final_stop_reason = stop_reason or "lead_finalized"
         try:
             answer = self.finalizer.finalize(
-                case, initial, tuple(reports), final_stop_reason
+                case,
+                initial,
+                tuple(reports),
+                final_stop_reason,
+                terminal_decision,
             )
         except (ExpectedResearchInterruption, TypeError, ValueError):
             answer = _minimal_final_answer(initial, reports)
@@ -684,6 +902,15 @@ class ThinResearchController:
             reader_backend_calls=read_usage["backend_calls"],
             worker_read_invocations=read_usage["worker_invocations"],
             read_cache_hits=read_usage["cache_hits"],
+            lead_stop_basis=(
+                terminal_decision.stop_basis if terminal_decision is not None else None
+            ),
+            unresolved_gaps=(
+                terminal_decision.unresolved_gaps
+                if terminal_decision is not None
+                else ()
+            ),
+            interruption_codes=tuple(interruption_codes),
         )
 
 
@@ -739,8 +966,20 @@ def _normalized_boundary_text(value: str) -> str:
 def _read_identity(
     case: CaseIdentity, result: SearchResult, focused_question: str
 ) -> tuple[object, ...]:
+    # Result order is material: document readers select from the ranked prefix.
+    # Include source identity and content provenance so reordered or revised
+    # passages cannot accidentally reuse evidence from a different read.
     source_window = tuple(
-        sorted((passage.document_id, passage.passage_id) for passage in result.passages)
+        (
+            passage.document_id,
+            passage.passage_id,
+            passage.corpus_release,
+            passage.document_hash,
+            passage.start_char,
+            passage.end_char,
+            _sha256(passage.text),
+        )
+        for passage in result.passages
     )
     return (
         case.qid,
@@ -881,6 +1120,16 @@ def _validate_research_report(
             raise ValueError("research report contains an invalid quote reference")
         if quote_ref not in seen_quote_ids:
             raise ValueError("research report quote reference is not accepted evidence")
+    accepted_quote_ids = set(seen_quote_ids)
+    accepted_quote_ids.update(report.quote_refs)
+    for assessment in report.candidate_assessments:
+        if not isinstance(assessment, CandidateAssessment):
+            raise ValueError("research report contains an invalid candidate assessment")
+        if not assessment.candidate.strip() or not assessment.rationale.strip():
+            raise ValueError("candidate assessment requires candidate and rationale")
+        referenced = (*assessment.support_quote_ids, *assessment.conflict_quote_ids)
+        if any(quote_id not in accepted_quote_ids for quote_id in referenced):
+            raise ValueError("candidate assessment refers to unknown evidence")
 
 
 def _valid_identifier(value: object) -> bool:
@@ -925,27 +1174,15 @@ def _validate_assignment_context(
 def _minimal_final_answer(
     initial: InitialReport, reports: list[ResearchReport]
 ) -> FinalAnswer:
-    candidates: list[str] = []
-    uncertainties: list[str] = []
-    for report in reports:
-        candidates.extend(_deduplicated_strings(report.candidates))
-        uncertainties.extend(_deduplicated_strings(report.uncertainty))
-    candidates = list(dict.fromkeys(candidates))
-    uncertainties = list(dict.fromkeys(uncertainties))
-    if candidates:
-        answer = _bounded_summary(
-            "Best-effort retained candidate evidence: ",
-            candidates,
-            _MAX_FINAL_ANSWER_LENGTH,
-        )
-    elif initial.quotes:
+    retained_evidence = bool(initial.quotes) or any(
+        report.quotes or report.quote_refs or report.candidates for report in reports
+    )
+    if retained_evidence:
         answer = "Best-effort answer unavailable; retained source evidence exists."
     else:
         answer = "Best-effort answer unavailable; no validated evidence was retained."
-    uncertainty = _bounded_summary(
-        "Final synthesis unavailable; answer is best effort. ",
-        uncertainties,
-        _MAX_FINAL_UNCERTAINTY_LENGTH,
+    uncertainty = (
+        "Final English synthesis was unavailable; the answer remains unresolved."
     )
     # Keep the controller-generated fallback valid even if a future change
     # alters one of the fixed limits or the retained fields above.
@@ -1046,6 +1283,8 @@ __all__ = [
     "ResearchReport",
     "ResearcherBackend",
     "ReaderBackend",
+    "ReadEvidence",
+    "ResearchActionRejected",
     "SearchBackend",
     "SearchEvent",
     "SearchResult",

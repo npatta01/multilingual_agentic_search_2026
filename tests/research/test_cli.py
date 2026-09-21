@@ -6,6 +6,10 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 import mast_retrieval.cli as cli_module
+from mast_retrieval.bm25_artifact import (
+    BM25ArtifactManifest,
+    BM25ArtifactMember,
+)
 from mast_retrieval.cli import app
 from mast_retrieval.research.bundle import (
     BundleMember,
@@ -87,6 +91,66 @@ def _bundle_manifest() -> RetrievalBundleManifest:
         code_revision="5" * 40,
         shards=shards,
     )
+
+
+def _bm25_manifest() -> BM25ArtifactManifest:
+    return BM25ArtifactManifest(
+        schema="mast-bm25-artifact-v1",
+        artifact_id="mast-bm25-0123456789abcdef0123",
+        bm25s_version="0.3.11",
+        tokenization="bm25s-unicode-word-casefold-v1",
+        passage_count=123,
+        passage_order_sha256="a" * 64,
+        k1=1.5,
+        b=0.75,
+        members=(BM25ArtifactMember("data.csc.index.npy", 42, "b" * 64),),
+    )
+
+
+def test_research_bm25_build_cli_reports_sanitized_identity(
+    tmp_path: Path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    calls: list[tuple[object, Path]] = []
+    sentinel = object()
+
+    monkeypatch.setattr(
+        cli_module,
+        "load_canonical_passages",
+        lambda path: sentinel,
+    )
+
+    def fake_build(passages: object, output: Path) -> BM25ArtifactManifest:
+        calls.append((passages, output))
+        return _bm25_manifest()
+
+    monkeypatch.setattr(cli_module, "build_bm25_artifact", fake_build)
+    inputs = tmp_path / "private inputs.json"
+    inputs.write_text("private sentinel", encoding="utf-8")
+    output = tmp_path / "bm25"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "research",
+            "bm25-build",
+            "--index-inputs",
+            str(inputs),
+            "--output-dir",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert json.loads(result.stdout) == {
+        "artifact_bytes": 42,
+        "artifact_id": "mast-bm25-0123456789abcdef0123",
+        "passage_count": 123,
+        "passage_order_sha256": "a" * 64,
+        "schema": "mast-bm25-artifact-v1",
+        "status": "built",
+    }
+    assert "private sentinel" not in result.stdout
+    assert calls == [(sentinel, output)]
 
 def test_research_preflight_cli_prints_safe_summary(
     tmp_path: Path, monkeypatch

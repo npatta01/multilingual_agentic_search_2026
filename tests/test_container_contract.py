@@ -11,6 +11,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "containers" / "Dockerfile.gpu"
 JOB = ROOT / "scripts" / "runpod_job.sh"
@@ -32,6 +34,24 @@ PORTABLE_CANARIES = (
         "vastai",
     ),
 )
+
+
+def test_dstack_artifact_stores_declare_complete_cache_identity() -> None:
+    """Catch paid launchers whose cache settings silently drift or default."""
+
+    required = {
+        "MAST_HF_BUCKET_ID",
+        "MAST_HF_BUCKET_VISIBILITY",
+        "MAST_ARTIFACT_PREFIX",
+        "MAST_CACHE_NAMESPACE",
+    }
+    for config_path in sorted((ROOT / "configs" / "dstack").glob("*.yml")):
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        environment = config.get("env") or {}
+        if "MAST_HF_BUCKET_ID" not in environment:
+            continue
+        missing = required - set(environment)
+        assert not missing, f"{config_path}: missing {sorted(missing)}"
 
 
 def _read(path: Path) -> str:
@@ -74,6 +94,19 @@ def test_gpu_image_keeps_torch_visible_to_the_project_interpreter() -> None:
     assert "--no-python-downloads" in dockerfile
     assert '"transformers==5.15.1"' in project
     assert "import sys, torch, transformers" in dockerfile
+
+
+def test_gpu_image_builds_and_queries_bm25_from_the_locked_dependency() -> None:
+    dockerfile = _read(DOCKERFILE)
+    project = _read(ROOT / "pyproject.toml")
+    lockfile = _read(ROOT / "uv.lock")
+
+    assert '"bm25s==0.3.11"' in project
+    assert 'name = "bm25s"' in lockfile
+    assert "import bm25s" in dockerfile
+    assert 'bm25s.__version__ == "0.3.11"' in dockerfile
+    assert "BM25Index((passage,)).search" in dockerfile
+    assert '"bm25_smoke":"passed"' in dockerfile
 
 
 def test_portable_canaries_use_one_pinned_image_and_private_hf_storage() -> None:

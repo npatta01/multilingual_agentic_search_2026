@@ -166,7 +166,9 @@ class ScriptedResearcher:
         tools: WorkerTools,
     ) -> ResearchReport:
         if assignment.assignment_id == self.raise_on_assignment:
-            raise ExpectedResearchInterruption("expected provider interruption")
+            raise ExpectedResearchInterruption(
+                "expected provider interruption", reason_code="provider_timeout"
+            )
         self.assignment_ids.append(assignment.assignment_id)
         self.received_assignments.append(assignment)
         queries = self.worker_queries.get(assignment.assignment_id, ())
@@ -227,6 +229,7 @@ class RecordingFinalizer:
         self.calls = 0
         self.received_reports: tuple[ResearchReport, ...] = ()
         self.stop_reasons: list[str] = []
+        self.lead_decisions: list[LeadDecision | None] = []
         self.raise_expected = False
         self.return_invalid = False
         self.return_empty = False
@@ -239,11 +242,13 @@ class RecordingFinalizer:
         initial: InitialReport,
         reports: tuple[ResearchReport, ...],
         stop_reason: str,
+        lead_decision: LeadDecision | None = None,
     ) -> FinalAnswer:
         del case, initial
         self.calls += 1
         self.received_reports = reports
         self.stop_reasons.append(stop_reason)
+        self.lead_decisions.append(lead_decision)
         if self.raise_expected:
             raise ExpectedResearchInterruption("expected finalizer interruption")
         if self.return_invalid:
@@ -260,11 +265,13 @@ class CitationFinalizer(RecordingFinalizer):
         initial: InitialReport,
         reports: tuple[ResearchReport, ...],
         stop_reason: str,
+        lead_decision: LeadDecision | None = None,
     ) -> FinalAnswer:
         del case
         self.calls += 1
         self.received_reports = reports
         self.stop_reasons.append(stop_reason)
+        self.lead_decisions.append(lead_decision)
         worker_quote = reports[0].quotes[0].quote_id if reports else "missing"
         return FinalAnswer(
             "answer",
@@ -589,7 +596,16 @@ def test_expected_research_interruption_finalizes_completed_reports() -> None:
 
     result = harness.controller.run(harness.case)
 
-    assert [report.assignment_id for report in result.reports] == ["a"]
+    assert [report.assignment_id for report in result.reports] == ["a", "b"]
+    assert result.reports[-1].remaining_gap == "Find more evidence"
+    assert result.reports[-1].uncertainty == (
+        "Research ended before this assignment was synthesized: "
+        "expected provider interruption",
+    )
+    assert result.interruption_codes == ("provider_timeout",)
+    assert sanitized_run_record(result)["interruption_codes"] == [
+        "provider_timeout"
+    ]
     assert result.stop_reason == "research_interrupted"
     assert harness.finalizer.calls == 1
     assert harness.finalizer.received_reports == result.reports
@@ -613,7 +629,7 @@ def test_expected_finalizer_interruption_returns_minimal_answer() -> None:
     result = harness.controller.run(harness.case)
 
     assert result.answer.answer.startswith("Best-effort")
-    assert "Final synthesis unavailable" in result.answer.uncertainty
+    assert "Final English synthesis was unavailable" in result.answer.uncertainty
 
 
 def test_empty_finalizer_fields_return_minimal_answer() -> None:
@@ -623,7 +639,9 @@ def test_empty_finalizer_fields_return_minimal_answer() -> None:
     result = harness.controller.run(harness.case)
 
     assert result.answer.answer.startswith("Best-effort")
-    assert result.answer.uncertainty.startswith("Final synthesis unavailable")
+    assert result.answer.uncertainty.startswith(
+        "Final English synthesis was unavailable"
+    )
 
 
 @pytest.mark.parametrize("failure", ["empty", "interrupted"])
@@ -756,6 +774,30 @@ def test_cross_worker_cache_hit_is_retained_as_a_quote_reference() -> None:
     assert result.reports[1].reads_used == 1
 
 
+def test_repeated_evidence_from_distinct_reads_becomes_quote_reference() -> None:
+    harness = make_harness(
+        researchers_per_wave=2,
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "first focused gap", ()),
+                    ResearchAssignment("b", 1, "second focused gap", ()),
+                ),
+                unresolved_gaps=("gap",),
+            ),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"a": ("one",), "b": ("two",)},
+    )
+    repeated = harness.reader.report.quotes
+    harness.reader.read_document = lambda *_args, **_kwargs: repeated  # type: ignore[method-assign]
+
+    result = harness.controller.run(harness.case)
+
+    assert all(report.quotes == () for report in result.reports)
+    assert all(report.quote_refs == ("q1",) for report in result.reports)
+
+
 def test_context_boundary_normalizes_unicode_whitespace_but_round_zero_stays_exact(
 ) -> None:
     question = "  Who?\u2003"
@@ -848,7 +890,81 @@ def test_zero_progress_research_finalizes_normally() -> None:
     result = harness.controller.run(harness.case)
 
     assert result.searches == 1
-    assert result.stop_reason == "research_exhausted"
+    assert result.stop_reason == "lead_finalized"
+    assert harness.finalizer.calls == 1
+
+
+def test_lead_stop_basis_and_gaps_reach_finalizer_and_run_record() -> None:
+    decision = LeadDecision.finalize(
+        unresolved_gaps=("The distance clue remains unresolved.",),
+        stop_basis="best_effort_no_promising_search",
+        selected_candidate="The Aspen Institute",
+        comparison_rationale="No focused search has clear expected value.",
+    )
+    harness = make_harness(lead_decisions=(decision,))
+
+    result = harness.controller.run(harness.case)
+
+    assert harness.finalizer.lead_decisions == [decision]
+    assert result.lead_stop_basis == "best_effort_no_promising_search"
+    assert result.unresolved_gaps == ("The distance clue remains unresolved.",)
+
+
+def test_zero_query_assignment_does_not_cancel_independent_assignment() -> None:
+    harness = make_harness(
+        researchers_per_wave=2,
+        lead_decisions=(
+            LeadDecision.research(
+                assignments=(
+                    ResearchAssignment("a", 1, "Already resolved", ()),
+                    ResearchAssignment("b", 1, "Find independent evidence", ()),
+                ),
+                unresolved_gaps=("independent evidence",),
+            ),
+            LeadDecision.finalize(unresolved_gaps=()),
+        ),
+        worker_queries={"b": ("independent query",)},
+        worker_searches=1,
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert harness.researcher.assignment_ids == ["a", "b"]
+    assert result.searches == 2
+    assert result.stop_reason == "lead_finalized"
+
+
+def test_initial_reader_interruption_returns_terminal_best_effort_result() -> None:
+    harness = make_harness()
+
+    def interrupt_initial(*_args: object, **_kwargs: object) -> InitialReport:
+        raise ExpectedResearchInterruption("reader unavailable")
+
+    harness.reader.read_initial = interrupt_initial  # type: ignore[method-assign]
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "initial_reader_interrupted"
+    assert result.searches == 1
+    assert result.reports == ()
+    assert harness.finalizer.calls == 1
+
+
+def test_initial_search_interruption_is_not_mislabeled_as_reader_failure() -> None:
+    harness = make_harness()
+
+    def interrupt_search(*_args: object, **_kwargs: object) -> SearchResult:
+        raise ExpectedResearchInterruption("retrieval unavailable")
+
+    harness.search.search = interrupt_search  # type: ignore[method-assign]
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "initial_search_interrupted"
+    assert result.searches == 1
+    assert result.reads == 0
+    assert result.reader_backend_calls == 0
+    assert result.reports == ()
     assert harness.finalizer.calls == 1
 
 
@@ -1065,7 +1181,7 @@ def test_quote_not_contained_in_source_fails_closed() -> None:
         harness.controller.run(harness.case)
 
 
-def test_repeated_normalized_query_is_rejected() -> None:
+def test_repeated_normalized_query_finalizes_with_retained_evidence() -> None:
     harness = make_harness(
         lead_decisions=(
             LeadDecision.research(
@@ -1079,11 +1195,14 @@ def test_repeated_normalized_query_is_rejected() -> None:
         worker_queries={"a": ("  Same   Query ",), "b": ("same query",)},
     )
 
-    with pytest.raises(ValueError, match="repeated search query"):
-        harness.controller.run(harness.case)
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "research_action_rejected"
+    assert [report.assignment_id for report in result.reports] == ["a", "b"]
+    assert harness.finalizer.calls == 1
 
 
-def test_repeated_query_dedup_collapses_unicode_whitespace_and_casefolds() -> None:
+def test_repeated_query_dedup_is_recoverable_after_unicode_normalization() -> None:
     harness = make_harness(
         lead_decisions=(
             LeadDecision.research(
@@ -1100,8 +1219,10 @@ def test_repeated_query_dedup_collapses_unicode_whitespace_and_casefolds() -> No
         },
     )
 
-    with pytest.raises(ValueError, match="repeated search query"):
-        harness.controller.run(harness.case)
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "research_action_rejected"
+    assert harness.finalizer.calls == 1
 
 
 def test_duplicate_quote_id_is_rejected() -> None:
