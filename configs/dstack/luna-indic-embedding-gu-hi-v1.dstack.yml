@@ -1,0 +1,64 @@
+type: task
+name: mast-indic-embedding-luna-gu-hi-v1
+
+image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:bdc13568a66a67c9bb6d75729e4857de7b843faf16a9bbcdad748942609fa9cf
+registry_auth:
+  username: npatta01
+  password: ${{ secrets.ghcr_read_token }}
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+files:
+  - ../../src:/dstack/run/mast/src
+  - ../../scripts/run_luna_reader_baseline_dstack.sh:/dstack/run/mast/scripts/run_luna_reader_baseline_dstack.sh
+  - ../../scripts/resume_research_batch.py:/dstack/run/mast/scripts/resume_research_batch.py
+  - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
+  - ../../configs/research/luna-indic-embedding-gu-hi.toml:/dstack/run/mast/configs/research/luna-indic-embedding-gu-hi.toml
+  - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
+  - ../../uv.lock:/dstack/run/mast/uv.lock
+  - ../../README.md:/dstack/run/mast/README.md
+
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  HF_CLI_MODE: direct
+  PYTHONPATH: /dstack/run/mast/src
+  MAST_RESEARCH_RUN_ID: mast-indic-embedding-luna-gu-hi-v1
+  MAST_RESEARCH_INPUT_ID: mast-indic-embedding-luna-input-v1
+  MAST_RESEARCH_CONFIG: configs/research/luna-indic-embedding-gu-hi.toml
+  MAST_EXPECTED_QUERY_COUNT: 100
+  MAST_EXPECTED_LANGUAGES: gu,hi
+  MAST_VALIDATE_COMPLETE: "true"
+  MAST_RESUME_MAX_ATTEMPTS: 3
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /tmp/mast-indic-embedding-luna-gu-hi-v1-cache
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_ALLOW_PUBLIC_HF_BUCKET: "true"
+  MAST_QUERY_SOURCE_SHA256: ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625
+  MAST_INDEX_INPUTS_SHA256: c1ae05bceba308c91ff781954b48e481af4b41367245f04c7907230e5719f277
+  MAST_RETRIEVAL_BUNDLE_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/retrieval-bundles/mast-full-index-0698a8b90351ed00c5dd
+
+commands:
+  - |
+    set -euo pipefail
+    bash scripts/run_luna_reader_baseline_dstack.sh --preflight
+    bash scripts/run_luna_reader_baseline_dstack.sh
+
+resources:
+  cpu: 8..
+  gpu:
+    vendor: nvidia
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    count: 1
+    memory: 48GB..
+  memory: 48GB..
+  disk: 100GB
+backends: [runpod]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 20m
+max_duration: 6h
+

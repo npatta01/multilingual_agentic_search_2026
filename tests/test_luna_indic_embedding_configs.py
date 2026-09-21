@@ -14,6 +14,12 @@ CANARY_CACHE_RETRY_TASK = Path(
 )
 BN_CONFIG = "luna-indic-embedding-bn.toml"
 BN_TASK = Path("configs/dstack/luna-indic-embedding-bn-v1.dstack.yml")
+REMAINING_PARTITIONS = (
+    ("gu-hi", ("gu", "hi")),
+    ("kn-ml", ("kn", "ml")),
+    ("or-pa", ("or", "pa")),
+    ("ta-te", ("ta", "te")),
+)
 
 
 def _config(name: str):
@@ -114,3 +120,31 @@ def test_bengali_production_partition_preserves_the_full_run_contract() -> None:
     assert env["MAST_EXPECTED_LANGUAGES"] == "bn"
     assert env["MAST_VALIDATE_COMPLETE"] == "true"
     assert env["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
+
+
+def test_remaining_production_partitions_cover_each_non_bengali_language_once() -> None:
+    covered_languages: list[str] = []
+
+    for partition, languages in REMAINING_PARTITIONS:
+        config_name = f"luna-indic-embedding-{partition}.toml"
+        task_path = Path(
+            f"configs/dstack/luna-indic-embedding-{partition}-v1.dstack.yml"
+        )
+        config = _config(config_name)
+        task = yaml.safe_load(task_path.read_text(encoding="utf-8"))
+        env = task["env"]
+
+        _assert_unchanged_luna_contract(config)
+        assert config.queries.languages == languages
+        assert task["name"] == f"mast-indic-embedding-luna-{partition}-v1"
+        assert task["max_price"] == 1.0
+        assert task["max_duration"] == "6h"
+        assert env["MAST_RESEARCH_RUN_ID"] == task["name"]
+        assert env["MAST_RESEARCH_CONFIG"] == f"configs/research/{config_name}"
+        assert env["MAST_EXPECTED_QUERY_COUNT"] == 100
+        assert env["MAST_EXPECTED_LANGUAGES"] == ",".join(languages)
+        assert env["MAST_VALIDATE_COMPLETE"] == "true"
+        assert env["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
+        covered_languages.extend(languages)
+
+    assert tuple(covered_languages) == INDIC_LANGUAGES[1:]
