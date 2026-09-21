@@ -76,6 +76,7 @@ def test_seven_indic_embedding_tasks_are_isolated_and_bounded() -> None:
         assert config["backends"] == ["runpod", "vastai"]
         assert config["env"]["HF_TOKEN"] == "${{ secrets.hf_token }}"
         assert config["env"]["HF_CLI_MODE"] == "direct"
+        assert config["env"]["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
         assert config["env"]["MAST_CACHE_NAMESPACE"] == "mast-2026-v1"
         assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == PASSAGE_HASHES[
             shard
