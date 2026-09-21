@@ -120,3 +120,13 @@ def test_runner_preflight_exposes_the_real_nested_embedding_contract() -> None:
             "status": "ok",
             "tokens": 2048,
         }
+
+
+def test_shard_zero_retry_has_distinct_run_and_local_cache_identity() -> None:
+    path = CONFIG_ROOT / "indic-embedding-shard-0000-retry-v2.dstack.yml"
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+
+    assert config["name"] == "mast-indic-embed-0000-v2"
+    assert config["env"]["MAST_ARTIFACT_CACHE_DIR"].endswith("-0000-v2")
+    assert config["env"]["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
+    assert config["env"]["MAST_EXPECTED_PASSAGE_HASH"] == PASSAGE_HASHES["0000"]
