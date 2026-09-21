@@ -1,7 +1,9 @@
 import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,6 +22,69 @@ QUERY = SelectedQuery(
     text="  untouched query?  ",
     text_sha256=hashlib.sha256(b"  untouched query?  ").hexdigest(),
 )
+
+
+class NoopArtifactStore:
+    namespace = "test"
+
+    def read(self, _key: str) -> bytes | None:
+        return None
+
+    def read_validated(self, _key: str, _decoder: object) -> object | None:
+        return None
+
+    def write(self, _key: str, _payload: bytes) -> bool:
+        return True
+
+    def evict_local(self, _key: str) -> None:
+        return None
+
+
+def _index_inputs(path: Path, *, model_id: str, revision: str) -> Path:
+    shards = []
+    for index in range(7):
+        shard = f"{index:04d}"
+        identity = {
+            "corpus_id": "mast-benchmark/100k-corpus-2026",
+            "corpus_revision": "8c0eab1689410716fe699083b4ea5898e7cc3673",
+            "shard": f"data/train-{index:05d}-of-00007.parquet",
+            "source_sha256": str(index) * 64,
+            "passage_manifest_hash": format(index + 1, "x") * 64,
+            "chunker": "semantic-text-splitter",
+            "chunker_version": "0.32.0",
+            "chunk_tokens": 2048,
+            "chunk_overlap": 256,
+            "model_id": model_id,
+            "model_revision": revision,
+            "tokenizer_revision": revision,
+            "query_instruction": (
+                "Given a web search query, retrieve relevant passages that answer "
+                "the query"
+            ),
+            "query_template": "Instruct: {instruction}\nQuery: {text}",
+            "document_prefix": "",
+            "pooling": "model_card",
+            "normalize": True,
+            "max_input_tokens": 40960,
+            "inference_dtype": "float16",
+            "output_dtype": "float32",
+            "dimension": 4096,
+            "model_batch_size": 4,
+            "artifact_batch_size": 256,
+        }
+        shards.append(
+            {
+                "shard": shard,
+                "source_sha256": identity["source_sha256"],
+                "passage_path": f"passages/{shard}.parquet",
+                "embedding_manifest_path": f"embeddings/{shard}/manifest.json",
+                "cache_identity": identity,
+                "passage_uri": f"hf://buckets/test/passages/{shard}",
+                "embedding_cache_uri": f"hf://buckets/test/cache/{shard}",
+            }
+        )
+    path.write_text(json.dumps({"shards": shards}), encoding="utf-8")
+    return path
 
 
 def passage(docid: str, ordinal: int, score: float) -> ScoredPassage:
@@ -167,3 +232,59 @@ def test_full_retriever_passes_original_query_to_dense_source() -> None:
 
     assert seen == ["  untouched query?  "]
     assert len(result.passages) == 2
+
+
+def test_full_retriever_uses_configured_indic_embedding_identity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "mast_retrieval.research.raw_retrieval.resolve_reranker_runtime",
+        lambda _device: SimpleNamespace(device="cpu"),
+    )
+    config = load_research_config(
+        Path("configs/research/luna-indic-embedding-full.toml")
+    )
+    index_inputs = _index_inputs(
+        tmp_path / "index-inputs.json",
+        model_id="LingoIITGN/qwen-indic-v1",
+        revision="df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+    )
+
+    retriever = FullCorpusRawRetriever(
+        config=config,
+        index_inputs_path=index_inputs,
+        device="cpu",
+        artifact_store=NoopArtifactStore(),  # type: ignore[arg-type]
+    )
+    identity = retriever._embedding_identity("untouched query")
+
+    assert identity.model_id == "LingoIITGN/qwen-indic-v1"
+    assert identity.model_revision == "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+    assert identity.query_template == "Instruct: {instruction}\nQuery: {text}"
+
+
+def test_full_retriever_rejects_model_index_mismatch_before_search(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "mast_retrieval.research.raw_retrieval.resolve_reranker_runtime",
+        lambda _device: SimpleNamespace(device="cpu"),
+    )
+    config = load_research_config(
+        Path("configs/research/luna-indic-embedding-full.toml")
+    )
+    index_inputs = _index_inputs(
+        tmp_path / "index-inputs.json",
+        model_id="Qwen/Qwen3-Embedding-8B",
+        revision="1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    )
+
+    with pytest.raises(ValueError, match="model/index provenance mismatch"):
+        FullCorpusRawRetriever(
+            config=config,
+            index_inputs_path=index_inputs,
+            device="cpu",
+            artifact_store=NoopArtifactStore(),  # type: ignore[arg-type]
+        )

@@ -15,6 +15,7 @@ import numpy as np
 
 from mast_retrieval.artifact_store import ArtifactStore, ArtifactStoreRemoteError
 from mast_retrieval.embedding import load_validated_passages
+from mast_retrieval.models.base import ModelSpec
 from mast_retrieval.models.hf_embedding import (
     load_embedding_model,
     load_model_registry,
@@ -182,6 +183,21 @@ class FullCorpusRawRetriever:
         if any(not isinstance(row, Mapping) for row in raw_shards):
             raise ValueError("full-index shard record is invalid")
         self.raw_shards = tuple(raw_shards)
+        registry = load_model_registry()
+        selected = tuple(
+            (key, spec)
+            for key, spec in registry.items()
+            if spec.model_id == config.models.embedding
+            and spec.revision == config.models.embedding_revision
+        )
+        if len(selected) != 1:
+            raise ValueError("configured embedding model is not revision-pinned")
+        self.embedding_model_key, self.embedding_spec = selected[0]
+        if any(
+            not self._index_identity_matches(row, self.embedding_spec)
+            for row in self.raw_shards
+        ):
+            raise ValueError("model/index provenance mismatch")
         self.runtime = resolve_reranker_runtime(device)
         self.dense_device: Literal["cpu", "cuda"] = (
             "cuda" if self.runtime.device == "cuda" else "cpu"
@@ -214,9 +230,23 @@ class FullCorpusRawRetriever:
         instance._embedding_model = None
         instance._reranker = reranker
         instance._dense_source = dense_source
+        instance.embedding_model_key = ""
+        instance.embedding_spec = None
         instance.embedding_cache_hits = 0
         instance.embedding_cache_misses = 0
         return instance
+
+    @staticmethod
+    def _index_identity_matches(row: Mapping[str, Any], spec: ModelSpec) -> bool:
+        identity = row.get("cache_identity")
+        return isinstance(identity, Mapping) and (
+            identity.get("model_id") == spec.model_id
+            and identity.get("model_revision") == spec.revision
+            and identity.get("tokenizer_revision")
+            == (spec.tokenizer_revision or spec.revision)
+            and identity.get("dimension") == spec.dimension
+            and identity.get("normalize") == spec.normalize
+        )
 
     @property
     def reranker(self) -> PassageReranker:
@@ -242,12 +272,16 @@ class FullCorpusRawRetriever:
         return self._shards
 
     def _embedding_identity(self, query: str) -> QueryEmbeddingIdentity:
-        spec = load_model_registry()["qwen3_8b"]
+        spec = self.embedding_spec
+        if spec is None:
+            raise ValueError(
+                "embedding model is unavailable for adapter-only retriever"
+            )
         dtype = "float16" if self.runtime.device != "cpu" else "float32"
         if spec.dimension is None:
-            raise ValueError("Qwen embedding dimension is missing from registry")
+            raise ValueError("embedding dimension is missing from registry")
         if spec.max_input_tokens is None:
-            raise ValueError("Qwen embedding token limit is missing from registry")
+            raise ValueError("embedding token limit is missing from registry")
         return QueryEmbeddingIdentity(
             model_id=spec.model_id,
             model_revision=spec.revision,
@@ -286,7 +320,7 @@ class FullCorpusRawRetriever:
             dtype = torch.float16 if self.runtime.device != "cpu" else torch.float32
             inference_dtype = "float16" if self.runtime.device != "cpu" else "float32"
             self._embedding_model = load_embedding_model(
-                "qwen3_8b",
+                self.embedding_model_key,
                 device=self.runtime.device,
                 dtype=dtype,
                 inference_dtype=inference_dtype,
