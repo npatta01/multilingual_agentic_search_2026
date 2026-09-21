@@ -122,9 +122,7 @@ def main() -> None:
     )
 
     started = time.monotonic()
-    query_vectors = np.concatenate(
-        tuple(retriever._query_vector(query.text) for query in queries), axis=0
-    )
+    query_vectors = retriever.query_vectors(tuple(query.text for query in queries))
     if (
         query_vectors.shape != (450, index_identity.dimension)
         or not np.isfinite(query_vectors).all()

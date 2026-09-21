@@ -272,11 +272,18 @@ class FullCorpusRawRetriever:
         return self._shards
 
     def _embedding_identity(self, query: str) -> QueryEmbeddingIdentity:
+        return self._embedding_identity_for_texts((query,))
+
+    def _embedding_identity_for_texts(
+        self, queries: Sequence[str]
+    ) -> QueryEmbeddingIdentity:
         spec = self.embedding_spec
         if spec is None:
             raise ValueError(
                 "embedding model is unavailable for adapter-only retriever"
             )
+        if not queries or any(not isinstance(query, str) for query in queries):
+            raise ValueError("query embedding batch must contain text")
         dtype = "float16" if self.runtime.device != "cpu" else "float32"
         if spec.dimension is None:
             raise ValueError("embedding dimension is missing from registry")
@@ -296,11 +303,17 @@ class FullCorpusRawRetriever:
             model_batch_size=spec.batch_size,
             dimension=spec.dimension,
             output_dtype="float32",
-            text_sha256=(hashlib.sha256(query.encode("utf-8")).hexdigest(),),
+            text_sha256=tuple(
+                hashlib.sha256(query.encode("utf-8")).hexdigest()
+                for query in queries
+            ),
         )
 
-    def _query_vector(self, query: str) -> np.ndarray:
-        identity = self._embedding_identity(query)
+    def query_vectors(self, queries: Sequence[str]) -> np.ndarray:
+        """Return one cache-addressed matrix for the requested query batch."""
+
+        values = tuple(queries)
+        identity = self._embedding_identity_for_texts(values)
         try:
             cached = self.embedding_cache.read(identity)
         except ArtifactStoreRemoteError:
@@ -327,11 +340,14 @@ class FullCorpusRawRetriever:
                 batch_size=4,
             )
         vectors = np.asarray(
-            self._embedding_model.embed_queries([query]),
+            self._embedding_model.embed_queries(values),
             dtype=np.float32,
         )
         self.embedding_cache.write(identity, vectors)
         return vectors
+
+    def _query_vector(self, query: str) -> np.ndarray:
+        return self.query_vectors((query,))
 
     def _full_dense_candidates(self, query: str) -> tuple[ScoredPassage, ...]:
         rankings = rank_exact_manifests(

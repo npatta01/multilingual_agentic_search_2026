@@ -115,6 +115,17 @@ class FixedScores:
         return self.values
 
 
+class FixedQueryEmbeddings:
+    def __init__(self) -> None:
+        self.batches: list[tuple[str, ...]] = []
+
+    def embed_queries(self, texts: Sequence[str]) -> np.ndarray:
+        self.batches.append(tuple(texts))
+        values = np.zeros((len(texts), 4096), dtype=np.float32)
+        values[:, 0] = 1.0
+        return values
+
+
 def candidates() -> tuple[ScoredPassage, ...]:
     return (
         passage("d1", 1, 0.99),
@@ -288,3 +299,35 @@ def test_full_retriever_rejects_model_index_mismatch_before_search(
             device="cpu",
             artifact_store=NoopArtifactStore(),  # type: ignore[arg-type]
         )
+
+
+def test_full_retriever_caches_one_query_matrix_per_requested_batch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "mast_retrieval.research.raw_retrieval.resolve_reranker_runtime",
+        lambda _device: SimpleNamespace(device="cpu"),
+    )
+    config = load_research_config(
+        Path("configs/research/luna-indic-embedding-full.toml")
+    )
+    index_inputs = _index_inputs(
+        tmp_path / "index-inputs.json",
+        model_id="LingoIITGN/qwen-indic-v1",
+        revision="df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+    )
+    retriever = FullCorpusRawRetriever(
+        config=config,
+        index_inputs_path=index_inputs,
+        device="cpu",
+        artifact_store=NoopArtifactStore(),  # type: ignore[arg-type]
+    )
+    adapter = FixedQueryEmbeddings()
+    retriever._embedding_model = adapter
+
+    vectors = retriever.query_vectors(("first", "second"))
+
+    assert vectors.shape == (2, 4096)
+    assert adapter.batches == [("first", "second")]
+    assert retriever.embedding_cache_misses == 1
