@@ -5,6 +5,7 @@ from mast_retrieval.research.config import load_research_config
 INDIC_LANGUAGES = ("bn", "gu", "hi", "kn", "ml", "or", "pa", "ta", "te")
 INDIC_MODEL = "LingoIITGN/qwen-indic-v1"
 INDIC_REVISION = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+RUNNER = Path("scripts/run_luna_reader_baseline_dstack.sh")
 
 
 def _config(name: str):
@@ -48,3 +49,9 @@ def test_canary_config_selects_four_script_diverse_indic_cases() -> None:
         "ta",
         "te",
     }
+
+
+def test_strict_validator_routes_all_nine_languages_to_indic_track() -> None:
+    runner = RUNNER.read_text(encoding="utf-8")
+
+    assert 'case ",bn,gu,hi,kn,ml,or,pa,ta,te," in' in runner
