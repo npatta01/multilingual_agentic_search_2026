@@ -22,6 +22,22 @@ PASSAGE_HASHES = {
     "0005": "ccfa2d01716d66fa5dcd669ed7495457706a4ce16a85e238fdcdc1dca16a10bd",
     "0006": "895ac36342e591db47563798605588b3b344d90ac3352ab79ad73a83127c5c4b",
 }
+EXPECTED_FILES = [
+    "../../src:/dstack/run/mast/src",
+    (
+        "../../scripts/run_indic_embedding_shard.sh:"
+        "/dstack/run/mast/scripts/run_indic_embedding_shard.sh"
+    ),
+    (
+        "../../scripts/verify_issue6_passages.py:"
+        "/dstack/run/mast/scripts/verify_issue6_passages.py"
+    ),
+    "../../configs/models.toml:/dstack/run/mast/configs/models.toml",
+    "../../configs/pilot.toml:/dstack/run/mast/configs/pilot.toml",
+    "../../pyproject.toml:/dstack/run/mast/pyproject.toml",
+    "../../uv.lock:/dstack/run/mast/uv.lock",
+    "../../README.md:/dstack/run/mast/README.md",
+]
 
 
 def _config(shard: str) -> dict[str, object]:
@@ -42,6 +58,8 @@ def test_seven_indic_embedding_tasks_are_isolated_and_bounded() -> None:
     for shard, config in configs.items():
         assert config["type"] == "task"
         assert config["name"] == f"mast-indic-embed-{shard}-v1"
+        assert "repos" not in config
+        assert config["files"] == EXPECTED_FILES
         assert config["image"] == IMAGE
         assert config["nodes"] == 1
         assert config["resources"]["gpu"] == {
