@@ -11,6 +11,7 @@ from mast_retrieval.models.hf_embedding import (
     _to_numpy_float32,
     load_embedding_model,
     load_model_registry,
+    resolve_embedding_model_spec,
 )
 
 
@@ -56,6 +57,18 @@ def test_selected_qwen_registry_pins_evaluated_precision_and_batch_size() -> Non
     assert spec.dimension == 4096
     assert spec.inference_dtype == "float16"
     assert spec.batch_size == 4
+
+
+def test_qwen_indic_registry_contract_is_complete() -> None:
+    spec = resolve_embedding_model_spec("qwen_indic_v1", load_model_registry())
+
+    assert spec.model_id == "LingoIITGN/qwen-indic-v1"
+    assert spec.revision == "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+    assert spec.tokenizer_revision == spec.revision
+    assert spec.dimension == 4096
+    assert spec.inference_dtype == "float16"
+    assert spec.batch_size == 4
+    assert spec.normalize is True
 
 
 def test_model_loader_applies_registry_precision_and_batch_size(
