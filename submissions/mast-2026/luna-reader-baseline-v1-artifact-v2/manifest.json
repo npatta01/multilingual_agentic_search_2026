@@ -1,0 +1,146 @@
+{
+  "artifact_version": "v2",
+  "schema": "mast-luna-reader-baseline-submissions-v1",
+  "tracks": {
+    "indic": {
+      "archive": "mast-luna-reader-baseline-indic-v2.tar.gz",
+      "archive_sha256": "2a18fb825626434f0e0367114420ecbc5239fdee2b48f0c05f940f89ec115e19",
+      "language_count": 9,
+      "languages": [
+        "bn",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "or",
+        "pa",
+        "ta",
+        "te"
+      ],
+      "members": {
+        "bn.jsonl": {
+          "byte_count": 566137,
+          "sha256": "ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28"
+        },
+        "gu.jsonl": {
+          "byte_count": 559113,
+          "sha256": "85b8ef575359f5152cb9841fe6aa9535be38e8574a7232ab6743e69f343eb875"
+        },
+        "hi.jsonl": {
+          "byte_count": 560580,
+          "sha256": "a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03"
+        },
+        "kn.jsonl": {
+          "byte_count": 564093,
+          "sha256": "87a724a4d60a3125d677234e3ccec9543c01d6406790c96b8198ed25bc702c89"
+        },
+        "ml.jsonl": {
+          "byte_count": 569612,
+          "sha256": "8013a4ee52854b026f5155f0428d79ae46172cf500cd12218207d46d9a666684"
+        },
+        "or.jsonl": {
+          "byte_count": 564196,
+          "sha256": "63a5cc9274ce6e8f574b9f9c21425631dc0558d860ee06b6c259703361952923"
+        },
+        "pa.jsonl": {
+          "byte_count": 559224,
+          "sha256": "3c7c6cccea3f8c95c2edb7cb24bc5a1fc327a054a4d3334edb0b3ab83472faec"
+        },
+        "ta.jsonl": {
+          "byte_count": 580976,
+          "sha256": "ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42"
+        },
+        "te.jsonl": {
+          "byte_count": 563568,
+          "sha256": "58e2b3c0e54808fa9d6ce69d204d58536b580a51a56dfacb099ac6ce4471935d"
+        }
+      },
+      "row_count": 450
+    },
+    "multilingual": {
+      "archive": "mast-luna-reader-baseline-multilingual-v2.tar.gz",
+      "archive_sha256": "a98bab591a908d83f95f9084156aaf635a0810326542c73407bee0d25b3a8f09",
+      "language_count": 15,
+      "languages": [
+        "ar",
+        "bn",
+        "cy",
+        "de",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "hi",
+        "ru",
+        "sw",
+        "ta",
+        "th",
+        "ur",
+        "zh"
+      ],
+      "members": {
+        "ar.jsonl": {
+          "byte_count": 528696,
+          "sha256": "096d1ce03bcd14c2914cc2cca341625443b55c20d84b12fbd7f3e7b96c9f4359"
+        },
+        "bn.jsonl": {
+          "byte_count": 566137,
+          "sha256": "ea8341da5e243c0a3e484b96f921f699a628ad492aa4c0d42170bc9d341a3f28"
+        },
+        "cy.jsonl": {
+          "byte_count": 516029,
+          "sha256": "070ca788c86e001fb4f26a25c92f1e470010a2f0dac131017d283c3eeb28aef4"
+        },
+        "de.jsonl": {
+          "byte_count": 519867,
+          "sha256": "24dc825663f394e77c5dc8f2c108a791be5727d62aab9986ea91a9a189476ffe"
+        },
+        "en.jsonl": {
+          "byte_count": 518243,
+          "sha256": "a7f611e2b6512d2d0e5061fc1677fdea29e050a23c9b8502338e11370250a67d"
+        },
+        "es.jsonl": {
+          "byte_count": 519715,
+          "sha256": "1ebaffba95cec86bd707fed6f84b864953a50aa7e3f4ee5be324b13209ec4d27"
+        },
+        "fi.jsonl": {
+          "byte_count": 517633,
+          "sha256": "58b66a60c82ff44667df43f7b6f103c396799b8e39c1777c0b7ce3b1795bae4b"
+        },
+        "fr.jsonl": {
+          "byte_count": 518471,
+          "sha256": "98385dbf176d55ed120f3369ec3b8bc573d6a040c8b9d8648281490bf6f0e1e3"
+        },
+        "hi.jsonl": {
+          "byte_count": 560580,
+          "sha256": "a2440c4d1f03e9d45db7caf910ca81770d79e17cc4d45e5e9e57e53abdc5fc03"
+        },
+        "ru.jsonl": {
+          "byte_count": 540651,
+          "sha256": "9e44b7c2d85c5fd445a6b2871b74bed6c8aedc67509b071f7e965821d8b24556"
+        },
+        "sw.jsonl": {
+          "byte_count": 517118,
+          "sha256": "c8e446c2cb927e780700921145c7d7816efd65e09a28c12793a9e470e6325c6a"
+        },
+        "ta.jsonl": {
+          "byte_count": 580976,
+          "sha256": "ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42"
+        },
+        "th.jsonl": {
+          "byte_count": 559542,
+          "sha256": "f1bc4f5fabe85478879b6afcac2c069dc24b6be3fc9d57c6dcfe01a40c370b5c"
+        },
+        "ur.jsonl": {
+          "byte_count": 534531,
+          "sha256": "4b0708f93bd3f26a84c6714c65a5628d334440e6c2335e706d4379276caa65d8"
+        },
+        "zh.jsonl": {
+          "byte_count": 513807,
+          "sha256": "9e9c5a29ea2bbf06694d5ad8ad08245a72a966186697ec438da1027d38f53d2c"
+        }
+      },
+      "row_count": 750
+    }
+  }
+}

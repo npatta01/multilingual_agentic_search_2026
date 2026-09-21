@@ -7,6 +7,25 @@ organizer identifiers, or portal timestamps.
 Allowed statuses are `candidate`, `validated`, `submitted`, `accepted`, and
 `rejected`.
 
+## Frozen artifact V2
+
+The exact validated upload archives, member manifest, strict validation
+reports, checksums, and architecture visual are tracked under
+[`luna-reader-baseline-v1-artifact-v2/`](luna-reader-baseline-v1-artifact-v2/README.md).
+The repository owner explicitly authorized this private-repository snapshot.
+Do not infer portal submission from its presence here; the rows below remain
+`validated` until observed organizer receipts are recorded.
+
+| Track | Tracked upload archive | Archive validation |
+|---|---|---|
+| Multilingual | [`mast-luna-reader-baseline-multilingual-v2.tar.gz`](luna-reader-baseline-v1-artifact-v2/mast-luna-reader-baseline-multilingual-v2.tar.gz) | [`multilingual-archive.json`](luna-reader-baseline-v1-artifact-v2/validation/multilingual-archive.json) |
+| Indic | [`mast-luna-reader-baseline-indic-v2.tar.gz`](luna-reader-baseline-v1-artifact-v2/mast-luna-reader-baseline-indic-v2.tar.gz) | [`indic-archive.json`](luna-reader-baseline-v1-artifact-v2/validation/indic-archive.json) |
+
+The per-language `Upload file` cells below preserve the historical extracted-file
+provenance. For a clean clone, use the tracked archives above; their mirrored
+per-language validation reports are under
+[`luna-reader-baseline-v1-artifact-v2/validation/`](luna-reader-baseline-v1-artifact-v2/validation/).
+
 ## Multilingual track
 
 | Priority | Language/config | Run ID | Status | Upload file | SHA-256 | Rows | Validation evidence | Portal receipt |
