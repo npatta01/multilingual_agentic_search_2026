@@ -13,8 +13,10 @@ _QID = re.compile(r"^[a-z]{2,3}-[^\s]+$")
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 _REVISION = re.compile(r"^[0-9a-f]{40}$")
 
-_EMBEDDING_MODEL = "Qwen/Qwen3-Embedding-8B"
-_EMBEDDING_REVISION = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+_EMBEDDING_REVISIONS = {
+    "Qwen/Qwen3-Embedding-8B": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    "LingoIITGN/qwen-indic-v1": "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+}
 _RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
 _RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
 _ANSWER_MODELS = frozenset(
@@ -268,11 +270,13 @@ def load_research_config(path: Path) -> ResearchConfig:
         raise ValueError("embedding_revision must be a resolved commit")
     if not _REVISION.fullmatch(models.reranker_revision):
         raise ValueError("reranker_revision must be a resolved commit")
-    _require_literal(models.embedding, _EMBEDDING_MODEL, "unsupported embedding model")
+    expected_embedding_revision = _EMBEDDING_REVISIONS.get(models.embedding)
+    if expected_embedding_revision is None:
+        raise ValueError("unsupported embedding model")
     _require_literal(
         models.embedding_revision,
-        _EMBEDDING_REVISION,
-        "unsupported embedding_revision",
+        expected_embedding_revision,
+        "unsupported embedding_revision for embedding model",
     )
     _require_literal(models.reranker, _RERANKER_MODEL, "unsupported reranker model")
     _require_literal(

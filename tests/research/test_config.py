@@ -168,6 +168,53 @@ def test_model_revisions_must_be_resolved_commits(tmp_path: Path) -> None:
         load_research_config(write_config(tmp_path, text))
 
 
+def test_pinned_indic_embedding_pair_is_allowed(tmp_path: Path) -> None:
+    text = VALID_CONFIG.replace(
+        'embedding = "Qwen/Qwen3-Embedding-8B"',
+        'embedding = "LingoIITGN/qwen-indic-v1"',
+    ).replace(
+        "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+        "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+    )
+
+    config = load_research_config(write_config(tmp_path, text))
+
+    assert config.models.embedding == "LingoIITGN/qwen-indic-v1"
+    assert (
+        config.models.embedding_revision
+        == "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "revision"),
+    [
+        (
+            "Qwen/Qwen3-Embedding-8B",
+            "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+        ),
+        (
+            "LingoIITGN/qwen-indic-v1",
+            "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+        ),
+        ("third-party/embedding", "a" * 40),
+    ],
+)
+def test_embedding_model_revision_pairs_fail_closed(
+    tmp_path: Path, model: str, revision: str
+) -> None:
+    text = VALID_CONFIG.replace(
+        'embedding = "Qwen/Qwen3-Embedding-8B"',
+        f'embedding = "{model}"',
+    ).replace(
+        "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+        revision,
+    )
+
+    with pytest.raises(ValueError, match="unsupported embedding"):
+        load_research_config(write_config(tmp_path, text))
+
+
 def test_explicit_qid_selector_is_retained_in_order(tmp_path: Path) -> None:
     text = VALID_CONFIG.replace(
         'language = "en"',
