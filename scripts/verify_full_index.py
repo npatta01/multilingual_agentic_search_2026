@@ -28,11 +28,13 @@ from mast_retrieval.full_index import (
 from mast_retrieval.full_index import (
     load_shard_index_inputs as load_shard_inputs,
 )
+from mast_retrieval.models.hf_embedding import (
+    load_model_registry,
+    resolve_embedding_model_spec,
+)
 from mast_retrieval.quick_screen import rank_exact_manifests
 
 EXPECTED_CORPUS_REVISION = "8c0eab1689410716fe699083b4ea5898e7cc3673"
-EXPECTED_MODEL_REVISION = "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
-EXPECTED_DIMENSION = 4_096
 DEFAULT_PASSAGES_PER_DOCUMENT = 4
 DEFAULT_TOP_DOCUMENTS = 100
 _RESULT_SCHEMA = "mast-full-index-verification-v1"
@@ -163,12 +165,18 @@ def verify_exact_search(
     }
 
 
-def _preflight() -> dict[str, Any]:
+def _preflight(model_key: str) -> dict[str, Any]:
+    spec = resolve_embedding_model_spec(model_key, load_model_registry())
+    if spec.dimension is None or spec.tokenizer_revision is None:
+        raise ValueError("selected embedding model contract is incomplete")
     return {
         "status": "ok",
         "corpus_revision": EXPECTED_CORPUS_REVISION,
-        "model_revision": EXPECTED_MODEL_REVISION,
-        "dimension": EXPECTED_DIMENSION,
+        "model_key": model_key,
+        "model_id": spec.model_id,
+        "model_revision": spec.revision,
+        "tokenizer_revision": spec.tokenizer_revision,
+        "dimension": spec.dimension,
         "expected_documents": sum(MAST_DOCUMENTS_BY_SHARD.values()),
         "expected_shards": len(MAST_DOCUMENTS_BY_SHARD),
         "query_count": 1,
@@ -184,8 +192,15 @@ def _real_query(source_root: Path) -> Any:
 
 
 def main() -> None:
+    registry = load_model_registry()
     parser = argparse.ArgumentParser()
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument(
+        "--model",
+        choices=tuple(sorted(registry)),
+        default="qwen3_8b",
+        help="Revision-pinned embedding model registry key.",
+    )
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--global-manifest", type=Path)
@@ -198,8 +213,11 @@ def main() -> None:
         default=DEFAULT_PASSAGES_PER_DOCUMENT,
     )
     args = parser.parse_args()
+    spec = resolve_embedding_model_spec(args.model, registry)
+    if spec.dimension is None or spec.tokenizer_revision is None:
+        raise ValueError("selected embedding model contract is incomplete")
     if args.preflight:
-        print(json.dumps(_preflight(), sort_keys=True))
+        print(json.dumps(_preflight(args.model), sort_keys=True))
         return
     required = {
         "inputs": args.inputs,
@@ -218,16 +236,25 @@ def main() -> None:
         or manifest.total_documents != sum(MAST_DOCUMENTS_BY_SHARD.values())
     ):
         raise ValueError("global inventory does not match frozen corpus")
+    selected_identity = manifest.shards[0].cache_identity
+    if (
+        selected_identity.model_id != spec.model_id
+        or selected_identity.model_revision != spec.revision
+        or selected_identity.tokenizer_revision != spec.tokenizer_revision
+        or selected_identity.dimension != spec.dimension
+        or selected_identity.normalize != spec.normalize
+    ):
+        raise ValueError("full index does not match selected embedding model")
     write_full_index_manifest(args.global_manifest, manifest)
 
     from mast_retrieval.models.hf_embedding import load_embedding_model
 
     regression = importlib.import_module("run_shard_regression")
     query = _real_query(args.source_root)
-    adapter = load_embedding_model("qwen3_8b", device=args.device)
+    adapter = load_embedding_model(args.model, device=args.device)
     regression.validate_query_adapter(adapter)
     query_vector = np.asarray(adapter.embed_queries([query.text]), dtype=np.float32)
-    if query_vector.shape != (1, EXPECTED_DIMENSION):
+    if query_vector.shape != (1, spec.dimension):
         raise ValueError("query embedding dimension does not match frozen model")
     result = verify_exact_search(
         query_vector,
@@ -241,6 +268,10 @@ def main() -> None:
     result["total_documents"] = manifest.total_documents
     result["total_passages"] = manifest.total_passages
     result["shard_count"] = len(manifest.shards)
+    result["model_key"] = args.model
+    result["model_id"] = spec.model_id
+    result["model_revision"] = spec.revision
+    result["tokenizer_revision"] = spec.tokenizer_revision
     _atomic_json(args.result, result)
     print(json.dumps(result, sort_keys=True))
 
