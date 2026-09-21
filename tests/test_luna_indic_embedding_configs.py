@@ -1,11 +1,19 @@
 from pathlib import Path
 
+import yaml
+
 from mast_retrieval.research.config import load_research_config
 
 INDIC_LANGUAGES = ("bn", "gu", "hi", "kn", "ml", "or", "pa", "ta", "te")
 INDIC_MODEL = "LingoIITGN/qwen-indic-v1"
 INDIC_REVISION = "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
 RUNNER = Path("scripts/run_luna_reader_baseline_dstack.sh")
+CANARY_TASK = Path("configs/dstack/luna-indic-embedding-canary-v1.dstack.yml")
+CANARY_CACHE_RETRY_TASK = Path(
+    "configs/dstack/luna-indic-embedding-canary-v2.dstack.yml"
+)
+BN_CONFIG = "luna-indic-embedding-bn.toml"
+BN_TASK = Path("configs/dstack/luna-indic-embedding-bn-v1.dstack.yml")
 
 
 def _config(name: str):
@@ -55,3 +63,54 @@ def test_strict_validator_routes_all_nine_languages_to_indic_track() -> None:
     runner = RUNNER.read_text(encoding="utf-8")
 
     assert 'case ",bn,gu,hi,kn,ml,or,pa,ta,te," in' in runner
+
+
+def test_canary_task_is_content_addressed_and_cost_bounded() -> None:
+    task = yaml.safe_load(CANARY_TASK.read_text(encoding="utf-8"))
+    env = task["env"]
+
+    assert task["name"] == "mast-indic-embedding-luna-canary-v1"
+    assert task["max_price"] == 1.0
+    assert task["max_duration"] == "90m"
+    assert task["spot_policy"] == "on-demand"
+    assert env["MAST_RESEARCH_INPUT_ID"] == "mast-indic-embedding-luna-input-v1"
+    assert env["MAST_RESEARCH_CONFIG"] == (
+        "configs/research/luna-indic-embedding-canary.toml"
+    )
+    assert env["MAST_EXPECTED_QUERY_COUNT"] == 4
+    assert env["MAST_EXPECTED_LANGUAGES"] == "bn,hi,ta,te"
+    assert env["MAST_QUERY_SOURCE_SHA256"] == (
+        "ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625"
+    )
+    assert env["MAST_INDEX_INPUTS_SHA256"] == (
+        "c1ae05bceba308c91ff781954b48e481af4b41367245f04c7907230e5719f277"
+    )
+    assert env["MAST_RETRIEVAL_BUNDLE_URI"].endswith(
+        "/artifacts/retrieval-bundles/mast-full-index-0698a8b90351ed00c5dd"
+    )
+
+
+def test_canary_cache_retry_explicitly_allows_the_approved_public_bucket() -> None:
+    task = yaml.safe_load(CANARY_CACHE_RETRY_TASK.read_text(encoding="utf-8"))
+    env = task["env"]
+
+    assert task["name"] == "mast-indic-embedding-luna-canary-v2"
+    assert env["MAST_RESEARCH_RUN_ID"] == "mast-indic-embedding-luna-canary-v2"
+    assert env["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
+    assert env["MAST_ARTIFACT_CACHE_DIR"].endswith("canary-v2-cache")
+
+
+def test_bengali_production_partition_preserves_the_full_run_contract() -> None:
+    config = _config(BN_CONFIG)
+    task = yaml.safe_load(BN_TASK.read_text(encoding="utf-8"))
+    env = task["env"]
+
+    _assert_unchanged_luna_contract(config)
+    assert config.queries.languages == ("bn",)
+    assert task["name"] == "mast-indic-embedding-luna-bn-v1"
+    assert task["max_price"] == 1.0
+    assert task["max_duration"] == "3h"
+    assert env["MAST_EXPECTED_QUERY_COUNT"] == 50
+    assert env["MAST_EXPECTED_LANGUAGES"] == "bn"
+    assert env["MAST_VALIDATE_COMPLETE"] == "true"
+    assert env["MAST_ALLOW_PUBLIC_HF_BUCKET"] == "true"
