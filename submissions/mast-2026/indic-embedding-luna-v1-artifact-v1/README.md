@@ -23,15 +23,15 @@ than this README.
 
 ## Frozen provenance
 
-- Indic model contract: `9323da6`
-- Full-corpus embedding runner: `0ab4d78`
-- Revision-pinned full-index verification: `b1c650b`
-- Indic retrieval and Luna configuration: `b605791`
-- Public-bucket authorization gate: `54e8cfd`
-- Verified query/index binding and retrieval comparison: `2143ca4`, `00947c3`,
-  `1018c65`
-- Full Luna partitions and recovery tail: `aedc773`, `49ea96c`, `e87b1a7`
-- Final experiment and ledger record: `0f622a4`
+- Indic model contract: `e955f68`
+- Full-corpus embedding runner: `8d580f4`
+- Revision-pinned full-index verification: `bec7ad0`
+- Indic retrieval and Luna configuration: `a41aaf7`
+- Public-bucket support already present on `main`: `a28f20c`
+- Verified query/index binding and retrieval comparison: `133cac3`, `fdfc7fa`,
+  `13319bd`
+- Full Luna partitions and recovery tail: `e051b1d`, `7bd96b6`, `a51d76b`
+- Final experiment and ledger record: `a5ad65c`
 - Organizer validator:
   `mast-benchmark/mast-validate@642724aa243f777665af8d9f9b53eff0bed3b9bc`
 
