@@ -1,0 +1,47 @@
+type: task
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+files:
+  - ../../src:/dstack/run/mast/src
+  - ../../scripts/run_indic_embedding_shard.sh:/dstack/run/mast/scripts/run_indic_embedding_shard.sh
+  - ../../scripts/verify_issue6_passages.py:/dstack/run/mast/scripts/verify_issue6_passages.py
+  - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
+  - ../../configs/pilot.toml:/dstack/run/mast/configs/pilot.toml
+  - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
+  - ../../uv.lock:/dstack/run/mast/uv.lock
+  - ../../README.md:/dstack/run/mast/README.md
+name: mast-indic-embed-0000-v1
+nodes: 1
+image: runpod/pytorch@sha256:3e874356857adfa3e8faa3fd913b65bd127f77a0fe2e489513e7775e1c1e16b1
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  HF_CLI_MODE: direct
+  MAST_ALLOW_PUBLIC_HF_BUCKET: "true"
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /dstack/cache/mast-indic-embed-0000-v1
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_EXPECTED_PASSAGE_HASH: 91eb860cf289942e347e96e8fe4328094bea63598d55c8da2b1d077e30d4e94c
+commands:
+  - |
+    set -euo pipefail
+    python -m pip install --no-cache-dir -e . 'transformers==5.15.1'
+    python -c 'import torch; assert torch.cuda.is_available()'
+    hf auth whoami >/dev/null
+    bash scripts/run_indic_embedding_shard.sh --preflight 0000
+    bash scripts/run_indic_embedding_shard.sh 0000
+resources:
+  gpu:
+    vendor: nvidia
+    count: 1
+    memory: 48GB..
+  memory: 32GB..
+  disk: 100GB
+backends: [runpod, vastai]
+spot_policy: on-demand
+max_price: 1.00
+retry:
+  on_events: [no-capacity]
+  duration: 30m
+max_duration: 10h

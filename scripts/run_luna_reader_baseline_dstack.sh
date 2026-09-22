@@ -165,7 +165,7 @@ PY
     IFS=',' read -r -a languages <<< "$expected_languages"
     for language in "${languages[@]}"; do
       track=multilingual
-      case ",gu,kn,ml,or,pa,te," in
+      case ",bn,gu,hi,kn,ml,or,pa,ta,te," in
         *",$language,"*) track=indic ;;
       esac
       uv run --no-project \

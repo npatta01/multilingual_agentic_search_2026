@@ -1,0 +1,35 @@
+{
+  "validator": {
+    "name": "mast-validate",
+    "version": "0.1.0",
+    "resources_built_at": "2026-09-07T16:24:01+00:00"
+  },
+  "generated_at": "2026-09-21T19:32:40+00:00",
+  "track": "indic",
+  "source": "artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/pa.jsonl",
+  "strict": true,
+  "status": "ok",
+  "exit_code": 0,
+  "summary": {
+    "files": 1,
+    "records": 50,
+    "errors": 0,
+    "warnings": 0
+  },
+  "findings": [],
+  "files": [
+    {
+      "name": "pa.jsonl",
+      "track": "indic",
+      "language": "pa",
+      "inferred": false,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    }
+  ]
+}
