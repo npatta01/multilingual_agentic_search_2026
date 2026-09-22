@@ -39,6 +39,30 @@ its own normalized submission objects.
 | Multilingual | `2026-09-21T01:35:28+00:00` | `20260921T013528Z-1a7867d9` | 15 / 15 | 1 |
 | Indic | `2026-09-21T01:36:57+00:00` | `20260921T013657Z-151ad526` | 9 / 9 | 1 |
 
+### Indic embedding + Luna V1 portal submission
+
+The frozen Indic embedding + Luna V1 archive was submitted unchanged for team
+`NP`. The portal validated all nine languages, assigned slot 2 throughout, and
+stored normalized per-language payloads whose hashes are recorded below.
+
+| Track | Uploaded at (UTC) | Bulk receipt | Coverage | Slot | Local archive SHA-256 |
+|---|---|---|---:|---:|---|
+| Indic | `2026-09-22T16:03:25+00:00` | `20260922T160325Z-6c25e7ba` | 9 / 9 | 2 | `d5c693ef72f8e62448bbe9c7c82ba3a1ca9a4d9e6eb60df3f9a58f4bd1efb1ad` |
+
+#### Indic embedding + Luna V1 portal receipts
+
+| Language | Receipt | Portal-stored SHA-256 |
+|---|---|---|
+| bn | `20260922T160325Z-f775e3b6` | `f775e3b603425e456e0505cbaed395c28d41a5d4f1b48e2ea06385f9b0088b28` |
+| gu | `20260922T160325Z-d083ad5c` | `d083ad5c929c62972a3fe19ca55a0704fd9b90ac76c617ffe4f8e7a25b8c41f4` |
+| hi | `20260922T160325Z-704199bc` | `704199bcc8b55a41d3077a94675e61c2fd3cf19badfd56353a2f9888e39f747c` |
+| kn | `20260922T160325Z-8b0a987d` | `8b0a987dd2fca337c2e6f00b20d86ed2fd244073d9759fe16f8abc443a657b61` |
+| ml | `20260922T160325Z-9ce9eb32` | `9ce9eb32e1b21d556a197e39679fe35fced0c992e227c7f8f904490e211293ca` |
+| or | `20260922T160325Z-84f6ff60` | `84f6ff608d37ee16566e8a1151ae17958daa303a3ab697d5208816310ade4e08` |
+| pa | `20260922T160325Z-14de5f3c` | `14de5f3cdb0d2202e6df75617781eb33cc1935d8364eb88c95d6578113aa5e35` |
+| ta | `20260922T160325Z-58916d1f` | `58916d1ffeef89fa15144a14e6b5ed5d2a58a9d533b6ae77accb0ce5fadb0856` |
+| te | `20260922T160325Z-3514fa0a` | `3514fa0aaae3f8806ca044e60abbbba38edb8eb019c05fe631316815b15778d8` |
+
 ### Multilingual portal receipts
 
 | Language | Receipt | Portal-stored SHA-256 |
@@ -108,15 +132,15 @@ its own normalized submission objects.
 | 1 | pa / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/pa.jsonl` | `3c7c6cccea3f8c95c2edb7cb24bc5a1fc327a054a4d3334edb0b3ab83472faec` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-pa.json` | See portal evidence above. |
 | 1 | ta / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/ta.jsonl` | `ff85d86a1dfe48d9e344a0dc432877512b21cd967923965a512468fcdff30c42` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-ta.json` | See portal evidence above. |
 | 1 | te / Luna reader V1 / artifact V2 | mast-luna-reader-baseline-v1 | submitted | `artifacts/private/mast-luna-reader-baseline-merged-v2/submission-files/te.jsonl` | `58e2b3c0e54808fa9d6ce69d204d58536b580a51a56dfacb099ac6ce4471935d` | 50 | `artifacts/private/mast-luna-reader-baseline-submissions-v2/validation/indic-te.json` | See portal evidence above. |
-| 2 | bn / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/bn.jsonl` | `2db51fc53173ea66239cf9650e69329ec1a3d2a7f077847a7ef2630b387d96a7` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/bn.json` | — |
-| 2 | gu / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/gu.jsonl` | `1ecbac5ec68a11f153536f52508ffaaf685f5c94afabd57db26cab0e62634a46` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/gu.json` | — |
-| 2 | hi / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/hi.jsonl` | `2e12ccb40ed7ce47d6faacd961a547c39e6850e1630d0574a948e77694ffd874` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/hi.json` | — |
-| 2 | kn / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/kn.jsonl` | `61138986cf52d05c8256583a8d22b55e4637dedf05017531e2995203df9d42ad` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/kn.json` | — |
-| 2 | ml / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/ml.jsonl` | `63812946c77b98d9506304fb950b8c62e89ffb2c8226f6ee90f6d8aea36593cb` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/ml.json` | — |
-| 2 | or / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/or.jsonl` | `2ab9ea67f4d53021b5f0e76d1a4c639c231cf2ee8041e37935719b290315939f` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/or.json` | — |
-| 2 | pa / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/pa.jsonl` | `0ec2c013f09883970b7079be7d201980e4b7d560b115b5e2802256fe4460cd2f` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/pa.json` | — |
-| 2 | ta / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/ta.jsonl` | `12e734042331d590567d1ea5bf6875a9a3319c0cc85c09e192b1b70a61a594e3` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/ta.json` | — |
-| 2 | te / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | validated | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/te.jsonl` | `77098c99ad4c1d5ac461f3dcaefcc6e3243c3871d2fd371066b4093c1624cdde` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/te.json` | — |
+| 2 | bn / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/bn.jsonl` | `2db51fc53173ea66239cf9650e69329ec1a3d2a7f077847a7ef2630b387d96a7` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/bn.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | gu / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/gu.jsonl` | `1ecbac5ec68a11f153536f52508ffaaf685f5c94afabd57db26cab0e62634a46` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/gu.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | hi / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/hi.jsonl` | `2e12ccb40ed7ce47d6faacd961a547c39e6850e1630d0574a948e77694ffd874` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/hi.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | kn / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/kn.jsonl` | `61138986cf52d05c8256583a8d22b55e4637dedf05017531e2995203df9d42ad` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/kn.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | ml / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/ml.jsonl` | `63812946c77b98d9506304fb950b8c62e89ffb2c8226f6ee90f6d8aea36593cb` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/ml.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | or / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/or.jsonl` | `2ab9ea67f4d53021b5f0e76d1a4c639c231cf2ee8041e37935719b290315939f` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/or.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | pa / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/pa.jsonl` | `0ec2c013f09883970b7079be7d201980e4b7d560b115b5e2802256fe4460cd2f` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/pa.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | ta / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/ta.jsonl` | `12e734042331d590567d1ea5bf6875a9a3319c0cc85c09e192b1b70a61a594e3` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/ta.json` | See Indic embedding + Luna V1 portal receipts above. |
+| 2 | te / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/te.jsonl` | `77098c99ad4c1d5ac461f3dcaefcc6e3243c3871d2fd371066b4093c1624cdde` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/te.json` | See Indic embedding + Luna V1 portal receipts above. |
 
 ## Contract checks
 
