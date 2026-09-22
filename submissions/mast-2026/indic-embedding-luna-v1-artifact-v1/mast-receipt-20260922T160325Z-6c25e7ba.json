@@ -1,0 +1,111 @@
+{
+  "bulk_receipt_id": "20260922T160325Z-6c25e7ba",
+  "stored": true,
+  "team": "NP",
+  "team_slug": "np",
+  "track": "indic",
+  "uploaded_at": "2026-09-22T16:03:25+00:00",
+  "system_type": "agentic",
+  "submitter_email": "npatta01@gmail.com",
+  "items": [
+    {
+      "language": "bn",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-f775e3b6",
+      "sha256": "f775e3b603425e456e0505cbaed395c28d41a5d4f1b48e2ea06385f9b0088b28",
+      "replaced": null
+    },
+    {
+      "language": "gu",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-d083ad5c",
+      "sha256": "d083ad5c929c62972a3fe19ca55a0704fd9b90ac76c617ffe4f8e7a25b8c41f4",
+      "replaced": null
+    },
+    {
+      "language": "hi",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-704199bc",
+      "sha256": "704199bcc8b55a41d3077a94675e61c2fd3cf19badfd56353a2f9888e39f747c",
+      "replaced": null
+    },
+    {
+      "language": "kn",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-8b0a987d",
+      "sha256": "8b0a987dd2fca337c2e6f00b20d86ed2fd244073d9759fe16f8abc443a657b61",
+      "replaced": null
+    },
+    {
+      "language": "ml",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-9ce9eb32",
+      "sha256": "9ce9eb32e1b21d556a197e39679fe35fced0c992e227c7f8f904490e211293ca",
+      "replaced": null
+    },
+    {
+      "language": "or",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-84f6ff60",
+      "sha256": "84f6ff608d37ee16566e8a1151ae17958daa303a3ab697d5208816310ade4e08",
+      "replaced": null
+    },
+    {
+      "language": "pa",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-14de5f3c",
+      "sha256": "14de5f3cdb0d2202e6df75617781eb33cc1935d8364eb88c95d6578113aa5e35",
+      "replaced": null
+    },
+    {
+      "language": "ta",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-58916d1f",
+      "sha256": "58916d1ffeef89fa15144a14e6b5ed5d2a58a9d533b6ae77accb0ce5fadb0856",
+      "replaced": null
+    },
+    {
+      "language": "te",
+      "action": "slot",
+      "slot": 2,
+      "note": "",
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "receipt_id": "20260922T160325Z-3514fa0a",
+      "sha256": "3514fa0aaae3f8806ca044e60abbbba38edb8eb019c05fe631316815b15778d8",
+      "replaced": null
+    }
+  ]
+}
