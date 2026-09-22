@@ -35,6 +35,8 @@ from mast_retrieval.models.hf_embedding import (
 from mast_retrieval.quick_screen import rank_exact_manifests
 
 EXPECTED_CORPUS_REVISION = "8c0eab1689410716fe699083b4ea5898e7cc3673"
+# Backward-compatible Qwen baseline contract used by the Issue 7 runner.
+EXPECTED_DIMENSION = 4_096
 DEFAULT_PASSAGES_PER_DOCUMENT = 4
 DEFAULT_TOP_DOCUMENTS = 100
 _RESULT_SCHEMA = "mast-full-index-verification-v1"
