@@ -21,6 +21,17 @@ contains nine per-language reports and one archive-level report from the
 pinned strict organizer validator. `SHA256SUMS` covers every frozen file other
 than this README.
 
+## Portal receipt
+
+The organizer accepted the unchanged archive for team `NP` on
+`2026-09-22T16:03:25+00:00`, assigned slot 2 to all nine languages, and issued
+bulk receipt `20260922T160325Z-6c25e7ba`. The downloaded organizer receipt,
+including every per-language receipt and portal-stored SHA-256, is preserved in
+[`mast-receipt-20260922T160325Z-6c25e7ba.json`](mast-receipt-20260922T160325Z-6c25e7ba.json).
+
+The receipt contains the registered submitter email. Keep it private with the
+rest of this artifact directory.
+
 ## Frozen provenance
 
 - Indic model contract: `e955f68`
