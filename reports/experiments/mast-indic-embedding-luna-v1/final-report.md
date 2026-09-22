@@ -1,6 +1,6 @@
 # Indic embedding + Luna submission arm
 
-Date: 2026-09-21  
+Date: 2026-09-21
 Decision: retain as a validated second Indic submission candidate.
 
 ## Controlled change

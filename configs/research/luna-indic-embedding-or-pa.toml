@@ -37,4 +37,3 @@ allow_parametric_knowledge = false
 [artifacts]
 private = true
 index_inputs = "artifacts/private/research-input/index-inputs.json"
-
