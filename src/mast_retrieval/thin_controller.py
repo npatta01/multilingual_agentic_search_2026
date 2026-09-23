@@ -92,6 +92,8 @@ class QuoteRecord:
     uncertainty: str = ""
     fact_id: str = ""
     section_context: str = ""
+    start_char: int | None = None
+    end_char: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1080,7 +1082,10 @@ def _normalized_query_key(value: str) -> str:
 def _source_evidence_fingerprint(quote: QuoteRecord) -> tuple[str, str]:
     """Identify source evidence without model-written observations or IDs."""
 
-    return quote.document_id, " ".join(quote.exact_quote.split())
+    position = (
+        str(quote.start_char) if quote.start_char is not None else quote.passage_id
+    )
+    return quote.document_id, f"{position}\0{' '.join(quote.exact_quote.split())}"
 
 
 def _contains_original_question(value: str, question: str) -> bool:
@@ -1185,12 +1190,16 @@ def _same_quote_evidence(left: QuoteRecord, right: QuoteRecord) -> bool:
         left.passage_id,
         left.exact_quote,
         left.observation,
+        left.start_char,
+        left.end_char,
     ) == (
         right.quote_id,
         right.document_id,
         right.passage_id,
         right.exact_quote,
         right.observation,
+        right.start_char,
+        right.end_char,
     )
 
 
@@ -1218,6 +1227,15 @@ def _validate_report_quotes(
             raise ValueError("quote refers to an unknown source passage")
         if not quote.exact_quote or quote.exact_quote not in passage.text:
             raise ValueError("quote is not contained in its source passage")
+        if quote.start_char is not None or quote.end_char is not None:
+            if (
+                type(quote.start_char) is not int
+                or type(quote.end_char) is not int
+                or quote.start_char < 0
+                or quote.end_char > len(passage.text)
+                or passage.text[quote.start_char : quote.end_char] != quote.exact_quote
+            ):
+                raise ValueError("quote offset does not match its source passage")
     seen_quote_ids.update(local_quote_ids)
 
 
@@ -1241,6 +1259,15 @@ def _validate_quotes_against_passages(
             raise ValueError("quote refers to an unknown source passage")
         if not quote.exact_quote or quote.exact_quote not in passage.text:
             raise ValueError("quote is not contained in its source passage")
+        if quote.start_char is not None or quote.end_char is not None:
+            if (
+                type(quote.start_char) is not int
+                or type(quote.end_char) is not int
+                or quote.start_char < 0
+                or quote.end_char > len(passage.text)
+                or passage.text[quote.start_char : quote.end_char] != quote.exact_quote
+            ):
+                raise ValueError("quote offset does not match its source passage")
 
 
 def _validate_research_report(

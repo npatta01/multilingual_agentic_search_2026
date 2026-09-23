@@ -430,14 +430,24 @@ def _quote_records(
         for span in tuple(getattr(fact, "spans", ())):
             passage = source.get(str(getattr(span, "source_passage_id", "")))
             exact = str(getattr(span, "exact_quote", ""))
-            if passage is None or not exact or exact not in passage.text:
+            start_char = getattr(span, "start_char", None)
+            end_char = getattr(span, "end_char", None)
+            if (
+                passage is None
+                or not exact
+                or type(start_char) is not int
+                or type(end_char) is not int
+                or start_char < 0
+                or end_char > len(passage.text)
+                or passage.text[start_char:end_char] != exact
+            ):
                 continue
             if case.question in text or case.question in exact:
                 continue
             quote_id = (
                 "quote-"
                 + _sha256(
-                    f"{case.qid}\0{passage.docid}\0{passage.passage_id}\0{text}\0{exact}"
+                    f"{case.qid}\0{passage.docid}\0{passage.passage_id}\0{text}\0{exact}\0{start_char}"
                 )[:32]
             )
             quotes.append(
@@ -448,7 +458,11 @@ def _quote_records(
                     exact_quote=exact,
                     observation=text[:1000] or "Reader extracted a supported fact.",
                     fact_id=fact_id or f"fact-{_sha256(text)[:24]}",
-                    section_context=_local_section_context(passage.text, exact),
+                    section_context=_local_section_context(
+                        passage.text, start_char, end_char
+                    ),
+                    start_char=start_char,
+                    end_char=end_char,
                 )
             )
     unique: dict[str, QuoteRecord] = {}
@@ -457,14 +471,13 @@ def _quote_records(
     return tuple(unique.values())
 
 
-def _local_section_context(source: str, exact_quote: str, *, radius: int = 240) -> str:
+def _local_section_context(
+    source: str, start_char: int, end_char: int, *, radius: int = 240
+) -> str:
     """Retain bounded local context without exposing a complete long document."""
 
-    offset = source.find(exact_quote)
-    if offset < 0:
-        return ""
-    start = max(0, offset - radius)
-    end = min(len(source), offset + len(exact_quote) + radius)
+    start = max(0, start_char - radius)
+    end = min(len(source), end_char + radius)
     return source[start:end]
 
 

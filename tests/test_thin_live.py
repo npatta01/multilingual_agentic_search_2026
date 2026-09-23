@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from mast_retrieval.openrouter import OpenRouterCallFailure
+from mast_retrieval.question_aware_reader import ReaderFact, ReaderSpan
 from mast_retrieval.rag import CostBudget
 from mast_retrieval.thin_controller import (
     CandidateAssessment,
@@ -424,9 +425,13 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     first_span = span_type()
     first_span.source_passage_id = "p-1"
     first_span.exact_quote = "Candidate Alpha was founded in 1949."
+    first_span.start_char = passage.text.index(first_span.exact_quote)
+    first_span.end_char = first_span.start_char + len(first_span.exact_quote)
     second_span = span_type()
     second_span.source_passage_id = "p-1"
     second_span.exact_quote = "Its headquarters moved later."
+    second_span.start_char = passage.text.index(second_span.exact_quote)
+    second_span.end_char = second_span.start_char + len(second_span.exact_quote)
     fact = type(
         "Fact",
         (),
@@ -450,6 +455,51 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     assert payload[0]["observation"] == (
         "The founding date and later move describe the same candidate."
     )
+
+
+def test_repeated_quote_keeps_its_validated_occurrence_context() -> None:
+    case = CaseIdentity.from_text(qid="de-1", language="de", question="Frage")
+    source = (
+        "Subject A. The title is Atlas. "
+        + "unrelated text " * 40
+        + "Subject B. The title is Atlas. B is the intended subject."
+    )
+    bundle = build_reader_bundle(
+        case,
+        SearchResult(
+            SearchEvent(
+                case.qid, case.question_sha256, "a" * 64,
+                case.question, "initial", 0, True,
+            ),
+            (SourcePassage("doc-1", "p-1", source),),
+        ),
+    )
+    exact = "The title is Atlas."
+    first = source.index(exact)
+    second = source.index(exact, first + 1)
+    facts = tuple(
+        ReaderFact(
+            f"fact-{index}",
+            "The title identifies the subject.",
+            (
+                ReaderSpan(
+                    "doc-1", "p-1",
+                    __import__("hashlib").sha256(source.encode()).hexdigest(),
+                    start, start + len(exact), exact,
+                ),
+            ),
+        )
+        for index, start in enumerate((first, second), 1)
+    )
+
+    quotes = _quote_records(case, bundle, facts)
+
+    assert len(quotes) == 2
+    assert quotes[0].quote_id != quotes[1].quote_id
+    assert "Subject A" in quotes[0].section_context
+    assert "Subject B" in quotes[1].section_context
+    assert "Subject A" not in quotes[1].section_context
+    assert quotes[1].start_char == second
 
 
 def test_research_report_candidate_assessment_references_known_evidence() -> None:
