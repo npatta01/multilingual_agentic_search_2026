@@ -573,6 +573,135 @@ def test_reader_keeps_other_documents_when_one_isolated_reader_fails() -> None:
 
     assert [quote.document_id for quote in evidence.quotes] == ["doc-2"]
     assert [passage.document_id for passage in evidence.passages] == ["doc-2"]
+    assert [
+        (item.document_id, item.status, item.reason_code)
+        for item in evidence.outcomes
+    ] == [
+        ("doc-1", "failed", "reader_output_invalid"),
+        ("doc-2", "read", ""),
+    ]
+    assert not evidence.complete
+
+
+def test_nonretryable_document_failure_is_reported_without_recalling_reader() -> None:
+    case = _case()
+    registry = DocumentProvenanceRegistry()
+    registry.register(DocumentProvenance(RELEASE, "doc-1", "1" * 64))
+
+    class Client:
+        deadline_seconds = 30.0
+        calls = 0
+
+        def read_full(
+            self,
+            provenance: DocumentProvenance,
+            *,
+            deadline_seconds: float | None = None,
+        ) -> object:
+            self.calls += 1
+            return type(
+                "Response", (),
+                {
+                    "corpus_release": provenance.corpus_release,
+                    "document_id": provenance.document_id,
+                    "document_hash": provenance.document_hash,
+                    "content": "full text",
+                },
+            )()
+
+    class Delegate:
+        calls = 0
+
+        def read_initial(self, _case: object, _result: object) -> InitialReport:
+            raise AssertionError("not used")
+
+        def read_document(
+            self,
+            _case_identity: object,
+            _result: SearchResult,
+            _focused_question: str,
+        ) -> tuple[QuoteRecord, ...]:
+            self.calls += 1
+            cause = RuntimeError("provider rejected payload")
+            cause.http_status = 413  # type: ignore[attr-defined]
+            raise ExpectedResearchInterruption(
+                "provider rejected payload", reason_code="reader_transport_failure"
+            ) from cause
+
+    client, delegate = Client(), Delegate()
+    reader = ServerlessDocumentReaderBackend(
+        client,  # type: ignore[arg-type]
+        registry=registry,
+        delegate=delegate,
+        max_documents=1,
+    )
+    result = SearchResult(
+        _event(case), (SourcePassage("doc-1", "p-1", "snippet"),)
+    )
+    first = reader.read_document((case.qid, case.question_sha256), result, "verify")
+    second = reader.read_document((case.qid, case.question_sha256), result, "verify")
+    assert client.calls == delegate.calls == 1
+    assert first.outcomes == second.outcomes
+    assert first.outcomes[0].http_status == 413
+    assert first.outcomes[0].retryable is False
+    assert not first.complete and not second.complete
+
+
+def test_partial_reader_facts_reach_researcher_without_complete_cache_hit() -> None:
+    case = _case()
+    registry = DocumentProvenanceRegistry()
+    registry.register(DocumentProvenance(RELEASE, "doc-1", "1" * 64))
+
+    class Client:
+        deadline_seconds = 30.0
+
+        def read_full(
+            self, provenance: DocumentProvenance, **_kwargs: object
+        ) -> object:
+            return type(
+                "Response", (),
+                {
+                    "corpus_release": provenance.corpus_release,
+                    "document_id": provenance.document_id,
+                    "document_hash": provenance.document_hash,
+                    "content": "verified fact and unverified fact",
+                },
+            )()
+
+    class Delegate:
+        def read_initial(self, _case: object, _result: object) -> InitialReport:
+            raise AssertionError("not used")
+
+        def read_document(
+            self, _identity: object, result: SearchResult, _question: str
+        ) -> ReadEvidence:
+            source = result.passages[0]
+            return ReadEvidence(
+                (),
+                (
+                    QuoteRecord(
+                        "verified", source.document_id, source.passage_id,
+                        "verified fact", "supported",
+                    ),
+                ),
+                complete=False,
+            )
+
+    reader = ServerlessDocumentReaderBackend(
+        Client(),  # type: ignore[arg-type]
+        registry=registry,
+        delegate=Delegate(),
+        max_documents=1,
+    )
+    result = SearchResult(
+        _event(case), (SourcePassage("doc-1", "p-1", "snippet"),)
+    )
+    evidence = reader.read_document((case.qid, case.question_sha256), result, "verify")
+    assert [quote.quote_id for quote in evidence.quotes] == ["verified"]
+    assert not evidence.complete
+    assert [(item.status, item.reason_code) for item in evidence.outcomes] == [
+        ("partial", "reader_facts_withheld")
+    ]
 
 
 def test_initial_reader_falls_back_to_isolated_document_packets() -> None:

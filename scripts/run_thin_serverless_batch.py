@@ -236,21 +236,18 @@ def main() -> int:
                 (args.run_root / f"{qid}.stdout").open("w") as stdout,
                 (args.run_root / f"{qid}.stderr").open("w") as stderr,
             ):
-                blocked_signals = {signal.SIGINT, signal.SIGTERM}
-                previous_mask = signal.pthread_sigmask(
-                    signal.SIG_BLOCK, blocked_signals
+                # A signal received during Popen is recorded by the handler.
+                # Do not block it here: a blocked mask survives exec and would
+                # prevent the child from handling our graceful SIGINT/SIGTERM.
+                active_process = subprocess.Popen(
+                    command,
+                    stdout=stdout,
+                    stderr=stderr,
+                    start_new_session=True,
                 )
                 try:
-                    # Register the child before allowing cancellation again.
-                    active_process = subprocess.Popen(
-                        command,
-                        stdout=stdout,
-                        stderr=stderr,
-                        start_new_session=True,
-                    )
-                finally:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
-                try:
+                    if interrupted_signal is not None:
+                        _stop_process_group(active_process)
                     remaining_time = args.stage_timeout_seconds - (
                         time.monotonic() - stage_started
                     )

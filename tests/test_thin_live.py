@@ -58,6 +58,44 @@ class _SearchCapacityTools:
     searches_remaining = 3
 
 
+def _lead_empty_cache() -> object:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    return LLMResponseCache(EmptyStore(), namespace="test")
+
+
+def _lead_provider(
+    payloads: list[object],
+) -> tuple[object, list[dict[str, object]]]:
+    calls: list[dict[str, object]] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        assert isinstance(body, dict)
+        calls.append(body)
+        payload = payloads[min(len(calls) - 1, len(payloads) - 1)]
+        content = payload if isinstance(payload, str) else json.dumps(payload)
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [{"message": {"content": content}}],
+        }, 0.01
+
+    return provider, calls
+
+
 def test_researcher_respects_a_clipped_host_search_allowance() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
@@ -271,6 +309,33 @@ def test_reader_bundle_exposes_source_bytes_only_at_reader_boundary() -> None:
         ["doc-1", "p-1", "private source text"], max_chars=40
     )
     assert "private source text" not in compact
+
+
+def test_oversized_reader_input_fails_before_provider_dispatch() -> None:
+    case = CaseIdentity.from_text(qid="de-large", language="de", question="Frage")
+    event = SearchEvent(
+        case.qid, case.question_sha256, case.question_sha256,
+        case.question, "round-zero", 0, True,
+    )
+    result = SearchResult(
+        event, (SourcePassage("doc-1", "p-1", "x" * 800001),)
+    )
+    diagnostics: list[dict[str, object]] = []
+
+    def must_not_call(_body: object) -> tuple[dict[str, object], float]:
+        raise AssertionError("oversized source reached provider")
+
+    reader = CachedLunaReaderBackend(
+        cache=_lead_empty_cache(),  # type: ignore[arg-type]
+        budget=CostBudget(1.0),
+        provider_call=must_not_call,
+        diagnostic_sink=diagnostics.append,
+    )
+    with pytest.raises(ExpectedResearchInterruption) as interrupted:
+        reader.read_initial(case, result)
+    assert interrupted.value.reason_code == "reader_input_too_large"
+    assert diagnostics[0]["outcome"] == "source_too_large"
+    assert diagnostics[0]["source_bytes"] == 800001
 
 
 def test_invalid_reader_emits_safe_attempt_diagnostics_without_source_text() -> None:
@@ -1879,11 +1944,13 @@ def test_lead_assignment_ids_include_the_next_wave() -> None:
                                 "assignments": [
                                     {
                                         "assignment_id": "same-gap",
-                                        "objective": "Find bounded evidence",
+                                        "objective": (
+                                            "Verify the unresolved journal date"
+                                        ),
                                         "context_quote_ids": [],
                                     }
                                 ],
-                                "unresolved_gaps": [],
+                                "unresolved_gaps": ["The journal date is unresolved."],
                             }
                         )
                     }
@@ -1966,6 +2033,9 @@ def test_lead_rejects_uncacheable_assignment_objective(
                                         "context_quote_ids": [],
                                     }
                                 ],
+                                "unresolved_gaps": [
+                                    "The requested evidence is unresolved."
+                                ],
                             }
                         )
                     }
@@ -1988,12 +2058,8 @@ def test_lead_rejects_uncacheable_assignment_objective(
         remaining_searches,
     )
 
-    if remaining_searches:
-        assert decision.action == "research"
-        assert decision.assignments[0].objective != objective
-    else:
-        assert decision.action == "finalize"
-        assert decision.assignments == ()
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
     assert store.writes == 0
 
 
@@ -2010,7 +2076,7 @@ def test_lead_rejects_uncacheable_assignment_objective(
         ),
     ),
 )
-def test_lead_recovers_instead_of_finalizing_an_unresolved_case(content: str) -> None:
+def test_lead_repairs_or_finalizes_an_unresolved_case(content: str) -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
     class EmptyStore:
@@ -2043,10 +2109,9 @@ def test_lead_recovers_instead_of_finalizing_an_unresolved_case(content: str) ->
 
     decision = lead.decide(case, initial, (), 10)
 
-    assert decision.action == "research"
-    assert len(decision.assignments) == 1
-    assert decision.assignments[0].assignment_id == "recover-unresolved-w1-1"
-    assert "without assuming" in decision.assignments[0].objective
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
+    assert decision.stop_basis == "best_effort_no_promising_search"
 
 
 def test_lead_accepts_only_evidence_backed_supported_stop() -> None:
@@ -2177,7 +2242,9 @@ def test_lead_rejects_supported_stop_with_candidate_gap() -> None:
 
     decision = lead.decide(case, initial, (report,), 10)
 
-    assert decision.action == "research"
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
+    assert decision.stop_basis == "best_effort_no_promising_search"
     assert "supported_stop_evidence_or_conflict_check" in (
         lead.decision_rejection_reasons
     )
@@ -2251,9 +2318,9 @@ def test_lead_drops_one_invalid_quote_without_starting_recovery_wave() -> None:
     assert decision.action == "finalize"
     assert decision.stop_basis == "best_effort_no_promising_search"
     assert decision.selected_candidate == ""
-    assert decision.support_quote_ids == ()
+    assert decision.support_quote_ids == tuple(f"q-{index}" for index in range(1, 8))
     assert decision.conflict_quote_ids == ()
-    assert any("without lead citations" in gap for gap in decision.unresolved_gaps)
+    assert any("best effort" in gap for gap in decision.unresolved_gaps)
     assert "unsupported_quote_reference" in lead.decision_rejection_reasons
     assert (
         "unsupported_quote_reference_repair_failed"
@@ -2262,7 +2329,7 @@ def test_lead_drops_one_invalid_quote_without_starting_recovery_wave() -> None:
     assert len(calls) == 2
     assert isinstance(calls[1], dict)
     repair_text = json.dumps(calls[1]["messages"], ensure_ascii=False)
-    assert "citation repair" in repair_text
+    assert "bounded finalize repair" in repair_text
     assert "q-hallucinated" not in repair_text
 
 
@@ -2334,7 +2401,9 @@ def test_lead_rejects_quotes_for_a_different_candidate() -> None:
 
     decision = lead.decide(case, initial, (report,), 10)
 
-    assert decision.action == "research"
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
+    assert decision.stop_basis == "best_effort_no_promising_search"
     assert (
         "supported_stop_candidate_assessment_unmatched"
         in lead.decision_rejection_reasons
@@ -2414,7 +2483,9 @@ def test_lead_rejects_supported_stop_that_suppresses_known_candidate_conflict() 
         10,
     )
 
-    assert decision.action == "research"
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
+    assert decision.stop_basis == "best_effort_no_promising_search"
 
 
 def test_lead_prompt_receives_unresolved_needs_outside_truncated_summary() -> None:
@@ -2686,3 +2757,351 @@ def test_finalizer_repairs_declared_non_english_answer() -> None:
 
     assert len(calls) == 2
     assert answer.answer == "The title is Time Window."
+
+
+def test_lead_aggregates_duplicate_assessments_with_split_support() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-1", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (
+            QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "first link"),
+            QuoteRecord("q-2", "d-2", "p-2", "Candidate A", "second link"),
+        ),
+        "Both links are available.",
+    )
+    reports = (
+        ResearchReport(
+            qid=case.qid,
+            case_question_sha256=case.question_sha256,
+            assignment_id="a-1",
+            wave_index=1,
+            quotes=(),
+            candidates=("Candidate A",),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=1,
+            candidate_assessments=(
+                CandidateAssessment(
+                    "Candidate A", support_quote_ids=("q-1",), rationale="first"
+                ),
+            ),
+        ),
+        ResearchReport(
+            qid=case.qid,
+            case_question_sha256=case.question_sha256,
+            assignment_id="a-2",
+            wave_index=2,
+            quotes=(),
+            candidates=("Candidate A",),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=1,
+            candidate_assessments=(
+                CandidateAssessment(
+                    "Candidate A", support_quote_ids=("q-2",), rationale="second"
+                ),
+            ),
+        ),
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "assignments": [],
+                "unresolved_gaps": [],
+                "stop_basis": "supported",
+                "selected_candidate": "Candidate A",
+                "support_quote_ids": ["q-1", "q-2"],
+                "conflict_quote_ids": [],
+                "comparison_rationale": "Both links identify Candidate A.",
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, reports, 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "supported"
+    assert decision.support_quote_ids == ("q-1", "q-2")
+    assert len(calls) == 1
+
+
+def test_lead_downgrades_sibling_candidate_conflict_without_research() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-2", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (
+            QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "support"),
+            QuoteRecord("q-2", "d-2", "p-2", "Candidate A", "conflict"),
+        ),
+        "Candidate A has conflicting evidence.",
+    )
+    reports = (
+        ResearchReport(
+            qid=case.qid,
+            case_question_sha256=case.question_sha256,
+            assignment_id="a-1",
+            wave_index=1,
+            quotes=(),
+            candidates=("Candidate A",),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=1,
+            candidate_assessments=(
+                CandidateAssessment(
+                    "Candidate A", support_quote_ids=("q-1",), rationale="support"
+                ),
+            ),
+        ),
+        ResearchReport(
+            qid=case.qid,
+            case_question_sha256=case.question_sha256,
+            assignment_id="a-2",
+            wave_index=2,
+            quotes=(),
+            candidates=("Candidate A",),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="",
+            searches_used=1,
+            candidate_assessments=(
+                CandidateAssessment(
+                    "Candidate A",
+                    conflict_quote_ids=("q-2",),
+                    rationale="conflict",
+                ),
+            ),
+        ),
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "assignments": [],
+                "unresolved_gaps": [],
+                "stop_basis": "supported",
+                "selected_candidate": "Candidate A",
+                "support_quote_ids": ["q-1"],
+                "conflict_quote_ids": [],
+                "comparison_rationale": "The support quote is direct.",
+            },
+        ]
+        * 2
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, reports, 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.selected_candidate == ""
+    assert decision.support_quote_ids == ("q-1",)
+    assert any("conflict" in gap.casefold() for gap in decision.unresolved_gaps)
+    assert len(calls) == 2
+
+
+def test_lead_allows_best_effort_stop_with_stale_gap_and_no_rationale() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-3", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "support"),),
+        "Candidate A is available.",
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "assignments": [],
+                "unresolved_gaps": ["A stale gap from an earlier wave."],
+                "stop_basis": "best_effort_no_promising_search",
+                "selected_candidate": "Candidate A",
+                "support_quote_ids": ["q-1"],
+                "conflict_quote_ids": [],
+                "comparison_rationale": "",
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (), 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.unresolved_gaps == ("A stale gap from an earlier wave.",)
+    assert len(calls) == 1
+
+
+def test_lead_repairs_missing_supported_rationale_once_then_stops() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-4", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "support"),),
+        "Candidate A is available.",
+    )
+    malformed = {
+        "action": "finalize",
+        "assignments": [],
+        "unresolved_gaps": [],
+        "stop_basis": "supported",
+        "selected_candidate": "Candidate A",
+        "support_quote_ids": ["q-1"],
+        "conflict_quote_ids": [],
+        "comparison_rationale": "",
+    }
+    provider, calls = _lead_provider([malformed, malformed])
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (), 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.selected_candidate == ""
+    assert decision.support_quote_ids == ("q-1",)
+    assert len(calls) == 2
+    assert "bounded finalize repair" in json.dumps(calls[1]["messages"])
+
+
+def test_lead_keeps_one_valid_citation_but_drops_unsupported_candidate() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-5", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "support"),),
+        "Candidate A is available.",
+    )
+    malformed = {
+        "action": "finalize",
+        "assignments": [],
+        "unresolved_gaps": [],
+        "stop_basis": "supported",
+        "selected_candidate": "Candidate A",
+        "support_quote_ids": ["q-1", "q-hallucinated"],
+        "conflict_quote_ids": [],
+        "comparison_rationale": "Direct support.",
+    }
+    provider, calls = _lead_provider([malformed, malformed])
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (), 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.selected_candidate == ""
+    assert decision.support_quote_ids == ("q-1",)
+    assert "q-hallucinated" not in decision.support_quote_ids
+    assert len(calls) == 2
+
+
+def test_lead_requires_material_gap_before_research() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-6", language="de", question="Frage")
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {
+                        "assignment_id": "same-gap",
+                        "objective": "Find bounded evidence",
+                        "context_quote_ids": [],
+                    }
+                ],
+                "unresolved_gaps": [],
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(
+        case,
+        InitialReport(case.qid, case.question_sha256, (), ""),
+        (),
+        10,
+    )
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.assignments == ()
+    assert len(calls) == 1
+
+
+def test_lead_does_not_fuzzy_merge_distinct_candidate_names() -> None:
+    case = CaseIdentity.from_text(qid="de-stop-7", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate A B", "support"),),
+        "Candidate A B is available.",
+    )
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a-1",
+        wave_index=1,
+        quotes=(),
+        candidates=("Candidate A-B",),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="",
+        searches_used=1,
+        candidate_assessments=(
+            CandidateAssessment(
+                "Candidate A-B", support_quote_ids=("q-1",), rationale="support"
+            ),
+        ),
+    )
+    payload = {
+        "action": "finalize",
+        "assignments": [],
+        "unresolved_gaps": [],
+        "stop_basis": "supported",
+        "selected_candidate": "Candidate A B",
+        "support_quote_ids": ["q-1"],
+        "conflict_quote_ids": [],
+        "comparison_rationale": "The source is direct.",
+    }
+    provider, calls = _lead_provider([payload, payload])
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (report,), 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.selected_candidate == ""
+    assert len(calls) == 2

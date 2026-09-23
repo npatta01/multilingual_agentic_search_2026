@@ -40,6 +40,7 @@ from mast_retrieval.thin_controller import (
     CandidateAssessment,
     CaseIdentity,
     ControllerLimits,
+    DocumentReadOutcome,
     ExpectedResearchInterruption,
     FinalAnswer,
     InitialReport,
@@ -47,6 +48,7 @@ from mast_retrieval.thin_controller import (
     LeadDecision,
     QuoteRecord,
     ReaderBackend,
+    ReadEvidence,
     ResearchActionRejected,
     ResearchAssignment,
     ResearcherBackend,
@@ -511,7 +513,7 @@ class OpenRouterReaderBackend(ReaderBackend):
         result: SearchResult,
         *,
         focused_question: str | None,
-    ) -> tuple[tuple[QuoteRecord, ...], tuple[ReaderNeed, ...]]:
+    ) -> tuple[tuple[QuoteRecord, ...], tuple[ReaderNeed, ...], bool]:
         bundle = build_reader_bundle(case, result)
         diagnostic_context: dict[str, object] = {
             "document_ids": list(dict.fromkeys(p.document_id for p in result.passages)),
@@ -529,6 +531,7 @@ class OpenRouterReaderBackend(ReaderBackend):
                 reported_cost = (
                     float(reported) if isinstance(reported, (int, float)) else 0.0
                 )
+
                 self.diagnostic_sink(
                     {
                         "outcome": outcome,
@@ -540,6 +543,16 @@ class OpenRouterReaderBackend(ReaderBackend):
                         ),
                     }
                 )
+
+        if (
+            diagnostic_context["source_bytes"]
+            > THIN_CONFIG.model.reader_max_source_bytes
+        ):
+            emit("source_too_large", reason_code="reader_input_too_large")
+            raise ExpectedResearchInterruption(
+                "document exceeds configured reader input size",
+                reason_code="reader_input_too_large",
+            )
 
         focused_need = None
         if focused_question is not None:
@@ -621,14 +634,19 @@ class OpenRouterReaderBackend(ReaderBackend):
             prompt_tokens=generated.new_prompt_tokens,
             completion_tokens=generated.new_completion_tokens,
             latency_seconds=generated.new_latency_seconds,
+            partial=generated.record.status == "partial",
+            withheld_fact_count=generated.record.withheld_fact_count,
         )
         return (
             _quote_records(case, bundle, generated.record.facts),
             tuple(generated.record.unresolved_needs),
+            generated.record.status == "partial",
         )
 
     def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
-        quotes, unresolved_needs = self._read(case, result, focused_question=None)
+        quotes, unresolved_needs, partial = self._read(
+            case, result, focused_question=None
+        )
         summary_parts = [quote.observation for quote in quotes]
         summary = "; ".join(summary_parts)[:2000]
         return InitialReport(
@@ -636,7 +654,8 @@ class OpenRouterReaderBackend(ReaderBackend):
             case.question_sha256,
             quotes,
             summary,
-            unresolved_needs=tuple(need.need for need in unresolved_needs),
+            unresolved_needs=tuple(need.need for need in unresolved_needs)
+            + (("Some source facts could not be validated.",) if partial else ()),
         )
 
     def read_document(
@@ -644,7 +663,7 @@ class OpenRouterReaderBackend(ReaderBackend):
         case_identity: tuple[str, str],
         result: SearchResult,
         focused_question: str,
-    ) -> tuple[QuoteRecord, ...]:
+    ) -> ReadEvidence:
         case = CaseIdentity(
             qid=case_identity[0],
             language=case_identity[0].split("-", 1)[0],
@@ -670,13 +689,31 @@ class _CaseAwareReaderBackend(OpenRouterReaderBackend):
         case_identity: tuple[str, str],
         result: SearchResult,
         focused_question: str,
-    ) -> tuple[QuoteRecord, ...]:
+    ) -> ReadEvidence:
         if case_identity != (self.case.qid, self.case.question_sha256):
             raise ValueError("reader case identity mismatch")
-        quotes, _unresolved_needs = self._read(
+        quotes, _unresolved_needs, partial = self._read(
             self.case, result, focused_question=focused_question
         )
-        return quotes
+        return ReadEvidence(
+            (),
+            quotes,
+            complete=not partial,
+            outcomes=(
+                tuple(
+                    DocumentReadOutcome(
+                        document_id,
+                        "partial",
+                        reason_code="reader_facts_withheld",
+                    )
+                    for document_id in dict.fromkeys(
+                        passage.document_id for passage in result.passages
+                    )
+                )
+                if partial
+                else ()
+            ),
+        )
 
 
 class _LeadAssignmentPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
@@ -837,7 +874,7 @@ class OpenRouterLeadBackend(LeadBackend):
 
     @staticmethod
     def _candidate_key(value: str) -> str:
-        return " ".join(re.findall(r"\w+", value.casefold(), flags=re.UNICODE))
+        return " ".join(value.strip().casefold().split())
 
     def decide(
         self,
@@ -896,6 +933,10 @@ class OpenRouterLeadBackend(LeadBackend):
                         "comparison rationale. Use "
                         "best_effort_no_promising_search when "
                         "gaps remain but no focused search has clear expected value."
+                        " A research action is valid only when unresolved_gaps names "
+                        "a material answer-critical gap and every assignment has a "
+                        "concrete bounded objective. A rejected finalize remains a "
+                        "best-effort stop; do not replace it with generic discovery."
                         " If remaining_searches is zero, finalize best effort and "
                         "do not assign research."
                     ),
@@ -923,6 +964,12 @@ class OpenRouterLeadBackend(LeadBackend):
         }
         fallback = _LeadPayload("finalize")
         next_wave = max((report.wave_index for report in reports), default=0) + 1
+
+        accepted = {quote.quote_id: quote for quote in initial.quotes}
+        accepted.update(
+            {quote.quote_id: quote for report in reports for quote in report.quotes}
+        )
+        accepted_quote_ids = set(accepted)
 
         def valid_assignment_objectives(payload: _LeadPayload) -> bool:
             return payload.action != "research" or all(
@@ -972,215 +1019,354 @@ class OpenRouterLeadBackend(LeadBackend):
         self.cache_hits += int(result.cache_hit)
         self.cost_usd += result.cost_usd
 
-        def recovery_assignment() -> LeadDecision:
-            return LeadDecision.research(
-                assignments=(
-                    ResearchAssignment(
-                        f"recover-unresolved-w{next_wave}-1",
-                        next_wave,
-                        (
-                            "Independently investigate the unresolved answer target "
-                            "from the original clues. Verify the requested fact with "
-                            "direct source evidence without assuming the current "
-                            "candidate is correct."
-                        ),
-                        tuple(initial.quotes[:8]),
-                    ),
-                ),
-                unresolved_gaps=tuple(result.payload.unresolved_gaps),
+        def quote_references(
+            payload: _LeadPayload,
+        ) -> tuple[tuple[str, ...], tuple[str, ...], set[str]]:
+            support_quote_ids = tuple(
+                dict.fromkeys(map(str, payload.support_quote_ids))
+            )
+            conflict_quote_ids = tuple(
+                dict.fromkeys(map(str, payload.conflict_quote_ids))
+            )
+            referenced = set(support_quote_ids) | set(conflict_quote_ids)
+            return (
+                tuple(qid for qid in support_quote_ids if qid in accepted_quote_ids),
+                tuple(qid for qid in conflict_quote_ids if qid in accepted_quote_ids),
+                referenced - accepted_quote_ids,
             )
 
-        if result.validation_failed:
-            if remaining_searches <= 0:
-                return LeadDecision.finalize(
-                    unresolved_gaps=("Lead decision was invalid.",),
-                    stop_basis="budget_or_interruption",
-                )
-            return recovery_assignment()
-        accepted = {quote.quote_id: quote for quote in initial.quotes}
-        accepted.update(
-            {quote.quote_id: quote for report in reports for quote in report.quotes}
-        )
-        if remaining_searches <= 0:
-            accepted_ids = set(accepted)
-            support_quote_ids = tuple(
-                quote_id
-                for quote_id in dict.fromkeys(
-                    map(str, result.payload.support_quote_ids)
-                )
-                if str(quote_id) in accepted_ids
+        def conservative_finalize(
+            payload: _LeadPayload,
+            reason: str,
+            *,
+            preserve_valid_citations: bool = True,
+            support_quote_ids: tuple[str, ...] | None = None,
+            conflict_quote_ids: tuple[str, ...] | None = None,
+            additional_gaps: Sequence[str] = (),
+        ) -> LeadDecision:
+            payload_support_ids, payload_conflict_ids, _invalid = quote_references(
+                payload
             )
-            invalid_quote_count = len(
-                (
-                    set(map(str, result.payload.support_quote_ids))
-                    | set(map(str, result.payload.conflict_quote_ids))
+            support_ids = (
+                payload_support_ids
+                if support_quote_ids is None
+                else support_quote_ids
+            )
+            conflict_ids = (
+                payload_conflict_ids
+                if conflict_quote_ids is None
+                else conflict_quote_ids
+            )
+            gaps = tuple(dict.fromkeys((*payload.unresolved_gaps, *additional_gaps)))
+            if reason and reason not in gaps:
+                gaps = (*gaps, reason)
+            return LeadDecision.finalize(
+                unresolved_gaps=gaps,
+                stop_basis="best_effort_no_promising_search",
+                selected_candidate="",
+                support_quote_ids=support_ids if preserve_valid_citations else (),
+                conflict_quote_ids=conflict_ids if preserve_valid_citations else (),
+                comparison_rationale="",
+            )
+
+        repair_attempted = False
+
+        def repair_finalize(reason: str) -> StructuredCallResult | None:
+            nonlocal repair_attempted
+            if repair_attempted:
+                return None
+            repair_attempted = True
+            self._record_decision_rejection(reason)
+            try:
+                repair_result = _structured_call(
+                    body
+                    | {
+                        "messages": [
+                            *body["messages"],
+                            {
+                                "role": "user",
+                                "content": (
+                                    "One bounded finalize repair: return a valid "
+                                    "finalize decision only. Do not request research. "
+                                    "Use only accepted quote IDs and preserve any "
+                                    "remaining uncertainty."
+                                ),
+                            },
+                        ]
+                    },
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_LeadPayload,
+                    fallback=fallback,
+                    provider_call=self.provider_call,
+                    cache_schema="mast-thin-lead-finalize-repair-v1",
+                    validate_payload=lambda payload: payload.action == "finalize",
                 )
-                - accepted_ids
+            except StructuredCallFailure as exc:
+                _record_structured_failure(self, exc)
+                return None
+            self.provider_calls += repair_result.provider_calls
+            self.cache_hits += int(repair_result.cache_hit)
+            self.cost_usd += repair_result.cost_usd
+            if repair_result.validation_failed:
+                return None
+            return repair_result
+
+        if result.validation_failed:
+            repaired = repair_finalize("malformed_finalize_decision")
+            if repaired is not None:
+                result = repaired
+            else:
+                return conservative_finalize(
+                    result.payload,
+                    "Lead finalize decision was malformed; the answer is best effort.",
+                    preserve_valid_citations=False,
+                )
+        if remaining_searches <= 0:
+            support_quote_ids, conflict_quote_ids, invalid_quote_ids = quote_references(
+                result.payload
             )
             unresolved_gaps = result.payload.unresolved_gaps
             stop_basis = "budget_or_interruption"
-            if invalid_quote_count:
+            selected_candidate = result.payload.selected_candidate
+            if invalid_quote_ids:
                 stop_basis = "best_effort_no_promising_search"
                 unresolved_gaps = (
                     *unresolved_gaps,
                     "Unavailable lead citations were omitted at the search limit.",
                 )
+                selected_candidate = ""
             return LeadDecision.finalize(
                 unresolved_gaps=unresolved_gaps,
                 stop_basis=stop_basis,
-                selected_candidate=result.payload.selected_candidate,
+                selected_candidate=selected_candidate,
                 support_quote_ids=support_quote_ids,
-                conflict_quote_ids=tuple(
-                    quote_id
-                    for quote_id in dict.fromkeys(
-                        map(str, result.payload.conflict_quote_ids)
-                    )
-                    if quote_id in accepted_ids
-                ),
+                conflict_quote_ids=conflict_quote_ids,
                 comparison_rationale=result.payload.comparison_rationale,
             )
         if result.payload.action == "finalize":
-            accepted_quote_ids = set(accepted)
-
-            def quote_references(
-                payload: _LeadPayload,
-            ) -> tuple[tuple[str, ...], set[str]]:
-                support_quote_ids = tuple(
-                    dict.fromkeys(map(str, payload.support_quote_ids))
-                )
-                invalid_quote_ids = (
-                    set(support_quote_ids + tuple(payload.conflict_quote_ids))
-                    - accepted_quote_ids
-                )
-                return (
-                    tuple(
-                        qid for qid in support_quote_ids if qid in accepted_quote_ids
-                    ),
-                    invalid_quote_ids,
-                )
-
-            support_quote_ids, invalid_quote_ids = quote_references(result.payload)
+            support_quote_ids, conflict_quote_ids, invalid_quote_ids = quote_references(
+                result.payload
+            )
             if invalid_quote_ids:
-                self._record_decision_rejection("unsupported_quote_reference")
-                repair_ok = False
-                try:
-                    repair_result = _structured_call(
-                        body
-                        | {
-                            "messages": [
-                                *body["messages"],
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        "One citation repair: finalize using only "
-                                        "accepted quote IDs and no research. Allowed "
-                                        "IDs: "
-                                        + ", ".join(sorted(accepted_quote_ids))
-                                    ),
-                                },
-                            ]
-                        },
-                        cache=self.cache,
-                        budget=self.budget,
-                        response_type=_LeadPayload,
-                        fallback=fallback,
-                        provider_call=self.provider_call,
-                        cache_schema="mast-thin-lead-quote-repair-v1",
-                        validate_payload=valid_assignment_objectives,
+                repaired = repair_finalize("unsupported_quote_reference")
+                if repaired is not None:
+                    result = repaired
+                    support_quote_ids, conflict_quote_ids, invalid_quote_ids = (
+                        quote_references(result.payload)
                     )
-                except StructuredCallFailure as exc:
-                    _record_structured_failure(self, exc)
-                else:
-                    self.provider_calls += repair_result.provider_calls
-                    self.cache_hits += int(repair_result.cache_hit)
-                    self.cost_usd += repair_result.cost_usd
-                    if (
-                        not repair_result.validation_failed
-                        and repair_result.payload.action == "finalize"
-                    ):
-                        result = repair_result
-                        support_quote_ids, invalid_quote_ids = quote_references(
-                            result.payload
-                        )
-                        repair_ok = not invalid_quote_ids
-                if not repair_ok:
+                if invalid_quote_ids:
                     self._record_decision_rejection(
                         "unsupported_quote_reference_repair_failed"
                     )
-                    if (
-                        len(support_quote_ids) >= 2
-                        and not result.payload.conflict_quote_ids
-                        and not result.payload.unresolved_gaps
-                    ):
-                        return LeadDecision.finalize(
-                            unresolved_gaps=(
-                                *result.payload.unresolved_gaps,
-                                "Lead citation repair failed; the final answer is "
-                                "best effort without lead citations.",
-                            ),
-                            stop_basis="best_effort_no_promising_search",
-                            selected_candidate="",
-                            support_quote_ids=(),
-                            conflict_quote_ids=(),
-                            comparison_rationale="",
-                        )
-                    return recovery_assignment()
+                    return conservative_finalize(
+                        result.payload,
+                        "Lead citation repair failed; the final answer is best effort.",
+                    )
             if result.payload.stop_basis == "supported":
-                candidate_assessments = [
-                    assessment
-                    for report in reports
-                    for assessment in report.candidate_assessments
-                    if assessment.candidate.strip()
-                ]
-                selected_support = set(result.payload.support_quote_ids)
+                candidate_assessments: dict[str, list[CandidateAssessment]] = {}
+                for report in reports:
+                    for assessment in report.candidate_assessments:
+                        candidate_key = self._candidate_key(assessment.candidate)
+                        if candidate_key:
+                            candidate_assessments.setdefault(candidate_key, []).append(
+                                assessment
+                            )
                 selected_candidate_key = self._candidate_key(
                     result.payload.selected_candidate
                 )
-                compatible = [
-                    assessment
-                    for assessment in candidate_assessments
-                    if self._candidate_key(assessment.candidate)
-                    == selected_candidate_key
-                    and selected_support.issubset(
-                        set(assessment.support_quote_ids)
+                selected_assessments = candidate_assessments.get(
+                    selected_candidate_key, []
+                )
+                aggregate_support = {
+                    quote_id
+                    for assessment in selected_assessments
+                    for quote_id in assessment.support_quote_ids
+                }
+                aggregate_conflicts = {
+                    quote_id
+                    for assessment in selected_assessments
+                    for quote_id in assessment.conflict_quote_ids
+                }
+                aggregate_gaps = tuple(
+                    dict.fromkeys(
+                        gap
+                        for assessment in selected_assessments
+                        for gap in assessment.missing_links
+                        if gap.strip()
                     )
-                ]
-                selected_assessment = compatible[0] if len(compatible) == 1 else None
+                )
                 supported_stop = (
                     bool(result.payload.selected_candidate.strip())
-                    and bool(result.payload.support_quote_ids)
-                    and not result.payload.conflict_quote_ids
+                    and bool(support_quote_ids)
+                    and not conflict_quote_ids
                     and not result.payload.unresolved_gaps
                     and bool(result.payload.comparison_rationale.strip())
                 )
-                if candidate_assessments and selected_assessment is None:
+                invalid_supported_reason = ""
+                if candidate_assessments and not selected_assessments:
                     self._record_decision_rejection(
                         "supported_stop_candidate_assessment_unmatched"
                     )
                     supported_stop = False
-                if selected_assessment is not None:
-                    selected_support = set(selected_assessment.support_quote_ids)
-                    supported_stop = supported_stop and (
-                        set(result.payload.support_quote_ids).issubset(selected_support)
-                        and not selected_assessment.conflict_quote_ids
-                        and not selected_assessment.missing_links
+                    invalid_supported_reason = (
+                        "The selected candidate had no matching evidence assessment."
+                    )
+                if selected_assessments:
+                    supported_stop = supported_stop and set(support_quote_ids).issubset(
+                        aggregate_support
+                    )
+                    if not set(support_quote_ids).issubset(aggregate_support):
+                        invalid_supported_reason = (
+                            "The selected candidate's supporting evidence was "
+                            "incomplete."
+                        )
+                    if aggregate_conflicts:
+                        supported_stop = False
+                        invalid_supported_reason = (
+                            "The selected candidate has conflicting evidence."
+                        )
+                    if aggregate_gaps:
+                        supported_stop = False
+                        invalid_supported_reason = (
+                            "The selected candidate has unresolved identification gaps."
+                        )
+                if not result.payload.selected_candidate.strip():
+                    invalid_supported_reason = (
+                        "A supported stop requires a selected candidate."
+                    )
+                elif not support_quote_ids:
+                    invalid_supported_reason = (
+                        "A supported stop requires a valid citation."
+                    )
+                elif conflict_quote_ids:
+                    invalid_supported_reason = (
+                        "A supported stop includes conflicting citations."
+                    )
+                elif result.payload.unresolved_gaps:
+                    invalid_supported_reason = (
+                        "A supported stop includes unresolved gaps."
+                    )
+                elif not result.payload.comparison_rationale.strip():
+                    invalid_supported_reason = (
+                        "A supported stop requires comparison rationale."
                     )
                 if not supported_stop:
-                    if selected_assessment is not None:
-                        self._record_decision_rejection(
-                            "supported_stop_evidence_or_conflict_check"
+                    repaired = repair_finalize(
+                        "supported_stop_evidence_or_conflict_check"
+                        if invalid_supported_reason
+                        else "supported_stop_rejected"
+                    )
+                    if repaired is not None:
+                        result = repaired
+                        support_quote_ids, conflict_quote_ids, invalid_quote_ids = (
+                            quote_references(result.payload)
                         )
-                    return recovery_assignment()
-            elif not result.payload.comparison_rationale.strip():
-                self._record_decision_rejection("finalize_missing_comparison_rationale")
-                return recovery_assignment()
+                        if (
+                            invalid_quote_ids
+                            or result.payload.stop_basis != "supported"
+                        ):
+                            return conservative_finalize(
+                                result.payload,
+                                "The repaired lead decision could not claim "
+                                "supported evidence.",
+                            )
+                        repaired_assessments = candidate_assessments.get(
+                            self._candidate_key(result.payload.selected_candidate), []
+                        )
+                        repaired_support = {
+                            quote_id
+                            for assessment in repaired_assessments
+                            for quote_id in assessment.support_quote_ids
+                        }
+                        repaired_conflicts = {
+                            quote_id
+                            for assessment in repaired_assessments
+                            for quote_id in assessment.conflict_quote_ids
+                        }
+                        repaired_gaps = tuple(
+                            dict.fromkeys(
+                                gap
+                                for assessment in repaired_assessments
+                                for gap in assessment.missing_links
+                                if gap.strip()
+                            )
+                        )
+                        if candidate_assessments and not repaired_assessments:
+                            return conservative_finalize(
+                                result.payload,
+                                "The repaired lead decision had no matching "
+                                "evidence assessment.",
+                            )
+                        if repaired_assessments and (
+                            not set(support_quote_ids).issubset(repaired_support)
+                            or repaired_conflicts
+                            or repaired_gaps
+                        ):
+                            return conservative_finalize(
+                                result.payload,
+                                "The repaired supported stop retained candidate "
+                                "conflicts or gaps.",
+                                support_quote_ids=support_quote_ids,
+                                conflict_quote_ids=tuple(
+                                    quote_id
+                                    for quote_id in repaired_conflicts
+                                    if quote_id in accepted_quote_ids
+                                ),
+                                additional_gaps=repaired_gaps,
+                            )
+                        # A repaired supported stop is accepted only when its own
+                        # explicit fields are complete; no second repair is allowed.
+                        if (
+                            not result.payload.selected_candidate.strip()
+                            or not support_quote_ids
+                            or conflict_quote_ids
+                            or result.payload.unresolved_gaps
+                            or not result.payload.comparison_rationale.strip()
+                        ):
+                            return conservative_finalize(
+                                result.payload,
+                                "The repaired supported stop remained incomplete.",
+                            )
+                        return LeadDecision.finalize(
+                            unresolved_gaps=result.payload.unresolved_gaps,
+                            stop_basis="supported",
+                            selected_candidate=result.payload.selected_candidate,
+                            support_quote_ids=support_quote_ids,
+                            conflict_quote_ids=conflict_quote_ids,
+                            comparison_rationale=result.payload.comparison_rationale,
+                        )
+                    return conservative_finalize(
+                        result.payload,
+                        invalid_supported_reason
+                        or "The supported stop could not be verified.",
+                        preserve_valid_citations=False,
+                        additional_gaps=aggregate_gaps,
+                    )
+            elif result.payload.stop_basis not in {
+                "best_effort_no_promising_search",
+                "budget_or_interruption",
+            }:
+                return conservative_finalize(
+                    result.payload, "The lead stop basis was invalid."
+                )
             return LeadDecision.finalize(
                 unresolved_gaps=result.payload.unresolved_gaps,
                 stop_basis=result.payload.stop_basis,
                 selected_candidate=result.payload.selected_candidate,
-                support_quote_ids=result.payload.support_quote_ids,
-                conflict_quote_ids=result.payload.conflict_quote_ids,
+                support_quote_ids=support_quote_ids,
+                conflict_quote_ids=conflict_quote_ids,
                 comparison_rationale=result.payload.comparison_rationale,
+            )
+        material_gaps = tuple(
+            gap.strip() for gap in result.payload.unresolved_gaps if gap.strip()
+        )
+        if not material_gaps:
+            self._record_decision_rejection("research_missing_material_gap")
+            return conservative_finalize(
+                result.payload,
+                "The lead requested research without a material evidence gap.",
+                preserve_valid_citations=False,
             )
         assignments: list[ResearchAssignment] = []
         for index, raw in enumerate(result.payload.assignments[:3], start=1):
@@ -1198,6 +1384,16 @@ class OpenRouterLeadBackend(LeadBackend):
                 objective, "assignment objective"
             ) or _contains_original_question(objective, case.question):
                 continue
+            normalized_objective = " ".join(objective.casefold().split())
+            if normalized_objective in {
+                "research",
+                "search",
+                "continue research",
+                "do more research",
+                "find bounded evidence",
+                "resolve a bounded evidence gap",
+            }:
+                continue
             context = tuple(
                 accepted[str(value)]
                 for value in raw.context_quote_ids
@@ -1207,10 +1403,15 @@ class OpenRouterLeadBackend(LeadBackend):
                 ResearchAssignment(assignment_id, next_wave, objective, context)
             )
         if not assignments:
-            return recovery_assignment()
+            self._record_decision_rejection("research_missing_concrete_objective")
+            return conservative_finalize(
+                result.payload,
+                "The lead research request had no concrete bounded objective.",
+                preserve_valid_citations=False,
+            )
         return LeadDecision.research(
             assignments=tuple(assignments),
-            unresolved_gaps=result.payload.unresolved_gaps,
+            unresolved_gaps=material_gaps,
         )
 
 
@@ -1364,11 +1565,35 @@ class OpenRouterResearcherBackend(ResearcherBackend):
             grouped: dict[str, list[str]] = {}
             for passage in search_result.passages:
                 grouped.setdefault(passage.document_id, []).append(passage.text)
+            unavailable_ids = {
+                item.document_id
+                for item in getattr(tools, "known_read_outcomes", ())
+                if item.status == "failed"
+                and not item.retryable
+                and (
+                    item.http_status in {400, 413, 422}
+                    or item.reason_code == "reader_input_too_large"
+                )
+            }
+            grouped = {
+                document_id: snippets
+                for document_id, snippets in grouped.items()
+                if document_id not in unavailable_ids
+            }
             if not grouped:
-                search_observations.append("Search returned no passages.")
+                search_observations.append("No available results in this search.")
                 if plan.validation_failed:
                     break
                 continue
+            selection_schema = _schema(
+                _ReadSelectionPayload, "mast_thin_read_selection"
+            )
+            allowed_ids = list(grouped)
+            schema_body = selection_schema["json_schema"]["schema"]
+            schema_body["properties"]["document_ids"]["items"]["enum"] = allowed_ids
+            schema_body["$defs"]["_ReadSelectionPayload"]["properties"][
+                "document_ids"
+            ]["items"]["enum"] = allowed_ids
             selection_body = {
                 "model": PINNED_MODEL,
                 "messages": [
@@ -1416,9 +1641,7 @@ class OpenRouterResearcherBackend(ResearcherBackend):
                         ),
                     },
                 ],
-                "response_format": _schema(
-                    _ReadSelectionPayload, "mast_thin_read_selection"
-                ),
+                "response_format": selection_schema,
                 "max_tokens": WORKER_MAX_TOKENS,
                 "reasoning": {"effort": THIN_CONFIG.model.worker_reasoning},
             }

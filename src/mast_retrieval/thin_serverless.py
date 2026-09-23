@@ -16,6 +16,7 @@ import msgspec
 
 from mast_retrieval.thin_controller import (
     CaseIdentity,
+    DocumentReadOutcome,
     ExpectedResearchInterruption,
     InitialReport,
     QuoteRecord,
@@ -566,7 +567,31 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
         self.delegate = delegate
         self.max_documents = max_documents
         self._document_cache: dict[DocumentProvenance, _WireReadResponse] = {}
+        self._nonretryable_failures: dict[DocumentProvenance, DocumentReadOutcome] = {}
         self.interruption_codes: list[str] = []
+
+    @staticmethod
+    def _failed_outcome(
+        document_id: str, exc: ExpectedResearchInterruption
+    ) -> DocumentReadOutcome:
+        cause: BaseException | None = exc
+        status: int | None = None
+        retryable = False
+        while cause is not None:
+            raw_status = getattr(cause, "http_status", None)
+            if raw_status is None:
+                raw_status = getattr(cause, "status_code", None)
+            if type(raw_status) is int:
+                status = raw_status
+            retryable = retryable or getattr(cause, "retryable", False) is True
+            cause = cause.__cause__
+        return DocumentReadOutcome(
+            document_id=document_id,
+            status="failed",
+            reason_code=exc.reason_code,
+            retryable=retryable,
+            http_status=status,
+        )
 
     def _record_interruption(self, exc: ExpectedResearchInterruption) -> None:
         if exc.reason_code not in self.interruption_codes:
@@ -651,10 +676,15 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
         documents: list[SourcePassage] = []
         extracted_passages: list[SourcePassage] = []
         quotes: list[QuoteRecord] = []
+        outcomes: list[DocumentReadOutcome] = []
         first_reader_interruption: ExpectedResearchInterruption | None = None
         successful_documents = 0
         for document_id in document_ids:
             provenance = self.registry.require(document_id)
+            prior_failure = self._nonretryable_failures.get(provenance)
+            if prior_failure is not None:
+                outcomes.append(prior_failure)
+                continue
             response = self._document_cache.get(provenance)
             if response is None:
                 try:
@@ -663,6 +693,13 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
                     )
                 except ExpectedResearchInterruption as exc:
                     self._record_interruption(exc)
+                    outcome = self._failed_outcome(document_id, exc)
+                    outcomes.append(outcome)
+                    if not outcome.retryable and (
+                        outcome.http_status in {400, 413, 422}
+                        or outcome.reason_code == "reader_input_too_large"
+                    ):
+                        self._nonretryable_failures[provenance] = outcome
                     if first_reader_interruption is None:
                         first_reader_interruption = exc
                     continue
@@ -693,17 +730,37 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
                 )
             except ExpectedResearchInterruption as exc:
                 self._record_interruption(exc)
+                outcome = self._failed_outcome(document_id, exc)
+                outcomes.append(outcome)
+                if not outcome.retryable and (
+                    outcome.http_status in {400, 413, 422}
+                    or outcome.reason_code == "reader_input_too_large"
+                ):
+                    self._nonretryable_failures[provenance] = outcome
                 if first_reader_interruption is None:
                     first_reader_interruption = exc
                 continue
-            successful_documents += 1
+            partial = isinstance(extracted, ReadEvidence) and not extracted.complete
+            if not partial:
+                successful_documents += 1
+            outcomes.append(
+                DocumentReadOutcome(
+                    document_id,
+                    "partial" if partial else "read",
+                    reason_code="reader_facts_withheld" if partial else "",
+                )
+            )
             documents.append(document)
             if isinstance(extracted, ReadEvidence):
                 extracted_passages.extend(extracted.passages)
                 quotes.extend(extracted.quotes)
             else:
                 quotes.extend(extracted)
-        if successful_documents == 0 and first_reader_interruption is not None:
+        if (
+            successful_documents == 0
+            and first_reader_interruption is not None
+            and first_reader_interruption.reason_code == "reader_budget_exhausted"
+        ):
             raise first_reader_interruption
         unique_passages = {
             (passage.document_id, passage.passage_id): passage
@@ -714,6 +771,7 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
             tuple(unique_passages.values()),
             tuple(unique_quotes.values()),
             complete=successful_documents == len(document_ids),
+            outcomes=tuple(outcomes),
         )
 
 

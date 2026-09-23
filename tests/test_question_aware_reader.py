@@ -12,6 +12,7 @@ from mast_retrieval.question_aware_reader import (
     READER_MODEL,
     READER_PROVIDER,
     READER_RECORD_SCHEMA,
+    ReaderOutputInvalid,
     _materialize_reader_facts,
     _ReaderFactPayload,
     _ReaderSpanPayload,
@@ -111,6 +112,51 @@ def valid_payload() -> dict[str, object]:
                     }
                 ],
             }
+        ],
+        "unresolved_needs": [],
+    }
+
+
+def mixed_valid_invalid_payload() -> dict[str, object]:
+    return {
+        "status": "ok",
+        "facts": [
+            {
+                "text": "Ada supplied 1 kg in 1843, excluding the battery.",
+                "spans": [
+                    {
+                        "source_handle": "P_001",
+                        "exact_quote": (
+                            "Passage 1 says Ada supplied 1 kg in 1843, "
+                            "excluding the battery."
+                        ),
+                        "occurrence": 0,
+                    }
+                ],
+            },
+            {
+                "text": "This fact has an invalid source quote.",
+                "spans": [
+                    {
+                        "source_handle": "P_002",
+                        "exact_quote": "This text is not in the passage.",
+                        "occurrence": 0,
+                    }
+                ],
+            },
+            {
+                "text": "Ada supplied 2 kg in 1843, excluding the battery.",
+                "spans": [
+                    {
+                        "source_handle": "P_002",
+                        "exact_quote": (
+                            "Passage 2 says Ada supplied 2 kg in 1843, "
+                            "excluding the battery."
+                        ),
+                        "occurrence": 0,
+                    }
+                ],
+            },
         ],
         "unresolved_needs": [],
     }
@@ -225,6 +271,86 @@ def test_cached_generation_calls_openai_once_then_reads_validated_record() -> No
     assert second.provider_calls == 0
     assert second.record == first.record
     assert calls == 1
+
+
+def test_mixed_reader_facts_preserve_valid_facts_and_report_withheld_provenance(
+) -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-partial-test")
+    responses = iter(
+        (
+            provider_response(mixed_valid_invalid_payload()),
+            provider_response(mixed_valid_invalid_payload()),
+        )
+    )
+
+    result = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (next(responses), 0.1),
+        reading_scope="packet",
+    )
+
+    assert result.record.status == "partial"
+    assert result.record.facts[0].text == valid_payload()["facts"][0]["text"]
+    assert result.record.facts[1].text == (
+        "Ada supplied 2 kg in 1843, excluding the battery."
+    )
+    assert result.record.withheld_fact_count == 1
+    assert len(result.record.withheld_fact_provenance) == 1
+    assert "fact[2]" in result.record.withheld_fact_provenance[0]
+    assert "exact_quote_not_found" in result.record.withheld_fact_provenance[0]
+    assert result.provider_calls == 2
+    assert result.cache_hit is False
+
+
+def test_partial_reader_result_is_not_replayed_as_a_complete_cache_hit() -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-partial-replay-test")
+    responses = iter(
+        (
+            provider_response(mixed_valid_invalid_payload()),
+            provider_response(mixed_valid_invalid_payload()),
+            provider_response(valid_payload()),
+        )
+    )
+
+    first = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (next(responses), 0.1),
+        reading_scope="packet",
+    )
+    second = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=lambda _: (next(responses), 0.1),
+        reading_scope="packet",
+    )
+
+    assert first.record.status == "partial"
+    assert first.cache_hit is False
+    assert second.record.status == "ok"
+    assert second.cache_hit is False
+    assert second.provider_calls == 1
+
+
+def test_unsafe_reader_model_provenance_fails_closed_before_fact_salvage() -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-unsafe-provenance-test")
+
+    def unsafe_provider(_: object) -> tuple[dict[str, object], float]:
+        raw = provider_response(mixed_valid_invalid_payload())
+        raw["model"] = "untrusted/model"
+        return raw, 0.1
+
+    with pytest.raises(ReaderOutputInvalid, match="unexpected provenance"):
+        generate_cached_reader(
+            source,
+            cache=cache,
+            provider_call=unsafe_provider,
+            reading_scope="packet",
+        )
 
 
 def test_repaired_generation_replays_without_repeating_invalid_provider_call() -> None:

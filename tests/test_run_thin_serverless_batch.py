@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -206,3 +208,72 @@ def test_signal_stops_child_then_tears_down_endpoint(
     assert calls[-1][-1] == "1"
     assert any(parts[2] == "health" for parts in calls)
     assert "de-1" in capsys.readouterr().out
+
+
+def test_spawned_child_receives_graceful_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise the real fork/exec path; mocks cannot detect inherited masks."""
+
+    (tmp_path / "de-1.json").write_text(
+        json.dumps({"qid": "de-1", "language": "de", "question": "Frage"}),
+        encoding="utf-8",
+    )
+    marker = tmp_path / "child-state"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_thin_serverless_batch.py",
+            "--cases-dir",
+            str(tmp_path),
+            "--run-root",
+            str(tmp_path / "runs"),
+            "--qid",
+            "de-1",
+            "--endpoint-id",
+            "endpoint",
+        ],
+    )
+    monkeypatch.setenv("RUNPOD_API_KEY", "test-runpod")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter")
+    monkeypatch.setattr(
+        BATCH.ArtifactStore, "require_ignored_git_location", lambda _path: None
+    )
+
+    def fake_command(*parts: str) -> dict[str, object]:
+        if parts[2] == "get":
+            return {"workersMin": 0, "workersMax": 1}
+        if parts[2] == "health":
+            return {"workers": {"idle": 0}}
+        return {}
+
+    monkeypatch.setattr(BATCH, "_command", fake_command)
+    real_popen = subprocess.Popen
+    child_code = (
+        "import pathlib, signal, sys, time\n"
+        "marker = pathlib.Path(sys.argv[1])\n"
+        "def stop(_signal, _frame):\n"
+        "    marker.write_text('interrupted')\n"
+        "    raise SystemExit(0)\n"
+        "signal.signal(signal.SIGINT, stop)\n"
+        "marker.write_text('ready')\n"
+        "while True: time.sleep(0.1)\n"
+    )
+
+    def launch(_command: object, **kwargs: object) -> subprocess.Popen[object]:
+        process = real_popen(
+            [sys.executable, "-u", "-c", child_code, str(marker)], **kwargs
+        )
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert marker.read_text() == "ready"
+        # Interrupt during Popen registration, before active_process is set.
+        os.kill(os.getpid(), signal.SIGTERM)
+        return process
+
+    monkeypatch.setattr(BATCH.subprocess, "Popen", launch)
+
+    assert BATCH.main() == 128 + signal.SIGTERM
+    assert marker.read_text() == "interrupted"

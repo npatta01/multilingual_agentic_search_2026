@@ -437,6 +437,9 @@ class _TracedReader(ReaderBackend):
             duration_seconds=round(time.monotonic() - started, 3),
             quote_ids=[quote.quote_id for quote in quotes],
             complete=getattr(value, "complete", True),
+            document_read_outcomes=[
+                asdict(item) for item in getattr(value, "outcomes", ())
+            ],
             source_bytes=sum(len(p.text.encode()) for p in passages),
             interruption_codes=list(self.interruption_codes),
             provider_calls=getattr(metrics_backend, "provider_calls", 0) - before[0],

@@ -100,12 +100,22 @@ class QuoteRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentReadOutcome:
+    document_id: str
+    status: Literal["read", "partial", "failed"]
+    reason_code: str = ""
+    retryable: bool = False
+    http_status: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ReadEvidence:
     """Canonical source windows and the quotations extracted from them."""
 
     passages: tuple[SourcePassage, ...]
     quotes: tuple[QuoteRecord, ...]
     complete: bool = True
+    outcomes: tuple[DocumentReadOutcome, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +164,7 @@ class ResearchReport:
     reads_used: int = 0
     quote_refs: tuple[str, ...] = ()
     candidate_assessments: tuple[CandidateAssessment, ...] = ()
+    read_outcomes: tuple[DocumentReadOutcome, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,6 +404,7 @@ class WorkerTools:
         read_usage: dict[str, int],
         read_cache: dict[tuple[object, ...], ReadEvidence],
         max_total_reads: int,
+        prior_read_outcomes: Sequence[DocumentReadOutcome] = (),
     ) -> None:
         self._search_backend = search
         self._reader_backend = reader
@@ -413,6 +425,8 @@ class WorkerTools:
         self._read_backend_calls = 0
         self._read_cache_hits = 0
         self._quote_refs: list[str] = []
+        self._read_outcomes: list[DocumentReadOutcome] = []
+        self._prior_read_outcomes = tuple(prior_read_outcomes)
 
     @property
     def queries_tried(self) -> tuple[str, ...]:
@@ -449,6 +463,18 @@ class WorkerTools:
     @property
     def quote_refs(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys(self._quote_refs))
+
+    @property
+    def read_outcomes(self) -> tuple[DocumentReadOutcome, ...]:
+        return tuple(self._read_outcomes)
+
+    @property
+    def known_read_outcomes(self) -> tuple[DocumentReadOutcome, ...]:
+        latest = {
+            item.document_id: item
+            for item in (*self._prior_read_outcomes, *self._read_outcomes)
+        }
+        return tuple(latest.values())
 
     def search(self, query: str, purpose: str) -> SearchResult:
         if self.searches_used >= self._max_searches:
@@ -540,6 +566,7 @@ class WorkerTools:
             self._read_cache_hits += 1
             self._read_usage["cache_hits"] += 1
             self._register_read_evidence(result, cached)
+            self._read_outcomes.extend(cached.outcomes)
             self._accept_quotes(cached.quotes)
             self._quote_refs.extend(quote.quote_id for quote in cached.quotes)
             return cached.quotes
@@ -558,6 +585,7 @@ class WorkerTools:
             else ReadEvidence((), tuple(raw_evidence))
         )
         self._register_read_evidence(result, evidence)
+        self._read_outcomes.extend(evidence.outcomes)
         if evidence.complete:
             self._read_cache[read_key] = evidence
         quotes = evidence.quotes
@@ -578,6 +606,19 @@ class WorkerTools:
         self, result: SearchResult, evidence: ReadEvidence
     ) -> None:
         result_document_ids = {passage.document_id for passage in result.passages}
+        for outcome in evidence.outcomes:
+            if (
+                not isinstance(outcome, DocumentReadOutcome)
+                or outcome.document_id not in result_document_ids
+                or outcome.status not in {"read", "partial", "failed"}
+                or type(outcome.retryable) is not bool
+                or (
+                    outcome.http_status is not None
+                    and (type(outcome.http_status) is not int
+                         or not 100 <= outcome.http_status <= 599)
+                )
+            ):
+                raise ValueError("reader returned an invalid document outcome")
         staged: dict[tuple[str, str], SourcePassage] = {}
         for passage in evidence.passages:
             if not isinstance(passage, SourcePassage):
@@ -839,6 +880,11 @@ class ThinResearchController:
                     read_usage=read_usage,
                     read_cache=read_cache,
                     max_total_reads=self.limits.max_total_reads,
+                    prior_read_outcomes=tuple(
+                        outcome
+                        for prior_report in reports
+                        for outcome in prior_report.read_outcomes
+                    ),
                 )
                 try:
                     report = self.researcher.research(
@@ -923,6 +969,7 @@ class ThinResearchController:
                     document_ids=tools.document_ids,
                     searches_used=tools.searches_used,
                     reads_used=tools.reads_used,
+                    read_outcomes=tools.read_outcomes,
                     quote_refs=tuple(
                         dict.fromkeys((*tools.quote_refs, *reused_quote_ids))
                     ),

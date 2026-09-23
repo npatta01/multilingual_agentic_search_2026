@@ -94,3 +94,45 @@ $6 each because no terminal model-cost summary exists; these reserves are
 these attempts. After each stop, the endpoint returned to min=0/max=1 with
 zero workers, and no child process remained. The next paid test should start
 with one case only when the endpoint has allocatable capacity.
+
+## Current corrective pass (offline; no paid query yet)
+
+Astra's read-only audit of the staged trajectories found three general failure
+paths: lead finalization could be rejected because of inconsistent citation or
+candidate-assessment handling and converted into another research wave; a reader
+response with one bad span could discard other valid facts; and a failed
+document read could disappear when a sibling document succeeded. The batch
+supervisor also let children inherit blocked termination signals.
+
+The current branch separates permission to stop from permission to claim a
+fully supported answer. A failed supported-stop check gets one bounded repair,
+then an uncertain best-effort handoff rather than a generic new wave. Same
+candidate assessments are aggregated for support, conflicts, and missing links.
+Research still requires a named material gap and concrete objective. Independent
+inspection of all eleven saved `ru-10` lead provider responses found that every
+one requested `action=finalize` with `stop_basis=supported`. The historical ten
+research waves were therefore created by the host rejection path, not by ten
+model requests for more research. This confirms the target of the stop-policy
+fix; it does not prove that the new code improves answer accuracy.
+
+Independent reader facts now survive exact-source validation; incomplete outputs are marked
+partial and never replayed as complete cache hits. In offline saved-response
+analysis, Arabic had 153 source-matched facts of 169 and Bengali had 171 of
+198. A representative response in each language now retains four validated
+facts while withholding two and one invalid facts, respectively.
+
+Document read outcomes, including partial reads and bounded failure codes, are
+retained in local reports and traces. The host suppresses repeat attempts on
+known nonretryable HTTP 400/413/422 or oversized-source failures. A configured
+800,000-byte reader source guard stops oversized model calls before dispatch;
+it does not truncate the document or pretend that it was read. Such a document
+remains an explicit evidence gap. The document selector's JSON schema permits
+only IDs actually returned in the current search. Internal read-status metadata
+is excluded from OpenRouter prompts.
+
+The batch supervisor now permits child processes to receive termination
+signals; a real subprocess regression verifies graceful interruption. Current
+offline verification: full local suite 893 passed, one skipped; focused partial
+integration 165 passed. No post-fix live answer-quality claim is made here. The
+next decision remains a single bounded live query with the endpoint restored
+to zero workers, followed by trajectory inspection before expanding the stage.
