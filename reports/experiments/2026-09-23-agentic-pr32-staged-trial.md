@@ -136,3 +136,16 @@ offline verification: full local suite 893 passed, one skipped; focused partial
 integration 165 passed. No post-fix live answer-quality claim is made here. The
 next decision remains a single bounded live query with the endpoint restored
 to zero workers, followed by trajectory inspection before expanding the stage.
+
+The attempted `ffb8bff` one-query `ru-10` retest did not reach the query. Two
+local preflights stopped before endpoint allocation: the SOPS RunPod key was
+stale (401), and a corrected launcher initially omitted the required artifact
+cache settings. With the working local RunPod key and all cache settings loaded
+in memory, the final preflight passed. The endpoint then reported zero
+allocated workers for over two minutes. The supervisor was interrupted and
+gracefully stopped its child. Its conservative accounting charged a $6 unknown
+reserve, but the trace contains only run/startup events: no search, read, or
+OpenRouter operation. Endpoint health after teardown reported zero workers;
+settings remained min=0/max=1, and no batch/canary process remained. This is
+another capacity failure, not a post-fix answer-quality observation. Do not
+launch a wider stage until a worker is actually allocatable.

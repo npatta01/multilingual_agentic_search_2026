@@ -31,6 +31,19 @@ def _command(*parts: str) -> dict[str, object]:
     return json.loads(result.stdout)
 
 
+def _require_cache_environment() -> None:
+    required = (
+        "MAST_HF_BUCKET_ID",
+        "MAST_ARTIFACT_PREFIX",
+        "MAST_CACHE_NAMESPACE",
+    )
+    missing = [name for name in required if not os.getenv(name, "").strip()]
+    if missing:
+        raise RuntimeError("artifact cache settings are missing: " + ", ".join(missing))
+    if os.getenv("MAST_HF_BUCKET_VISIBILITY") not in {"public", "private"}:
+        raise RuntimeError("MAST_HF_BUCKET_VISIBILITY must be public or private")
+
+
 def _spent(run_dir: Path, cap: float) -> float:
     for name in ("sanitized-summary.json", "failure.json"):
         path = run_dir / name
@@ -177,6 +190,7 @@ def main() -> int:
         return 0
     if not os.getenv("RUNPOD_API_KEY") or not os.getenv("OPENROUTER_API_KEY"):
         raise RuntimeError("provider credentials are missing")
+    _require_cache_environment()
     endpoint = _command("runpodctl", "serverless", "get", args.endpoint_id)
     if endpoint.get("workersMax") != 1 or endpoint.get("workersMin") != 0:
         raise RuntimeError("endpoint must start at min=0, max=1")

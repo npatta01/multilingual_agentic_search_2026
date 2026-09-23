@@ -41,6 +41,20 @@ class _SlowProcess:
         return self.returncode
 
 
+def test_cache_settings_are_checked_before_endpoint_allocation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "MAST_HF_BUCKET_ID",
+        "MAST_HF_BUCKET_VISIBILITY",
+        "MAST_ARTIFACT_PREFIX",
+        "MAST_CACHE_NAMESPACE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(RuntimeError, match="MAST_HF_BUCKET_ID"):
+        BATCH._require_cache_environment()
+
+
 def test_stop_process_group_escalates_after_child_grace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -155,6 +169,10 @@ def test_signal_stops_child_then_tears_down_endpoint(
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.setenv("RUNPOD_API_KEY", "test-runpod")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter")
+    monkeypatch.setenv("MAST_HF_BUCKET_ID", "test/bucket")
+    monkeypatch.setenv("MAST_HF_BUCKET_VISIBILITY", "public")
+    monkeypatch.setenv("MAST_ARTIFACT_PREFIX", "test")
+    monkeypatch.setenv("MAST_CACHE_NAMESPACE", "test")
     monkeypatch.setattr(
         BATCH.ArtifactStore,
         "require_ignored_git_location",
@@ -237,6 +255,10 @@ def test_spawned_child_receives_graceful_interrupt(
     )
     monkeypatch.setenv("RUNPOD_API_KEY", "test-runpod")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter")
+    monkeypatch.setenv("MAST_HF_BUCKET_ID", "test/bucket")
+    monkeypatch.setenv("MAST_HF_BUCKET_VISIBILITY", "public")
+    monkeypatch.setenv("MAST_ARTIFACT_PREFIX", "test")
+    monkeypatch.setenv("MAST_CACHE_NAMESPACE", "test")
     monkeypatch.setattr(
         BATCH.ArtifactStore, "require_ignored_git_location", lambda _path: None
     )
