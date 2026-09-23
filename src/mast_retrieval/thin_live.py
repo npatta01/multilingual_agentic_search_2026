@@ -1,0 +1,1833 @@
+"""Small live adapters for the thin controller canary.
+
+The module keeps the controller's pure contracts separate from the private
+retrieval and provider boundaries. Raw passage text is accepted only by the
+reader adapter; all worker handoffs are compact quote/report structures.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import msgspec
+
+from mast_retrieval.artifact_store import ArtifactStoreError
+from mast_retrieval.llm_cache import LLMCacheIdentity, LLMResponseCache
+from mast_retrieval.openrouter import call_openrouter
+from mast_retrieval.question_aware_reader import (
+    ReaderNeed,
+    ReaderOutputInvalid,
+    ReaderTransportFailure,
+    generate_cached_reader,
+)
+from mast_retrieval.rag import (
+    CostBudget,
+    CostCapExceeded,
+    EvidenceBundle,
+    build_evidence_bundle,
+    safe_max_request_cost_usd,
+)
+from mast_retrieval.research.raw_retrieval import FullCorpusRawRetriever
+from mast_retrieval.thin_config import DEFAULT_THIN_CONFIG_PATH, load_thin_config
+from mast_retrieval.thin_controller import (
+    CandidateAssessment,
+    CaseIdentity,
+    ControllerLimits,
+    ExpectedResearchInterruption,
+    FinalAnswer,
+    InitialReport,
+    LeadBackend,
+    LeadDecision,
+    QuoteRecord,
+    ReaderBackend,
+    ResearchActionRejected,
+    ResearchAssignment,
+    ResearcherBackend,
+    ResearchReport,
+    SearchBackend,
+    SearchEvent,
+    SearchResult,
+    SourcePassage,
+    WorkerTools,
+    _contains_original_question,
+    _valid_bounded_text,
+)
+from mast_retrieval.types import Passage, ScoredPassage
+
+CANARY_RUN_ID = "mast-thin-controller-canary-v8"
+CANARY_QIDS = ("ar-684", "ml-798", "ru-10")
+MAX_COST_USD = 6.0
+THIN_CONFIG = load_thin_config(DEFAULT_THIN_CONFIG_PATH)
+PINNED_MODEL = THIN_CONFIG.model.id
+PINNED_MODEL_ALIASES = frozenset(THIN_CONFIG.model.accepted_ids)
+PINNED_MODEL_REVISION = THIN_CONFIG.model.revision
+PINNED_PROVIDER = THIN_CONFIG.model.provider
+READER_MAX_TOKENS = THIN_CONFIG.model.reader_max_tokens
+WORKER_MAX_TOKENS = THIN_CONFIG.model.worker_max_tokens
+FINALIZER_MAX_TOKENS = THIN_CONFIG.model.finalizer_max_tokens
+RRF_RANK_CONSTANT = 60.0
+SEARCH_RESULT_PASSAGES = 50
+CONTROLLER_LIMITS = THIN_CONFIG.limits.controller_limits()
+STRUCTURED_PROVIDER_OPTIONS = {
+    "only": [THIN_CONFIG.model.provider],
+    "allow_fallbacks": False,
+    "require_parameters": True,
+    "data_collection": "deny",
+}
+
+
+def _sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _json(value: object) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def compact_prompt_context(values: Sequence[str], *, max_chars: int = 160) -> str:
+    """Return stable opaque labels for diagnostics that must not expose text."""
+
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+    labels = [f"item-{_sha256(value)[:16]}" for value in values]
+    return ", ".join(labels)[:max_chars]
+
+
+class StructuredCallFailure(RuntimeError):
+    """A structured worker call could not be dispatched within the budget."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason_code: str,
+        provider_calls: int = 0,
+        cost_usd: float = 0.0,
+    ) -> None:
+        if not re.fullmatch(r"[a-z0-9_]{1,64}", reason_code):
+            raise ValueError("structured failure reason code is invalid")
+        super().__init__(message)
+        self.reason_code = reason_code
+        self.provider_calls = provider_calls
+        self.cost_usd = cost_usd
+
+
+def _record_structured_failure(backend: Any, exc: StructuredCallFailure) -> None:
+    backend.provider_calls += exc.provider_calls
+    backend.cost_usd += exc.cost_usd
+    if exc.reason_code not in backend.interruption_codes:
+        backend.interruption_codes.append(exc.reason_code)
+
+
+class _StructuredCacheRecord(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    schema: str
+    request_sha256: str
+    model_requested: str
+    model_returned: str
+    provider: str
+    usage: dict[str, Any]
+    latency_seconds: float
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredCallResult:
+    payload: Any
+    cache_hit: bool
+    provider_calls: int
+    cost_usd: float
+    validation_failed: bool
+    request: Mapping[str, Any]
+
+
+def _response_content(raw: Mapping[str, Any]) -> str:
+    choices = raw.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise ValueError("provider response choices are unavailable")
+    first = choices[0]
+    if not isinstance(first, Mapping):
+        raise ValueError("provider response choice is invalid")
+    finish_reason = first.get("finish_reason")
+    if finish_reason is not None and str(finish_reason).strip().casefold() != "stop":
+        raise ValueError("provider response did not finish cleanly")
+    native_finish_reason = first.get("native_finish_reason")
+    native_failure_reasons = {
+        "length",
+        "content_filter",
+        "error",
+        "cancelled",
+        "canceled",
+    }
+    if (
+        native_finish_reason is not None
+        and str(native_finish_reason).strip().casefold() in native_failure_reasons
+    ):
+        raise ValueError("provider response did not finish cleanly")
+    message = first.get("message")
+    if not isinstance(message, Mapping) or not isinstance(message.get("content"), str):
+        raise ValueError("provider response content is unavailable")
+    if message.get("refusal"):
+        raise ValueError("provider refused the structured request")
+    return str(message["content"])
+
+
+def _usage_cost(raw: Mapping[str, Any], fallback: float) -> float:
+    usage = raw.get("usage")
+    if isinstance(usage, Mapping):
+        value = usage.get("cost")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if math.isfinite(float(value)) and float(value) >= 0:
+                return float(value)
+    return fallback
+
+
+def _structured_call(
+    body: Mapping[str, Any],
+    *,
+    cache: LLMResponseCache,
+    budget: CostBudget,
+    response_type: type[Any],
+    fallback: Any,
+    provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+        call_openrouter
+    ),
+    cache_schema: str = "mast-thin-controller-structured-v1",
+    validate_payload: Callable[[Any], bool] | None = None,
+) -> StructuredCallResult:
+    """Cache, budget, decode, and safely fall back for one compact call."""
+
+    request = dict(body)
+    request.setdefault("model", PINNED_MODEL)
+    request.setdefault("max_tokens", WORKER_MAX_TOKENS)
+    request.setdefault("reasoning", {"effort": THIN_CONFIG.model.worker_reasoning})
+    request["provider"] = dict(STRUCTURED_PROVIDER_OPTIONS)
+    identity = LLMCacheIdentity(
+        schema=cache_schema,
+        provider="openrouter",
+        base_url="https://openrouter.ai/api/v1/chat/completions",
+        model=str(request["model"]),
+        request=request,
+    )
+    try:
+        cached = cache.read(identity, _StructuredCacheRecord)
+    except ArtifactStoreError:
+        cached = None
+    if cached is not None and (
+        cached.model_returned not in PINNED_MODEL_ALIASES
+        or cached.provider != PINNED_PROVIDER
+    ):
+        cache.store.evict_local(identity.object_key(cache.namespace))
+        cached = None
+    if cached is not None:
+        try:
+            payload = msgspec.json.decode(cached.content, type=response_type)
+        except (msgspec.DecodeError, msgspec.ValidationError, ValueError, TypeError):
+            if validate_payload is None:
+                return StructuredCallResult(fallback, True, 0, 0.0, True, request)
+            cache.store.evict_local(identity.object_key(cache.namespace))
+        else:
+            if validate_payload is None or validate_payload(payload):
+                return StructuredCallResult(payload, True, 0, 0.0, False, request)
+            cache.store.evict_local(identity.object_key(cache.namespace))
+
+    reservation = safe_max_request_cost_usd(
+        request,
+        input_price_usd_per_million=THIN_CONFIG.model.input_price_usd_per_million,
+        output_price_usd_per_million=THIN_CONFIG.model.output_price_usd_per_million,
+    )
+    try:
+        budget.ensure_call_allowed(reservation)
+    except CostCapExceeded as exc:
+        raise StructuredCallFailure(
+            "structured call exceeds shared cost budget",
+            reason_code="budget_exhausted",
+        ) from exc
+    try:
+        raw, latency = provider_call(request)
+    except (OSError, RuntimeError) as exc:
+        dispatched = getattr(exc, "dispatched", True) is True
+        if dispatched:
+            budget.record_call()
+            budget.charge_unknown(reservation)
+        provider_reason = getattr(exc, "reason_code", "transport_error")
+        if not isinstance(provider_reason, str) or not re.fullmatch(
+            r"[a-z0-9_]{1,48}", provider_reason
+        ):
+            provider_reason = "transport_error"
+        raise StructuredCallFailure(
+            "structured provider call failed",
+            reason_code=f"provider_{provider_reason}",
+            provider_calls=int(dispatched),
+            cost_usd=reservation if dispatched else 0.0,
+        ) from exc
+    budget.record_call()
+    cost = _usage_cost(raw, reservation)
+    try:
+        budget.charge(cost, reserved_cost_usd=reservation)
+    except CostCapExceeded as exc:
+        raise StructuredCallFailure(
+            "structured provider cost exceeded budget",
+            reason_code="budget_exhausted",
+        ) from exc
+    try:
+        content = _response_content(raw)
+        payload = msgspec.json.decode(content, type=response_type)
+    except (msgspec.DecodeError, msgspec.ValidationError, ValueError, TypeError):
+        return StructuredCallResult(
+            fallback,
+            False,
+            1,
+            cost,
+            True,
+            request,
+        )
+    returned_model = raw.get("model")
+    returned_provider = raw.get("provider")
+    if (
+        returned_model not in PINNED_MODEL_ALIASES
+        or returned_provider != PINNED_PROVIDER
+    ):
+        return StructuredCallResult(
+            fallback,
+            False,
+            1,
+            cost,
+            True,
+            request,
+        )
+    if validate_payload is not None and not validate_payload(payload):
+        return StructuredCallResult(fallback, False, 1, cost, True, request)
+    record = _StructuredCacheRecord(
+        schema=cache_schema,
+        request_sha256=_sha256(_json(request).decode("utf-8")),
+        model_requested=str(request["model"]),
+        model_returned=str(returned_model),
+        provider=str(returned_provider),
+        usage=dict(raw.get("usage", {}))
+        if isinstance(raw.get("usage"), Mapping)
+        else {"cost": cost},
+        latency_seconds=float(latency),
+        content=content,
+    )
+    try:
+        cache.write_deferred(identity, record, _StructuredCacheRecord)
+    except ArtifactStoreError:
+        pass
+    return StructuredCallResult(payload, False, 1, cost, False, request)
+
+
+class HybridSearchBackend(SearchBackend):
+    """Run dense and one shared passage BM25 index, then fuse with RRF."""
+
+    def __init__(
+        self,
+        *,
+        dense_source: Callable[[str], Sequence[ScoredPassage]],
+        passages: Sequence[Passage],
+        bm25_index: Any | None = None,
+        top_k: int = SEARCH_RESULT_PASSAGES,
+        rrf_rank_constant: float = RRF_RANK_CONSTANT,
+    ) -> None:
+        if top_k <= 0 or not math.isfinite(rrf_rank_constant) or rrf_rank_constant <= 0:
+            raise ValueError("hybrid search bounds are invalid")
+        from mast_retrieval.lexical import BM25Index
+
+        self.dense_source = dense_source
+        self.passages = tuple(passages)
+        self.bm25 = bm25_index or BM25Index.from_passages(self.passages)
+        if tuple(self.bm25.passages) != self.passages:
+            raise ValueError("BM25 index passages do not match hybrid search passages")
+        self.top_k = top_k
+        self.rrf_rank_constant = rrf_rank_constant
+        self.dense_calls = 0
+        self.bm25_calls = 0
+
+    def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult:
+        if event.qid != case.qid or event.case_question_sha256 != case.question_sha256:
+            raise ValueError("search event case identity mismatch")
+        if event.original_query != (event.query == case.question):
+            raise ValueError("search event original-query identity is invalid")
+        if _sha256(event.query) != event.search_query_sha256:
+            raise ValueError("search event query hash is invalid")
+        dense = tuple(self.dense_source(event.query))
+        self.dense_calls += 1
+        lexical = self.bm25.search(event.query, self.top_k)
+        self.bm25_calls += 1
+        by_id = {item.passage.passage_id: item.passage for item in lexical}
+        by_id.update({item.passage.passage_id: item.passage for item in dense})
+        ranks: dict[str, float] = {}
+        for rank, item in enumerate(dense, start=1):
+            ranks[item.passage.passage_id] = ranks.get(item.passage.passage_id, 0.0) + (
+                1.0 / (self.rrf_rank_constant + rank)
+            )
+        for rank, item in enumerate(lexical, start=1):
+            ranks[item.passage.passage_id] = ranks.get(item.passage.passage_id, 0.0) + (
+                1.0 / (self.rrf_rank_constant + rank)
+            )
+        ordered = sorted(ranks, key=lambda pid: (-ranks[pid], pid))[: self.top_k]
+        return SearchResult(
+            event=event,
+            passages=tuple(
+                SourcePassage(
+                    document_id=by_id[pid].docid,
+                    passage_id=by_id[pid].passage_id,
+                    text=by_id[pid].text,
+                )
+                for pid in ordered
+            ),
+        )
+
+
+def _as_passage(row: SourcePassage, ordinal: int) -> Passage:
+    return Passage(
+        passage_id=row.passage_id,
+        docid=row.document_id,
+        ordinal=ordinal,
+        start_char=0,
+        end_char=len(row.text),
+        text=row.text,
+        text_sha256=_sha256(row.text),
+    )
+
+
+def build_reader_bundle(case: CaseIdentity, result: SearchResult) -> EvidenceBundle:
+    passages = tuple(
+        ScoredPassage(_as_passage(row, index), 1.0 / (index + 1))
+        for index, row in enumerate(result.passages)
+    )
+    return build_evidence_bundle(
+        qid=case.qid,
+        language=case.language,
+        question=case.question,
+        retrieved_docids=tuple(dict.fromkeys(row.passage.docid for row in passages)),
+        reranked_passages=passages,
+        passage_limit=len(passages),
+    )
+
+
+def _quote_records(
+    case: CaseIdentity,
+    bundle: EvidenceBundle,
+    facts: Sequence[Any],
+) -> tuple[QuoteRecord, ...]:
+    source = {row.passage_id: row for row in bundle.passages}
+    quotes: list[QuoteRecord] = []
+    for fact in facts:
+        text = str(getattr(fact, "text", "")).strip()
+        fact_id = str(getattr(fact, "evidence_id", "")).strip()
+        for span in tuple(getattr(fact, "spans", ())):
+            passage = source.get(str(getattr(span, "source_passage_id", "")))
+            exact = str(getattr(span, "exact_quote", ""))
+            if passage is None or not exact or exact not in passage.text:
+                continue
+            if case.question in text or case.question in exact:
+                continue
+            quote_id = (
+                "quote-"
+                + _sha256(
+                    f"{case.qid}\0{passage.docid}\0{passage.passage_id}\0{text}\0{exact}"
+                )[:32]
+            )
+            quotes.append(
+                QuoteRecord(
+                    quote_id=quote_id,
+                    document_id=passage.docid,
+                    passage_id=passage.passage_id,
+                    exact_quote=exact,
+                    observation=text[:1000] or "Reader extracted a supported fact.",
+                    fact_id=fact_id or f"fact-{_sha256(text)[:24]}",
+                    section_context=_local_section_context(passage.text, exact),
+                )
+            )
+    unique: dict[str, QuoteRecord] = {}
+    for quote in quotes:
+        unique.setdefault(quote.quote_id, quote)
+    return tuple(unique.values())
+
+
+def _local_section_context(source: str, exact_quote: str, *, radius: int = 240) -> str:
+    """Retain bounded local context without exposing a complete long document."""
+
+    offset = source.find(exact_quote)
+    if offset < 0:
+        return ""
+    start = max(0, offset - radius)
+    end = min(len(source), offset + len(exact_quote) + radius)
+    return source[start:end]
+
+
+class OpenRouterReaderBackend(ReaderBackend):
+    """Keep source bytes inside the existing cached reader boundary."""
+
+    def __init__(
+        self,
+        *,
+        cache: LLMResponseCache,
+        budget: CostBudget,
+        provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+            call_openrouter
+        ),
+        diagnostic_sink: Callable[[dict[str, object]], None] | None = None,
+    ) -> None:
+        self.cache = cache
+        self.budget = budget
+        self.provider_call = provider_call
+        self.provider_calls = 0
+        self.cache_hits = 0
+        self.cost_usd = 0.0
+        self.diagnostic_sink = diagnostic_sink
+
+    def _read(
+        self,
+        case: CaseIdentity,
+        result: SearchResult,
+        *,
+        focused_question: str | None,
+    ) -> tuple[tuple[QuoteRecord, ...], tuple[ReaderNeed, ...]]:
+        bundle = build_reader_bundle(case, result)
+        diagnostic_context: dict[str, object] = {
+            "document_ids": list(dict.fromkeys(p.document_id for p in result.passages)),
+            "source_bytes": sum(len(p.text.encode()) for p in result.passages),
+            "focused_question_sha256": (
+                _sha256(focused_question) if focused_question is not None else None
+            ),
+        }
+        budget_before = self.budget.spent_usd
+
+        def emit(outcome: str, **fields: object) -> None:
+            if self.diagnostic_sink is not None:
+                charged = max(0.0, self.budget.spent_usd - budget_before)
+                reported = fields.get("reported_cost_usd", 0.0)
+                reported_cost = (
+                    float(reported) if isinstance(reported, (int, float)) else 0.0
+                )
+                self.diagnostic_sink(
+                    {
+                        "outcome": outcome,
+                        **diagnostic_context,
+                        **fields,
+                        "budget_charge_usd": round(charged, 8),
+                        "unknown_reserve_usd": round(
+                            max(0.0, charged - reported_cost), 8
+                        ),
+                    }
+                )
+
+        focused_need = None
+        if focused_question is not None:
+            focused_need = ReaderNeed(
+                need_id="focused-gap",
+                need=focused_question[:1000],
+                acceptance_condition="A source-backed fact resolves the focused gap.",
+                focused_query=focused_question,
+            )
+        try:
+            generated = generate_cached_reader(
+                bundle,
+                cache=self.cache,
+                provider_call=self.provider_call,
+                budget=self.budget,
+                focused_need=focused_need,
+                model=PINNED_MODEL,
+                model_revision=PINNED_MODEL_REVISION,
+                provider=PINNED_PROVIDER,
+                max_tokens=READER_MAX_TOKENS,
+                input_price_usd_per_million=(
+                    THIN_CONFIG.model.input_price_usd_per_million
+                ),
+                output_price_usd_per_million=(
+                    THIN_CONFIG.model.output_price_usd_per_million
+                ),
+                reading_scope="packet",
+                defer_l2_publication=True,
+            )
+        except ReaderTransportFailure as exc:
+            self.provider_calls += exc.provider_calls
+            self.cost_usd += exc.reported_cost_usd
+            emit(
+                "transport_failure",
+                provider_calls=exc.provider_calls,
+                reported_cost_usd=exc.reported_cost_usd,
+                reason_code=exc.reason_code,
+            )
+            raise ExpectedResearchInterruption(
+                "document reader transport failed",
+                reason_code=f"reader_{exc.reason_code}",
+            ) from exc
+        except ReaderOutputInvalid as exc:
+            self.provider_calls += exc.provider_calls
+            self.cost_usd += exc.reported_cost_usd
+            emit(
+                "invalid_output",
+                provider_calls=exc.provider_calls,
+                reported_cost_usd=exc.reported_cost_usd,
+                validation_categories=list(
+                    dict.fromkeys(
+                        error.partition(":")[0] for error in exc.validation_errors
+                    )
+                ),
+            )
+            raise ExpectedResearchInterruption(
+                "document reader returned invalid evidence",
+                reason_code="reader_output_invalid",
+            ) from exc
+        except CostCapExceeded as exc:
+            emit(
+                "budget_exhausted",
+                provider_calls=getattr(exc, "provider_calls", 0),
+                reported_cost_usd=getattr(exc, "reported_cost_usd", 0.0),
+            )
+            raise ExpectedResearchInterruption(
+                "document reader exhausted the model budget",
+                reason_code="reader_budget_exhausted",
+            ) from exc
+        self.provider_calls += generated.provider_calls
+        self.cache_hits += int(generated.cache_hit)
+        self.cost_usd += generated.new_reported_cost_usd
+        emit(
+            "completed",
+            provider_calls=generated.provider_calls,
+            cache_hit=generated.cache_hit,
+            repair_used=generated.repair_used,
+            reported_cost_usd=generated.new_reported_cost_usd,
+            prompt_tokens=generated.new_prompt_tokens,
+            completion_tokens=generated.new_completion_tokens,
+            latency_seconds=generated.new_latency_seconds,
+        )
+        return (
+            _quote_records(case, bundle, generated.record.facts),
+            tuple(generated.record.unresolved_needs),
+        )
+
+    def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
+        quotes, unresolved_needs = self._read(case, result, focused_question=None)
+        summary_parts = [quote.observation for quote in quotes]
+        summary = "; ".join(summary_parts)[:2000]
+        return InitialReport(
+            case.qid,
+            case.question_sha256,
+            quotes,
+            summary,
+            unresolved_needs=tuple(need.need for need in unresolved_needs),
+        )
+
+    def read_document(
+        self,
+        case_identity: tuple[str, str],
+        result: SearchResult,
+        focused_question: str,
+    ) -> tuple[QuoteRecord, ...]:
+        case = CaseIdentity(
+            qid=case_identity[0],
+            language=case_identity[0].split("-", 1)[0],
+            question=focused_question,
+            question_sha256=case_identity[1],
+        )
+        # The controller supplies only the qid and immutable hash here. The
+        # original question is retained in the bundle by the caller's wrapper;
+        # this method is replaced by case-aware adapter factories in live runs.
+        del case
+        raise ValueError("case-aware reader wrapper is required")
+
+
+class _CaseAwareReaderBackend(OpenRouterReaderBackend):
+    """Bridge the controller's compact identity tuple to the original case."""
+
+    def __init__(self, case: CaseIdentity, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.case = case
+
+    def read_document(
+        self,
+        case_identity: tuple[str, str],
+        result: SearchResult,
+        focused_question: str,
+    ) -> tuple[QuoteRecord, ...]:
+        if case_identity != (self.case.qid, self.case.question_sha256):
+            raise ValueError("reader case identity mismatch")
+        quotes, _unresolved_needs = self._read(
+            self.case, result, focused_question=focused_question
+        )
+        return quotes
+
+
+class _LeadAssignmentPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    assignment_id: str
+    objective: str
+    context_quote_ids: tuple[str, ...] = ()
+
+
+class _LeadPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    action: Literal["research", "finalize"]
+    assignments: tuple[_LeadAssignmentPayload, ...] = ()
+    unresolved_gaps: tuple[str, ...] = ()
+    stop_basis: Literal[
+        "supported", "best_effort_no_promising_search", "budget_or_interruption"
+    ] = "supported"
+    selected_candidate: str = ""
+    support_quote_ids: tuple[str, ...] = ()
+    conflict_quote_ids: tuple[str, ...] = ()
+    comparison_rationale: str = ""
+
+
+class _ResearchPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    queries: tuple[str, ...] = ()
+    focused_question: str = ""
+    candidates: tuple[str, ...] = ()
+    contradictions: tuple[str, ...] = ()
+    assumptions: tuple[str, ...] = ()
+    uncertainty: tuple[str, ...] = ()
+    remaining_gap: str = ""
+
+
+class _ReadSelectionPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    document_ids: tuple[str, ...] = ()
+    focused_question: str = ""
+    search_observation: str = ""
+
+
+class _CandidateAssessmentPayload(
+    msgspec.Struct, frozen=True, forbid_unknown_fields=True
+):
+    candidate: str
+    support_quote_ids: tuple[str, ...] = ()
+    conflict_quote_ids: tuple[str, ...] = ()
+    missing_links: tuple[str, ...] = ()
+    rationale: str = ""
+
+
+class _ResearchSynthesisPayload(
+    msgspec.Struct, frozen=True, forbid_unknown_fields=True
+):
+    candidates: tuple[str, ...] = ()
+    contradictions: tuple[str, ...] = ()
+    assumptions: tuple[str, ...] = ()
+    uncertainty: tuple[str, ...] = ()
+    remaining_gap: str = ""
+    candidate_assessments: tuple[_CandidateAssessmentPayload, ...] = ()
+
+
+class _FinalPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    answer: str
+    citation_ids: tuple[str, ...] = ()
+    uncertainty: str = ""
+    language: Literal["en"] = "en"
+
+
+def _assessment_payload(
+    assessments: Sequence[CandidateAssessment],
+) -> list[dict[str, object]]:
+    return [
+        {
+            "candidate": item.candidate,
+            "support_quote_ids": list(item.support_quote_ids),
+            "conflict_quote_ids": list(item.conflict_quote_ids),
+            "missing_links": list(item.missing_links),
+            "rationale": item.rationale,
+        }
+        for item in assessments
+    ]
+
+
+def _schema(response_type: type[Any], name: str) -> dict[str, Any]:
+    schema = msgspec.json.schema(response_type)
+    root_ref = schema.get("$ref")
+    definitions = schema.get("$defs")
+    if (
+        isinstance(root_ref, str)
+        and root_ref.startswith("#/$defs/")
+        and isinstance(definitions, dict)
+    ):
+        root_name = root_ref.removeprefix("#/$defs/")
+        root = definitions.get(root_name)
+        if isinstance(root, dict):
+            schema = {**root, "$defs": definitions}
+
+    def require_all_fields(node: object) -> None:
+        if isinstance(node, dict):
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                node["required"] = list(properties)
+            for value in node.values():
+                require_all_fields(value)
+        elif isinstance(node, list):
+            for value in node:
+                require_all_fields(value)
+
+    require_all_fields(schema)
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": name,
+            "strict": True,
+            "schema": schema,
+        },
+    }
+
+
+def _quote_payload(quotes: Sequence[QuoteRecord]) -> list[dict[str, str]]:
+    return [
+        {
+            "quote_id": quote.quote_id,
+            "fact_id": quote.fact_id,
+            "document_id": quote.document_id,
+            "passage_id": quote.passage_id,
+            "exact_quote": quote.exact_quote,
+            "observation": quote.observation,
+            "uncertainty": quote.uncertainty,
+            "section_context": quote.section_context,
+        }
+        for quote in quotes
+    ]
+
+
+class OpenRouterLeadBackend(LeadBackend):
+    def __init__(
+        self,
+        *,
+        cache: LLMResponseCache,
+        budget: CostBudget,
+        provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+            call_openrouter
+        ),
+    ) -> None:
+        self.cache = cache
+        self.budget = budget
+        self.provider_call = provider_call
+        self.provider_calls = 0
+        self.cache_hits = 0
+        self.cost_usd = 0.0
+        self.interruption_codes: list[str] = []
+
+    def decide(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        remaining_searches: int,
+    ) -> LeadDecision:
+        compact_reports = [
+            {
+                "assignment_id": report.assignment_id,
+                "wave_index": report.wave_index,
+                "quotes": _quote_payload(report.quotes),
+                "quote_refs": list(report.quote_refs),
+                "candidates": list(report.candidates)[:8],
+                "contradictions": list(report.contradictions)[:8],
+                "assumptions": list(report.assumptions)[:8],
+                "uncertainty": list(report.uncertainty)[:8],
+                "candidate_assessments": _assessment_payload(
+                    report.candidate_assessments
+                ),
+                "queries_tried": list(report.queries_tried),
+                "remaining_gap": report.remaining_gap[:500],
+            }
+            for report in reports
+        ]
+        body = {
+            "model": PINNED_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Return compact JSON. Analyze the original question and "
+                        "validated quote reports only. Choose finalize or at most "
+                        "three bounded research assignments. Assignment objectives "
+                        "must be concise and must not copy the original question. "
+                        "Finalize when the requested answer is supported through every "
+                        "necessary identification or inferential link and no material "
+                        "assumption or contradiction remains. Check that each claimed "
+                        "answer quote concerns the requested target, rather than only "
+                        "a related background mechanism, person, place, or work. A "
+                        "quoted title or name alone does not establish that it is the "
+                        "one described by the question. Ancillary clues need not "
+                        "all be reverified after the target is established. Continue "
+                        "only when a named missing fact could materially change the "
+                        "answer, and say how in the assignment objective. When an "
+                        "uncertain candidate anchor is unsupported or search progress "
+                        "has stalled, issue a candidate-independent discovery "
+                        "assignment "
+                        "based on the original clues. Never request or reproduce full "
+                        "source passages. Before finalizing, compare candidates with "
+                        "explicit supporting and conflicting quote IDs. Use stop_basis "
+                        "supported only when the selected candidate has direct "
+                        "support, "
+                        "no known conflicts, no unresolved answer-critical gaps, and a "
+                        "comparison rationale. Use "
+                        "best_effort_no_promising_search when "
+                        "gaps remain but no focused search has clear expected value."
+                        " If remaining_searches is zero, finalize best effort and "
+                        "do not assign research."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "qid": case.qid,
+                            "question": case.question,
+                            "initial_summary": initial.summary[:2000],
+                            "initial_unresolved_needs": list(initial.unresolved_needs),
+                            "initial_quotes": _quote_payload(initial.quotes),
+                            "reports": compact_reports,
+                            "remaining_searches": remaining_searches,
+                        },
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
+                },
+            ],
+            "response_format": _schema(_LeadPayload, "mast_thin_lead_decision"),
+            "max_tokens": WORKER_MAX_TOKENS,
+            "reasoning": {"effort": THIN_CONFIG.model.lead_reasoning},
+        }
+        fallback = _LeadPayload("finalize")
+        next_wave = max((report.wave_index for report in reports), default=0) + 1
+
+        def valid_assignment_objectives(payload: _LeadPayload) -> bool:
+            return payload.action != "research" or all(
+                _valid_bounded_text(raw.objective.strip(), "assignment objective")
+                and not _contains_original_question(raw.objective, case.question)
+                for raw in payload.assignments
+            )
+
+        try:
+            result = _structured_call(
+                body,
+                cache=self.cache,
+                budget=self.budget,
+                response_type=_LeadPayload,
+                fallback=fallback,
+                provider_call=self.provider_call,
+                validate_payload=valid_assignment_objectives,
+            )
+        except StructuredCallFailure as exc:
+            _record_structured_failure(self, exc)
+            if exc.reason_code == "budget_exhausted":
+                raise ExpectedResearchInterruption(
+                    "lead model budget exhausted", reason_code=exc.reason_code
+                ) from exc
+            if remaining_searches <= 0:
+                return LeadDecision.finalize(
+                    unresolved_gaps=("Lead decision was interrupted.",),
+                    stop_basis="budget_or_interruption",
+                )
+            return LeadDecision.research(
+                assignments=(
+                    ResearchAssignment(
+                        f"recover-unresolved-w{next_wave}-1",
+                        next_wave,
+                        (
+                            "Independently investigate the unresolved answer target "
+                            "from the original clues. Verify the requested fact with "
+                            "direct source evidence without assuming the current "
+                            "candidate is correct."
+                        ),
+                        tuple(initial.quotes[:8]),
+                    ),
+                ),
+                unresolved_gaps=("Lead decision was interrupted.",),
+            )
+        self.provider_calls += result.provider_calls
+        self.cache_hits += int(result.cache_hit)
+        self.cost_usd += result.cost_usd
+
+        def recovery_assignment() -> LeadDecision:
+            return LeadDecision.research(
+                assignments=(
+                    ResearchAssignment(
+                        f"recover-unresolved-w{next_wave}-1",
+                        next_wave,
+                        (
+                            "Independently investigate the unresolved answer target "
+                            "from the original clues. Verify the requested fact with "
+                            "direct source evidence without assuming the current "
+                            "candidate is correct."
+                        ),
+                        tuple(initial.quotes[:8]),
+                    ),
+                ),
+                unresolved_gaps=tuple(result.payload.unresolved_gaps),
+            )
+
+        if result.validation_failed:
+            if remaining_searches <= 0:
+                return LeadDecision.finalize(
+                    unresolved_gaps=("Lead decision was invalid.",),
+                    stop_basis="budget_or_interruption",
+                )
+            return recovery_assignment()
+        if remaining_searches <= 0:
+            return LeadDecision.finalize(
+                unresolved_gaps=result.payload.unresolved_gaps,
+                stop_basis="budget_or_interruption",
+                selected_candidate=result.payload.selected_candidate,
+                support_quote_ids=result.payload.support_quote_ids,
+                conflict_quote_ids=result.payload.conflict_quote_ids,
+                comparison_rationale=result.payload.comparison_rationale,
+            )
+        accepted = {quote.quote_id: quote for quote in initial.quotes}
+        accepted.update(
+            {quote.quote_id: quote for report in reports for quote in report.quotes}
+        )
+        if result.payload.action == "finalize":
+            accepted_quote_ids = set(accepted)
+            referenced_quote_ids = {
+                *map(str, result.payload.support_quote_ids),
+                *map(str, result.payload.conflict_quote_ids),
+            }
+            if not referenced_quote_ids.issubset(accepted_quote_ids):
+                return recovery_assignment()
+            if result.payload.stop_basis == "supported":
+                latest_assessments: dict[str, CandidateAssessment] = {}
+                for report in reports:
+                    for assessment in report.candidate_assessments:
+                        candidate_key = assessment.candidate.strip().casefold()
+                        if candidate_key:
+                            latest_assessments[candidate_key] = assessment
+                selected_assessment = latest_assessments.get(
+                    result.payload.selected_candidate.strip().casefold()
+                )
+                supported_stop = (
+                    bool(result.payload.selected_candidate.strip())
+                    and bool(result.payload.support_quote_ids)
+                    and not result.payload.conflict_quote_ids
+                    and not result.payload.unresolved_gaps
+                    and bool(result.payload.comparison_rationale.strip())
+                )
+                if latest_assessments and selected_assessment is None:
+                    supported_stop = False
+                if selected_assessment is not None:
+                    selected_support = set(selected_assessment.support_quote_ids)
+                    supported_stop = supported_stop and (
+                        set(result.payload.support_quote_ids).issubset(selected_support)
+                        and not selected_assessment.conflict_quote_ids
+                        and not selected_assessment.missing_links
+                    )
+                if not supported_stop:
+                    return recovery_assignment()
+            elif not result.payload.comparison_rationale.strip():
+                return recovery_assignment()
+            return LeadDecision.finalize(
+                unresolved_gaps=result.payload.unresolved_gaps,
+                stop_basis=result.payload.stop_basis,
+                selected_candidate=result.payload.selected_candidate,
+                support_quote_ids=result.payload.support_quote_ids,
+                conflict_quote_ids=result.payload.conflict_quote_ids,
+                comparison_rationale=result.payload.comparison_rationale,
+            )
+        assignments: list[ResearchAssignment] = []
+        for index, raw in enumerate(result.payload.assignments[:3], start=1):
+            base_id = (
+                re.sub(
+                    r"[^A-Za-z0-9._:/-]+",
+                    "-",
+                    str(raw.assignment_id or f"research-{index}").strip(),
+                ).strip("-")
+                or f"research-{index}"
+            )
+            assignment_id = f"{base_id[:88]}-w{next_wave}-{index}"
+            objective = str(raw.objective or "Resolve a bounded evidence gap").strip()
+            if not assignment_id or not _valid_bounded_text(
+                objective, "assignment objective"
+            ) or _contains_original_question(objective, case.question):
+                continue
+            context = tuple(
+                accepted[str(value)]
+                for value in raw.context_quote_ids
+                if str(value) in accepted
+            )
+            assignments.append(
+                ResearchAssignment(assignment_id, next_wave, objective, context)
+            )
+        if not assignments:
+            return recovery_assignment()
+        return LeadDecision.research(
+            assignments=tuple(assignments),
+            unresolved_gaps=result.payload.unresolved_gaps,
+        )
+
+
+class OpenRouterResearcherBackend(ResearcherBackend):
+    def __init__(
+        self,
+        *,
+        case: CaseIdentity,
+        cache: LLMResponseCache,
+        budget: CostBudget,
+        max_read_documents: int = THIN_CONFIG.retrieval.max_read_documents,
+        max_searches_per_assignment: int = (
+            CONTROLLER_LIMITS.max_searches_per_assignment
+        ),
+        provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+            call_openrouter
+        ),
+    ) -> None:
+        if max_read_documents <= 0 or max_searches_per_assignment <= 0:
+            raise ValueError("researcher limits must be positive")
+        self.case = case
+        self.cache = cache
+        self.budget = budget
+        self.max_read_documents = max_read_documents
+        self.max_searches_per_assignment = max_searches_per_assignment
+        self.provider_call = provider_call
+        self.provider_calls = 0
+        self.cache_hits = 0
+        self.cost_usd = 0.0
+        self.interruption_codes: list[str] = []
+
+    def research(
+        self,
+        case_identity: tuple[str, str],
+        assignment: ResearchAssignment,
+        tools: WorkerTools,
+    ) -> ResearchReport:
+        if case_identity != (self.case.qid, self.case.question_sha256):
+            raise ValueError("researcher case identity mismatch")
+        original_question = {
+            "language": self.case.language,
+            "text": self.case.question,
+        }
+        planning_fallback = _ResearchPayload(
+            queries=(assignment.objective[:240],),
+            focused_question=assignment.objective[:240],
+            remaining_gap=assignment.objective[:500],
+        )
+        rejected_actions: list[str] = []
+        search_observations: list[str] = []
+        for iteration in range(self.max_searches_per_assignment):
+            planning_body = {
+                "model": PINNED_MODEL,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Choose the next single action for one bounded research "
+                            "assignment. The complete original multilingual question "
+                            "is authoritative. The unchanged native-language query has "
+                            "already been searched once. Return zero queries when the "
+                            "current evidence resolves the objective or another search "
+                            "has no clear expected value; otherwise return exactly one "
+                            "focused follow-up query and one focused read question. "
+                            "Follow-ups may use any useful language. Treat inferred "
+                            "identities, dates, places, and relationships as "
+                            "hypotheses until quoted evidence supports the necessary "
+                            "links. If an uncertain anchor is unsupported or progress "
+                            "has stalled, "
+                            "search from the original clues without that anchor. Never "
+                            "reproduce source documents."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {
+                                "original_question": original_question,
+                                "assignment_id": assignment.assignment_id,
+                                "objective": assignment.objective,
+                                "iteration": iteration + 1,
+                                "context_quotes": _quote_payload(
+                                    assignment.context_quotes
+                                ),
+                                "evidence_so_far": _quote_payload(tools.quotes),
+                                "queries_tried": list(
+                                    getattr(tools, "queries_tried", ())
+                                ),
+                                "rejected_actions": rejected_actions,
+                                "search_observations": search_observations,
+                            },
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
+                    },
+                ],
+                "response_format": _schema(
+                    _ResearchPayload, "mast_thin_research_next_action"
+                ),
+                "max_tokens": WORKER_MAX_TOKENS,
+                "reasoning": {"effort": THIN_CONFIG.model.worker_reasoning},
+            }
+            fallback = planning_fallback if iteration == 0 else _ResearchPayload()
+            try:
+                plan = _structured_call(
+                    planning_body,
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_ResearchPayload,
+                    fallback=fallback,
+                    provider_call=self.provider_call,
+                )
+            except StructuredCallFailure as exc:
+                _record_structured_failure(self, exc)
+                if exc.reason_code == "budget_exhausted":
+                    raise ExpectedResearchInterruption(
+                        "research model budget exhausted", reason_code=exc.reason_code
+                    ) from exc
+                if iteration == 0:
+                    plan = StructuredCallResult(
+                        fallback, False, 0, 0.0, True, planning_body
+                    )
+                else:
+                    break
+            self.provider_calls += plan.provider_calls
+            self.cache_hits += int(plan.cache_hit)
+            self.cost_usd += plan.cost_usd
+            query = next(
+                (
+                    str(value).strip()[:320]
+                    for value in plan.payload.queries
+                    if str(value).strip()
+                ),
+                "",
+            )
+            if not query:
+                break
+            focused = str(
+                plan.payload.focused_question or assignment.objective
+            ).strip()[:320]
+            try:
+                search_result = tools.search(query, "resolve the assigned evidence gap")
+            except ResearchActionRejected:
+                rejected_actions.append(
+                    "The proposed query was already attempted; choose a materially "
+                    "different query or stop."
+                )
+                continue
+            grouped: dict[str, list[str]] = {}
+            for passage in search_result.passages:
+                grouped.setdefault(passage.document_id, []).append(passage.text)
+            if not grouped:
+                search_observations.append("Search returned no passages.")
+                if plan.validation_failed:
+                    break
+                continue
+            selection_body = {
+                "model": PINNED_MODEL,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are the focused researcher inspecting the complete "
+                            "search-result snippet packet before any full-document "
+                            f"read. Choose up to {self.max_read_documents} document "
+                            "IDs worth opening "
+                            "for the assigned objective, in your preferred order; "
+                            "they need not be the highest ranked results. Choose no "
+                            "documents if none has a clear reason to read. "
+                            "Treat titles "
+                            "and snippets as leads, not established facts. Briefly "
+                            "record what this search found or failed to find so your "
+                            "next search can change course. Return only IDs present in "
+                            "the supplied results. Full documents will be read by an "
+                            "isolated reader, not by you. Set focused_question "
+                            "for those selected documents using what you saw in "
+                            "the snippets."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {
+                                "original_question": original_question,
+                                "assignment_id": assignment.assignment_id,
+                                "objective": assignment.objective,
+                                "search_query": query,
+                                "focused_read_question": focused,
+                                "context_quotes": _quote_payload(
+                                    assignment.context_quotes
+                                ),
+                                "evidence_so_far": _quote_payload(tools.quotes),
+                                "max_read_documents": self.max_read_documents,
+                                "results": [
+                                    {"document_id": document_id, "snippets": snippets}
+                                    for document_id, snippets in grouped.items()
+                                ],
+                            },
+                            ensure_ascii=False,
+                            sort_keys=True,
+                        ),
+                    },
+                ],
+                "response_format": _schema(
+                    _ReadSelectionPayload, "mast_thin_read_selection"
+                ),
+                "max_tokens": WORKER_MAX_TOKENS,
+                "reasoning": {"effort": THIN_CONFIG.model.worker_reasoning},
+            }
+
+            def valid_selection(
+                payload: _ReadSelectionPayload,
+                available_documents: frozenset[str] = frozenset(grouped),
+                default_focused: str = focused,
+            ) -> bool:
+                document_ids = payload.document_ids
+                read_question = payload.focused_question.strip() or default_focused
+                return (
+                    len(document_ids) <= self.max_read_documents
+                    and len(document_ids) == len(set(document_ids))
+                    and all(
+                        document_id in available_documents
+                        for document_id in document_ids
+                    )
+                    and (
+                        not document_ids
+                        or (
+                            bool(read_question)
+                            and not _contains_original_question(
+                                read_question, self.case.question
+                            )
+                        )
+                    )
+                )
+
+            selection: StructuredCallResult | None = None
+            for selection_attempt in range(2):
+                request = selection_body
+                if selection_attempt:
+                    request = {
+                        **selection_body,
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": (
+                                    "The previous document choice was invalid. "
+                                    "Reinspect the same complete search results. "
+                                    "Choose only listed document IDs, at most "
+                                    f"{self.max_read_documents}, with a focused "
+                                    "read question that does not copy the original "
+                                    "question. Return valid JSON."
+                                ),
+                            },
+                            selection_body["messages"][1],
+                        ],
+                    }
+                try:
+                    attempted = _structured_call(
+                        request,
+                        cache=self.cache,
+                        budget=self.budget,
+                        response_type=_ReadSelectionPayload,
+                        fallback=_ReadSelectionPayload(),
+                        provider_call=self.provider_call,
+                        cache_schema="mast-thin-read-selection-v2",
+                        validate_payload=valid_selection,
+                    )
+                except StructuredCallFailure as exc:
+                    _record_structured_failure(self, exc)
+                    if exc.reason_code == "budget_exhausted":
+                        raise ExpectedResearchInterruption(
+                            "selection model budget exhausted",
+                            reason_code=exc.reason_code,
+                        ) from exc
+                    break
+                self.provider_calls += attempted.provider_calls
+                self.cache_hits += int(attempted.cache_hit)
+                self.cost_usd += attempted.cost_usd
+                if not attempted.validation_failed:
+                    selection = attempted
+                    break
+            if selection is None:
+                rejected_actions.append(
+                    "Search results could not be assessed; choose a new query or stop."
+                )
+                if plan.validation_failed:
+                    break
+                continue
+            observation = selection.payload.search_observation.strip()[:500]
+            if observation:
+                search_observations.append(observation)
+            document_ids = tuple(selection.payload.document_ids)
+            if document_ids:
+                read_question = selection.payload.focused_question.strip()[:320]
+                tools.read(
+                    search_result,
+                    read_question or focused,
+                    document_ids=document_ids,
+                )
+            if plan.validation_failed:
+                break
+        synthesis_fallback = _ResearchSynthesisPayload(
+            uncertainty=(
+                "Post-read synthesis unavailable; validated quotes were retained.",
+            ),
+            remaining_gap=assignment.objective[:1000],
+        )
+        synthesis_quotes = tuple(
+            {
+                quote.quote_id: quote
+                for quote in (*assignment.context_quotes, *tools.quotes)
+            }.values()
+        )
+        synthesis_body = {
+            "model": PINNED_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Synthesize only the host-recorded compact quote records "
+                        "below against the authoritative original multilingual "
+                        "question and focused assignment. Do not infer unsupported "
+                        "candidates or reproduce source documents. For every candidate "
+                        "return a candidate_assessment that cites supporting and "
+                        "conflicting quote IDs, names missing identification links, "
+                        "and explains the comparison. Distinguish what a source says "
+                        "from whether it concerns the requested target. Return "
+                        "explicit "
+                        "uncertainty when the quotes do not resolve the assignment."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "original_question": original_question,
+                            "assignment_id": assignment.assignment_id,
+                            "objective": assignment.objective,
+                            "quote_records": _quote_payload(synthesis_quotes),
+                        },
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
+                },
+            ],
+            "response_format": _schema(
+                _ResearchSynthesisPayload, "mast_thin_research_synthesis"
+            ),
+            "max_tokens": WORKER_MAX_TOKENS,
+            "reasoning": {"effort": THIN_CONFIG.model.worker_reasoning},
+        }
+        if synthesis_quotes:
+            try:
+                synthesis = _structured_call(
+                    synthesis_body,
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_ResearchSynthesisPayload,
+                    fallback=synthesis_fallback,
+                    provider_call=self.provider_call,
+                )
+            except StructuredCallFailure as exc:
+                _record_structured_failure(self, exc)
+                if exc.reason_code == "budget_exhausted":
+                    raise ExpectedResearchInterruption(
+                        "synthesis model budget exhausted",
+                        reason_code=exc.reason_code,
+                    ) from exc
+                synthesis = StructuredCallResult(
+                    synthesis_fallback, False, 0, 0.0, True, synthesis_body
+                )
+        else:
+            synthesis = StructuredCallResult(
+                synthesis_fallback, False, 0, 0.0, True, synthesis_body
+            )
+        self.provider_calls += synthesis.provider_calls
+        self.cache_hits += int(synthesis.cache_hit)
+        self.cost_usd += synthesis.cost_usd
+        known_quote_ids = {quote.quote_id for quote in synthesis_quotes}
+        candidate_assessments: list[CandidateAssessment] = []
+        invalid_assessment_refs = False
+        for item in synthesis.payload.candidate_assessments[:8]:
+            support_ids = tuple(dict.fromkeys(map(str, item.support_quote_ids)))
+            conflict_ids = tuple(dict.fromkeys(map(str, item.conflict_quote_ids)))
+            if any(
+                quote_id not in known_quote_ids
+                for quote_id in (*support_ids, *conflict_ids)
+            ):
+                invalid_assessment_refs = True
+                continue
+            candidate = str(item.candidate).strip()[:1000]
+            rationale = str(item.rationale).strip()[:1000]
+            if not candidate or not rationale:
+                continue
+            candidate_assessments.append(
+                CandidateAssessment(
+                    candidate=candidate,
+                    support_quote_ids=support_ids,
+                    conflict_quote_ids=conflict_ids,
+                    missing_links=tuple(
+                        str(value)[:500] for value in item.missing_links[:8]
+                    ),
+                    rationale=rationale,
+                )
+            )
+        synthesis_uncertainty = [
+            str(item)[:500] for item in synthesis.payload.uncertainty[:8]
+        ]
+        if invalid_assessment_refs:
+            synthesis_uncertainty.append(
+                "A candidate assessment referenced unknown evidence and was withheld."
+            )
+        return ResearchReport(
+            qid=case_identity[0],
+            case_question_sha256=case_identity[1],
+            assignment_id=assignment.assignment_id,
+            wave_index=assignment.wave_index,
+            quotes=(),
+            candidates=tuple(
+                str(item)[:1000] for item in synthesis.payload.candidates[:8]
+            ),
+            contradictions=tuple(
+                str(item)[:500] for item in synthesis.payload.contradictions[:8]
+            ),
+            assumptions=tuple(
+                str(item)[:500] for item in synthesis.payload.assumptions[:8]
+            ),
+            uncertainty=tuple(synthesis_uncertainty),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap=str(synthesis.payload.remaining_gap)[:1000],
+            searches_used=0,
+            candidate_assessments=tuple(candidate_assessments),
+        )
+
+
+class OpenRouterFinalizerBackend:
+    def __init__(
+        self,
+        *,
+        cache: LLMResponseCache,
+        budget: CostBudget,
+        provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+            call_openrouter
+        ),
+    ) -> None:
+        self.cache = cache
+        self.budget = budget
+        self.provider_call = provider_call
+        self.provider_calls = 0
+        self.cache_hits = 0
+        self.cost_usd = 0.0
+        self.validation_failures = 0
+        self.interruption_codes: list[str] = []
+
+    def finalize(
+        self,
+        case: CaseIdentity,
+        initial: InitialReport,
+        reports: tuple[ResearchReport, ...],
+        stop_reason: str,
+        lead_decision: LeadDecision | None = None,
+    ) -> FinalAnswer:
+        user_message = {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "qid": case.qid,
+                    "question": case.question,
+                    "initial_quotes": _quote_payload(initial.quotes),
+                    "reports": [
+                        {
+                            "assignment_id": report.assignment_id,
+                            "quotes": _quote_payload(report.quotes),
+                            "quote_refs": list(report.quote_refs),
+                            "candidates": list(report.candidates)[:8],
+                            "contradictions": list(report.contradictions)[:8],
+                            "assumptions": list(report.assumptions)[:8],
+                            "uncertainty": list(report.uncertainty)[:8],
+                            "candidate_assessments": _assessment_payload(
+                                report.candidate_assessments
+                            ),
+                            "remaining_gap": report.remaining_gap[:1000],
+                        }
+                        for report in reports
+                    ],
+                    "stop_reason": stop_reason,
+                    "lead_decision": (
+                        {
+                            "stop_basis": lead_decision.stop_basis,
+                            "selected_candidate": lead_decision.selected_candidate,
+                            "support_quote_ids": list(lead_decision.support_quote_ids),
+                            "conflict_quote_ids": list(
+                                lead_decision.conflict_quote_ids
+                            ),
+                            "comparison_rationale": (
+                                lead_decision.comparison_rationale
+                            ),
+                            "unresolved_gaps": list(lead_decision.unresolved_gaps),
+                        }
+                        if lead_decision is not None
+                        else None
+                    ),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+        }
+        body = {
+            "model": PINNED_MODEL,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Answer in English, regardless of the question or research "
+                        "languages. The answer field must contain only the value or "
+                        "values requested by the question, such as a name, place, "
+                        "date, title, number, or short list. Do not put an "
+                        "explanation, lead-in, qualification, citation, or Markdown "
+                        "formatting in "
+                        "the answer field. Preserve the standard spelling of proper "
+                        "names and official titles when translation would change them. "
+                        "Put any qualification or evidence gap only in uncertainty. "
+                        "Ground the answer only in compact quote records. Compare all "
+                        "candidate assessments against the "
+                        "authoritative original question. Distinguish a source claim "
+                        "from evidence that the claim belongs to the requested target. "
+                        "Cite quote IDs exactly. State unresolved "
+                        "uncertainty briefly. Never reproduce full source documents."
+                    ),
+                },
+                user_message,
+            ],
+            "response_format": _schema(_FinalPayload, "mast_thin_final_answer"),
+            "max_tokens": FINALIZER_MAX_TOKENS,
+            "reasoning": {"effort": THIN_CONFIG.model.finalizer_reasoning},
+        }
+        retained_evidence = bool(initial.quotes) or any(
+            report.quotes or report.quote_refs or report.candidates
+            for report in reports
+        )
+        fallback = _FinalPayload(
+            answer=(
+                "Best-effort answer unavailable; validated evidence was retained."
+                if retained_evidence
+                else (
+                    "Best-effort answer unavailable; no validated evidence was "
+                    "retained."
+                )
+            ),
+            uncertainty=(
+                "Final English synthesis was unavailable; the answer remains "
+                "unresolved."
+            ),
+            language="en",
+        )
+        try:
+            result = _structured_call(
+                body,
+                cache=self.cache,
+                budget=self.budget,
+                response_type=_FinalPayload,
+                fallback=fallback,
+                provider_call=self.provider_call,
+            )
+        except StructuredCallFailure as exc:
+            self.interruption_codes.append(exc.reason_code)
+            self.provider_calls += exc.provider_calls
+            self.cost_usd += exc.cost_usd
+            return FinalAnswer(
+                answer=fallback.answer,
+                citation_ids=(),
+                uncertainty=fallback.uncertainty,
+            )
+        if result.validation_failed:
+            self.validation_failures += 1
+            repair_body = {
+                **body,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "The previous final answer failed the required JSON "
+                            "schema. Return exactly one schema-valid JSON answer. "
+                            "Answer in English. The answer field must contain only "
+                            "the requested value or values, with no explanation, "
+                            "lead-in, qualification, citation, or Markdown. Put any "
+                            "qualification only in uncertainty. Use only supplied "
+                            "quote IDs as citations."
+                        ),
+                    },
+                    user_message,
+                ],
+                "response_format": _schema(
+                    _FinalPayload, "mast_thin_final_answer_repair"
+                ),
+                "max_tokens": FINALIZER_MAX_TOKENS * 2,
+            }
+            try:
+                repair = _structured_call(
+                    repair_body,
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_FinalPayload,
+                    fallback=fallback,
+                    provider_call=self.provider_call,
+                )
+            except StructuredCallFailure as exc:
+                self.interruption_codes.append(exc.reason_code)
+                self.provider_calls += result.provider_calls + exc.provider_calls
+                self.cost_usd += result.cost_usd + exc.cost_usd
+                return FinalAnswer(
+                    answer=fallback.answer,
+                    citation_ids=(),
+                    uncertainty=fallback.uncertainty,
+                )
+            result = StructuredCallResult(
+                repair.payload,
+                repair.cache_hit,
+                result.provider_calls + repair.provider_calls,
+                result.cost_usd + repair.cost_usd,
+                repair.validation_failed,
+                repair.request,
+            )
+            self.validation_failures += int(repair.validation_failed)
+        self.provider_calls += result.provider_calls
+        self.cache_hits += int(result.cache_hit)
+        self.cost_usd += result.cost_usd
+        return FinalAnswer(
+            answer=str(result.payload.answer)[:16_384] or fallback.answer,
+            citation_ids=tuple(str(item) for item in result.payload.citation_ids[:100]),
+            uncertainty=str(result.payload.uncertainty)[:2_048]
+            or "Final synthesis is best effort.",
+        )
+
+
+class LiveControllerBundle:
+    """Adapters plus metrics for one case; useful to the CLI and tests."""
+
+    def __init__(
+        self,
+        controller: Any,
+        reader: OpenRouterReaderBackend,
+        backends: tuple[Any, ...],
+    ):
+        self.controller = controller
+        self.reader = reader
+        self.backends = backends
+
+    def metrics(self, budget: CostBudget) -> dict[str, object]:
+        return {
+            "provider_calls": budget.provider_calls,
+            "cost_usd": round(budget.spent_usd, 8),
+            "cache_hits": sum(getattr(item, "cache_hits", 0) for item in self.backends)
+            + self.reader.cache_hits,
+            "reader_backend_calls": self.reader.provider_calls,
+            "structured_validation_failures": sum(
+                getattr(item, "validation_failures", 0) for item in self.backends
+            ),
+        }
+
+
+def build_live_controller(
+    *,
+    case: CaseIdentity,
+    cache: LLMResponseCache,
+    budget: CostBudget,
+    dense_source: Callable[[str], Sequence[ScoredPassage]] | None = None,
+    passages: Sequence[Passage] | None = None,
+    search_backend: SearchBackend | None = None,
+    reader_wrapper: Callable[[ReaderBackend], ReaderBackend] | None = None,
+    max_read_documents: int = THIN_CONFIG.retrieval.max_read_documents,
+    limits: ControllerLimits = CONTROLLER_LIMITS,
+    provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
+        call_openrouter
+    ),
+) -> LiveControllerBundle:
+    from mast_retrieval.thin_controller import ThinResearchController
+
+    if search_backend is None:
+        if dense_source is None or passages is None:
+            raise ValueError(
+                "dense_source and passages are required without a search backend"
+            )
+        search: SearchBackend = HybridSearchBackend(
+            dense_source=dense_source, passages=passages
+        )
+    else:
+        search = search_backend
+    isolated_reader = _CaseAwareReaderBackend(
+        case,
+        cache=cache,
+        budget=budget,
+        provider_call=provider_call,
+    )
+    reader = (
+        reader_wrapper(isolated_reader)
+        if reader_wrapper is not None
+        else isolated_reader
+    )
+    lead = OpenRouterLeadBackend(
+        cache=cache, budget=budget, provider_call=provider_call
+    )
+    researcher = OpenRouterResearcherBackend(
+        case=case,
+        cache=cache,
+        budget=budget,
+        max_read_documents=max_read_documents,
+        max_searches_per_assignment=limits.max_searches_per_assignment,
+        provider_call=provider_call,
+    )
+    finalizer = OpenRouterFinalizerBackend(
+        cache=cache, budget=budget, provider_call=provider_call
+    )
+    controller = ThinResearchController(
+        search=search,
+        reader=reader,
+        lead=lead,
+        researcher=researcher,
+        finalizer=finalizer,
+        limits=limits,
+        researchers_per_wave=limits.max_workers_per_wave,
+    )
+    return LiveControllerBundle(
+        controller, isolated_reader, (lead, researcher, finalizer)
+    )
+
+
+def dense_source_from_raw_retriever(
+    retriever: FullCorpusRawRetriever,
+) -> Callable[[str], Sequence[ScoredPassage]]:
+    """Expose the existing public raw search as a typed dense source."""
+
+    def search(query: str) -> Sequence[ScoredPassage]:
+        from mast_retrieval.research.queries import SelectedQuery
+
+        selected = SelectedQuery(
+            qid="thin-live",
+            language="xx",
+            text=query,
+            text_sha256=_sha256(query),
+        )
+        return retriever.search(selected).passages
+
+    return search
+
+
+# Keep the old names for historical experiment scripts and tests.
+CachedLunaReaderBackend = OpenRouterReaderBackend
+LunaLeadBackend = OpenRouterLeadBackend
+LunaResearcherBackend = OpenRouterResearcherBackend
+LunaFinalizerBackend = OpenRouterFinalizerBackend
+
+
+__all__ = [
+    "CANARY_QIDS",
+    "CANARY_RUN_ID",
+    "CONTROLLER_LIMITS",
+    "MAX_COST_USD",
+    "PINNED_MODEL",
+    "CachedLunaReaderBackend",
+    "OpenRouterReaderBackend",
+    "OpenRouterLeadBackend",
+    "OpenRouterResearcherBackend",
+    "OpenRouterFinalizerBackend",
+    "HybridSearchBackend",
+    "LiveControllerBundle",
+    "StructuredCallFailure",
+    "StructuredCallResult",
+    "build_live_controller",
+    "build_reader_bundle",
+    "compact_prompt_context",
+    "dense_source_from_raw_retriever",
+]
