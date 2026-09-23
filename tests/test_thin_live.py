@@ -53,6 +53,74 @@ from mast_retrieval.thin_live import (
 from mast_retrieval.types import Passage, ScoredPassage
 
 
+class _SearchCapacityTools:
+    searches_remaining = 3
+
+
+def test_researcher_respects_a_clipped_host_search_allowance() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    class Tools(_SearchCapacityTools):
+        searches_remaining = 1
+        quotes: tuple[QuoteRecord, ...] = ()
+        queries_tried: tuple[str, ...] = ()
+
+        def __init__(self) -> None:
+            self.searches = 0
+
+        def search(self, _query: str, _purpose: str) -> SearchResult:
+            self.searches += 1
+            assert self.searches == 1
+            return SearchResult(
+                SearchEvent("de-1", "a" * 64, "b" * 64, "focused", "a", 1, False),
+                (),
+            )
+
+    calls = 0
+
+    def provider(_body: object) -> tuple[dict[str, object], float]:
+        nonlocal calls
+        calls += 1
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [
+                {"message": {"content": '{"queries":["focused"]}'}}
+            ],
+        }, 0.01
+
+    case = CaseIdentity.from_text(qid="de-1", language="de", question="Frage")
+    researcher = LunaResearcherBackend(
+        case=case,
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+    tools = Tools()
+
+    researcher.research(
+        (case.qid, case.question_sha256),
+        ResearchAssignment("a", 1, "Find target", ()),
+        tools,  # type: ignore[arg-type]
+    )
+
+    assert calls == 1
+    assert tools.searches == 1
+
+
 def test_structured_response_accepts_openrouter_native_completed() -> None:
     raw = {
         "choices": [
@@ -402,7 +470,9 @@ def test_canary_constants_pin_requested_scope_and_limits() -> None:
     assert CANARY_QIDS == ("ar-684", "ml-798", "ru-10")
     assert CANARY_RUN_ID == "mast-thin-controller-canary-v8"
     assert MAX_COST_USD == 6.0
-    assert CONTROLLER_LIMITS.max_total_searches == 40
+    assert CONTROLLER_LIMITS.max_total_searches == 100
+    assert CONTROLLER_LIMITS.max_research_waves == 10
+    assert CONTROLLER_LIMITS.max_total_reads == 160
     assert CONTROLLER_LIMITS.max_workers_per_wave == 3
     assert CONTROLLER_LIMITS.max_searches_per_assignment == 3
     assert CONTROLLER_LIMITS.max_reads_per_assignment == 5
@@ -898,7 +968,7 @@ def test_researcher_synthesizes_only_after_host_recorded_quotes() -> None:
     )
     result = SearchResult(event, (source,))
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes = (quote,)
 
         def search(self, _query: str, _purpose: str) -> SearchResult:
@@ -1110,7 +1180,7 @@ def test_invalid_read_choice_is_repaired_without_new_search(
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 
@@ -1196,7 +1266,7 @@ def test_empty_read_choice_does_not_open_ranked_documents() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
         reads = 0
@@ -1261,7 +1331,7 @@ def test_fallback_plan_stops_after_failed_document_selection() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 
@@ -1330,7 +1400,7 @@ def test_empty_search_skips_document_selection_call() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 
@@ -1396,7 +1466,7 @@ def test_failed_document_selection_keeps_model_cost_and_reason() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 
@@ -1627,7 +1697,7 @@ def test_zero_query_assignment_still_synthesizes_accepted_context() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class Tools:
+    class Tools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 
@@ -2244,7 +2314,7 @@ def test_researcher_budget_exhaustion_does_not_search() -> None:
         def evict_local(self, _key: str) -> None:
             return None
 
-    class NoSearchTools:
+    class NoSearchTools(_SearchCapacityTools):
         quotes: tuple[QuoteRecord, ...] = ()
         queries_tried: tuple[str, ...] = ()
 

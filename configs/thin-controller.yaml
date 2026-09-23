@@ -14,11 +14,11 @@ model:
   worker_reasoning: medium
   finalizer_reasoning: medium
 limits:
-  max_total_searches: 40
-  max_research_waves: 3
+  max_total_searches: 100
+  max_research_waves: 10
   max_workers_per_wave: 3
   max_searches_per_assignment: 3
-  max_total_reads: 80
+  max_total_reads: 160
   max_reads_per_assignment: 5
 retrieval:
   profile: interactive
@@ -26,7 +26,7 @@ retrieval:
   result_passages_per_document: 3
   max_read_documents: 3
 runtime:
-  max_cost_usd: 2.0
+  max_cost_usd: 4.0
   startup_deadline_seconds: 1800
   request_timeout_seconds: 180
   request_deadline_seconds: 420

@@ -1107,7 +1107,9 @@ class OpenRouterResearcherBackend(ResearcherBackend):
         )
         rejected_actions: list[str] = []
         search_observations: list[str] = []
-        for iteration in range(self.max_searches_per_assignment):
+        for iteration in range(
+            min(self.max_searches_per_assignment, tools.searches_remaining)
+        ):
             planning_body = {
                 "model": PINNED_MODEL,
                 "messages": [

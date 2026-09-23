@@ -11,8 +11,13 @@ def test_default_yaml_supplies_model_and_research_limits() -> None:
     config = load_thin_config(DEFAULT_THIN_CONFIG_PATH)
 
     assert config.model.id == "openai/gpt-5.6-luna-20260709"
+    assert config.limits.max_total_searches == 100
+    assert config.limits.max_research_waves == 10
+    assert config.limits.max_workers_per_wave == 3
     assert config.limits.max_searches_per_assignment == 3
+    assert config.limits.max_total_reads == 160
     assert config.retrieval.max_read_documents == 3
+    assert config.runtime.max_cost_usd == 4.0
     assert config.runtime.request_deadline_seconds == 420
 
 

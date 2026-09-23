@@ -904,8 +904,58 @@ def test_search_event_retains_bounded_worker_purpose() -> None:
 
 
 def test_controller_limits_have_a_bounded_per_assignment_search_default() -> None:
+    assert ControllerLimits().max_total_searches == 100
     assert ControllerLimits().max_searches_per_assignment == 3
-    assert ControllerLimits().max_research_waves == 3
+    assert ControllerLimits().max_research_waves == 10
+    assert ControllerLimits().max_total_reads == 160
+
+
+def test_later_waves_keep_full_focused_researcher_capacity() -> None:
+    class ThreeAssignmentLead:
+        wave = 0
+
+        def decide(self, _case, _initial, _reports, remaining_searches):
+            if remaining_searches == 0:
+                return LeadDecision.finalize(unresolved_gaps=())
+            self.wave += 1
+            return LeadDecision.research(
+                assignments=tuple(
+                    ResearchAssignment(
+                        f"wave-{self.wave}-{index}",
+                        self.wave,
+                        "Find evidence",
+                        (),
+                    )
+                    for index in range(1, 4)
+                ),
+                unresolved_gaps=("Find evidence",),
+            )
+
+    queries = {
+        f"wave-{wave}-{index}": (f"query-{wave}-{index}",)
+        for wave in range(1, 11)
+        for index in range(1, 4)
+    }
+    harness = make_harness(
+        limits=ControllerLimits(
+            max_research_waves=10,
+            max_workers_per_wave=3,
+        ),
+        lead=ThreeAssignmentLead(),
+        worker_searches=1,
+        worker_queries=queries,
+        search=DistinctEvidenceSearchBackend(passage_text="birthplace is Mbem"),
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.waves == 10
+    assert result.searches == 31  # round zero + three searches in each wave
+    assert harness.researcher.assignment_ids == [
+        f"wave-{wave}-{index}"
+        for wave in range(1, 11)
+        for index in range(1, 4)
+    ]
 
 
 def test_wave_ceiling_finalizes_best_effort_before_more_research() -> None:

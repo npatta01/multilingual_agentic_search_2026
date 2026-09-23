@@ -45,11 +45,11 @@ class CaseIdentity:
 
 @dataclass(frozen=True, slots=True)
 class ControllerLimits:
-    max_total_searches: int = 40
-    max_research_waves: int = 3
+    max_total_searches: int = 100
+    max_research_waves: int = 10
     max_workers_per_wave: int = 3
     max_searches_per_assignment: int = 3
-    max_total_reads: int = 80
+    max_total_reads: int = 160
     max_reads_per_assignment: int = 5
 
 
@@ -424,6 +424,10 @@ class WorkerTools:
     @property
     def searches_used(self) -> int:
         return len(self._queries)
+
+    @property
+    def searches_remaining(self) -> int:
+        return max(0, self._max_searches - self.searches_used)
 
     @property
     def reads_used(self) -> int:
