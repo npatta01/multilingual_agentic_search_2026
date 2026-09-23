@@ -17,6 +17,9 @@ _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 _MAX_PURPOSE_LENGTH = 256
 _MAX_FINAL_ANSWER_LENGTH = 16_384
 _MAX_FINAL_UNCERTAINTY_LENGTH = 2_048
+_CONTINUE_AFTER_RESEARCH_INTERRUPTION_CODES = frozenset(
+    {"reader_output_invalid"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -853,7 +856,18 @@ class ThinResearchController:
                         stop_reason = "document_reads_exhausted"
                     elif isinstance(exc, ExpectedResearchInterruption):
                         interruption_codes.append(exc.reason_code)
-                        stop_reason = "research_interrupted"
+                        # A malformed reader response is local to this
+                        # assignment.  WorkerTools has already committed any
+                        # validated evidence from earlier reads, so preserve
+                        # it and let the other independent assignments in the
+                        # wave continue.  The bounded interruption code is
+                        # retained in the run record; this does not retry or
+                        # weaken quote validation.
+                        if (
+                            exc.reason_code
+                            not in _CONTINUE_AFTER_RESEARCH_INTERRUPTION_CODES
+                        ):
+                            stop_reason = "research_interrupted"
                     else:
                         stop_reason = "research_action_rejected"
                     # Preserve validated evidence already committed before the

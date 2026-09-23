@@ -19,6 +19,10 @@ from run_thin_serverless_canary import load_private_case
 from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.thin_config import DEFAULT_THIN_CONFIG_PATH, load_thin_config
 
+CHILD_INTERRUPT_GRACE_SECONDS = 5
+ENDPOINT_ZERO_TIMEOUT_SECONDS = 20
+ENDPOINT_ZERO_POLL_SECONDS = 1
+
 
 def _command(*parts: str) -> dict[str, object]:
     result = subprocess.run(
@@ -42,7 +46,46 @@ def _spent(run_dir: Path, cap: float) -> float:
     return cap  # An interrupted request may have an unreported provider charge.
 
 
-def _teardown(endpoint_id: str) -> None:
+def _stop_process_group(
+    process: subprocess.Popen[object],
+    *,
+    grace_seconds: float = CHILD_INTERRUPT_GRACE_SECONDS,
+) -> None:
+    """Stop a canary and all descendants, allowing it to persist failure data."""
+
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGINT)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=grace_seconds)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=min(5, grace_seconds))
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+    process.wait()
+
+
+def _teardown(
+    endpoint_id: str,
+    *,
+    timeout_seconds: float = ENDPOINT_ZERO_TIMEOUT_SECONDS,
+    poll_interval_seconds: float = ENDPOINT_ZERO_POLL_SECONDS,
+) -> None:
     _command(
         "runpodctl",
         "serverless",
@@ -53,7 +96,8 @@ def _teardown(endpoint_id: str) -> None:
         "--workers-max",
         "0",
     )
-    for _ in range(20):
+    checks = max(1, math.ceil(timeout_seconds / poll_interval_seconds))
+    for check in range(checks):
         health = _command("runpodctl", "serverless", "health", endpoint_id)
         workers = health.get("workers", {})
         if workers and all(int(value) == 0 for value in workers.values()):
@@ -68,7 +112,8 @@ def _teardown(endpoint_id: str) -> None:
                 "1",
             )
             return
-        time.sleep(5)
+        if check + 1 < checks:
+            time.sleep(poll_interval_seconds)
     raise RuntimeError("endpoint did not reach zero workers; ceiling remains zero")
 
 
@@ -136,6 +181,23 @@ def main() -> int:
     if endpoint.get("workersMax") != 1 or endpoint.get("workersMin") != 0:
         raise RuntimeError("endpoint must start at min=0, max=1")
     stage_started = time.monotonic()
+    completed = 0
+    active_process: subprocess.Popen[object] | None = None
+    interrupted_signal: int | None = None
+
+    def handle_signal(signum: int, _frame: object) -> None:
+        nonlocal interrupted_signal
+        if interrupted_signal is None:
+            interrupted_signal = signum
+        if active_process is not None:
+            _stop_process_group(active_process)
+
+    previous_handlers = {
+        signum: signal.getsignal(signum)
+        for signum in (signal.SIGINT, signal.SIGTERM)
+    }
+    for signum in previous_handlers:
+        signal.signal(signum, handle_signal)
     try:
         _command(
             "runpodctl",
@@ -148,6 +210,8 @@ def main() -> int:
             "1",
         )
         for qid in pending:
+            if interrupted_signal is not None:
+                break
             remaining = args.model_cap_usd - spent
             if (
                 remaining <= 0
@@ -172,31 +236,35 @@ def main() -> int:
                 (args.run_root / f"{qid}.stdout").open("w") as stdout,
                 (args.run_root / f"{qid}.stderr").open("w") as stderr,
             ):
-                process = subprocess.Popen(
-                    command, stdout=stdout, stderr=stderr, start_new_session=True
+                blocked_signals = {signal.SIGINT, signal.SIGTERM}
+                previous_mask = signal.pthread_sigmask(
+                    signal.SIG_BLOCK, blocked_signals
                 )
+                try:
+                    # Register the child before allowing cancellation again.
+                    active_process = subprocess.Popen(
+                        command,
+                        stdout=stdout,
+                        stderr=stderr,
+                        start_new_session=True,
+                    )
+                finally:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
                 try:
                     remaining_time = args.stage_timeout_seconds - (
                         time.monotonic() - stage_started
                     )
-                    process.wait(
+                    active_process.wait(
                         timeout=max(1, min(args.case_timeout_seconds, remaining_time))
                     )
                 except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGINT)
-                    try:
-                        process.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
+                    _stop_process_group(active_process)
                 except BaseException:
-                    os.killpg(process.pid, signal.SIGINT)
-                    try:
-                        process.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
+                    _stop_process_group(active_process)
                     raise
+                finally:
+                    process = active_process
+                    active_process = None
             charge = _spent(run_dir, cap)
             spent += charge
             outcome = {
@@ -210,9 +278,16 @@ def main() -> int:
             print(json.dumps(outcome), flush=True)
             if process.returncode != 0:
                 break
+            completed += 1
     finally:
-        _teardown(args.endpoint_id)
-    return 0
+        try:
+            _teardown(args.endpoint_id)
+        finally:
+            for signum, previous in previous_handlers.items():
+                signal.signal(signum, previous)
+    if interrupted_signal is not None:
+        return 128 + interrupted_signal
+    return 0 if completed == len(pending) else 1
 
 
 if __name__ == "__main__":

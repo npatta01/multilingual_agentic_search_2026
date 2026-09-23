@@ -2102,6 +2102,245 @@ def test_lead_accepts_only_evidence_backed_supported_stop() -> None:
     assert decision.action == "finalize"
 
 
+def test_lead_rejects_supported_stop_with_candidate_gap() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    def provider(_body: object) -> tuple[dict[str, object], float]:
+        payload = {
+            "action": "finalize",
+            "assignments": [],
+            "unresolved_gaps": [],
+            "stop_basis": "supported",
+            "selected_candidate": "Candidate A",
+            "support_quote_ids": ["q-1"],
+            "conflict_quote_ids": [],
+            "comparison_rationale": (
+                "The source directly supports the requested answer."
+            ),
+        }
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [{"message": {"content": json.dumps(payload)}}],
+        }, 0.01
+
+    case = CaseIdentity.from_text(qid="de-6", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate A", "Answer"),),
+        "Answer",
+    )
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a",
+        wave_index=1,
+        quotes=(),
+        candidates=("Candidate A",),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="",
+        searches_used=1,
+        candidate_assessments=(
+            CandidateAssessment(
+                candidate="Candidate A",
+                support_quote_ids=("q-1",),
+                missing_links=(
+                    "A secondary descriptive clue is not independently stated.",
+                ),
+                rationale="The direct answer quote is present.",
+            ),
+        ),
+    )
+    lead = LunaLeadBackend(
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    decision = lead.decide(case, initial, (report,), 10)
+
+    assert decision.action == "research"
+    assert "supported_stop_evidence_or_conflict_check" in (
+        lead.decision_rejection_reasons
+    )
+
+
+def test_lead_drops_one_invalid_quote_without_starting_recovery_wave() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    calls: list[object] = []
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        calls.append(body)
+        payload = {
+            "action": "finalize",
+            "assignments": [],
+            "unresolved_gaps": [],
+            "stop_basis": "supported",
+            "selected_candidate": "Candidate A",
+            "support_quote_ids": [
+                "q-1",
+                "q-2",
+                "q-3",
+                "q-4",
+                "q-5",
+                "q-6",
+                "q-7",
+                "q-hallucinated",
+            ],
+            "conflict_quote_ids": [],
+            "comparison_rationale": "The accepted quotes directly support the answer.",
+        }
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [{"message": {"content": json.dumps(payload)}}],
+        }, 0.01
+
+    case = CaseIdentity.from_text(qid="ru-10", language="ru", question="Вопрос")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        tuple(
+            QuoteRecord(
+                f"q-{index}", "d-1", f"p-{index}", "Candidate A", f"Evidence {index}"
+            )
+            for index in range(1, 8)
+        ),
+        "Evidence supports Candidate A.",
+    )
+    lead = LunaLeadBackend(
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    decision = lead.decide(case, initial, (), 10)
+
+    assert decision.action == "finalize"
+    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.selected_candidate == ""
+    assert decision.support_quote_ids == ()
+    assert decision.conflict_quote_ids == ()
+    assert any("without lead citations" in gap for gap in decision.unresolved_gaps)
+    assert "unsupported_quote_reference" in lead.decision_rejection_reasons
+    assert (
+        "unsupported_quote_reference_repair_failed"
+        in lead.decision_rejection_reasons
+    )
+    assert len(calls) == 2
+    assert isinstance(calls[1], dict)
+    repair_text = json.dumps(calls[1]["messages"], ensure_ascii=False)
+    assert "citation repair" in repair_text
+    assert "q-hallucinated" not in repair_text
+
+
+def test_lead_rejects_quotes_for_a_different_candidate() -> None:
+    from mast_retrieval.llm_cache import LLMResponseCache
+
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    def provider(_body: object) -> tuple[dict[str, object], float]:
+        payload = {
+            "action": "finalize",
+            "assignments": [],
+            "unresolved_gaps": [],
+            "stop_basis": "supported",
+            "selected_candidate": "Candidate",
+            "support_quote_ids": ["q-1"],
+            "conflict_quote_ids": [],
+            "comparison_rationale": (
+                "The source directly supports the requested answer."
+            ),
+        }
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.0001},
+            "choices": [{"message": {"content": json.dumps(payload)}}],
+        }, 0.01
+
+    case = CaseIdentity.from_text(qid="de-7", language="de", question="Frage")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Candidate", "Answer"),),
+        "Answer",
+    )
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a",
+        wave_index=1,
+        quotes=(),
+        candidates=("Candidate One",),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="",
+        searches_used=1,
+        candidate_assessments=(
+            CandidateAssessment(candidate="Candidate One", support_quote_ids=("q-1",)),
+        ),
+    )
+    lead = LunaLeadBackend(
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    decision = lead.decide(case, initial, (report,), 10)
+
+    assert decision.action == "research"
+    assert (
+        "supported_stop_candidate_assessment_unmatched"
+        in lead.decision_rejection_reasons
+    )
+
+
 def test_lead_rejects_supported_stop_that_suppresses_known_candidate_conflict() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 

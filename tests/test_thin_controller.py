@@ -116,6 +116,26 @@ class RecordingReaderBackend:
         )
 
 
+class InvalidDocumentReadReaderBackend(RecordingReaderBackend):
+    def __init__(self, report: InitialReport, *, failing_objective: str) -> None:
+        super().__init__(report)
+        self.failing_objective = failing_objective
+
+    def read_document(
+        self,
+        case_identity: tuple[str, str],
+        result: SearchResult,
+        focused_question: str,
+    ) -> tuple[QuoteRecord, ...]:
+        if focused_question == self.failing_objective:
+            self.document_read_calls += 1
+            raise ExpectedResearchInterruption(
+                "reader returned invalid evidence",
+                reason_code="reader_output_invalid",
+            )
+        return super().read_document(case_identity, result, focused_question)
+
+
 class ScriptedLead:
     def __init__(self, decisions: tuple[LeadDecision, ...]) -> None:
         self.decisions = list(decisions)
@@ -646,6 +666,67 @@ def test_expected_research_interruption_finalizes_completed_reports() -> None:
     assert result.stop_reason == "research_interrupted"
     assert harness.finalizer.calls == 1
     assert harness.finalizer.received_reports == result.reports
+
+
+def test_invalid_reader_output_is_contained_to_one_assignment() -> None:
+    objectives = {
+        "a": "Find evidence",
+        "b": "Read invalid document",
+        "c": "Find independent evidence",
+    }
+    case = CaseIdentity.from_text(
+        qid="en-10",
+        language="english",
+        question="Where was the artist born?",
+    )
+    reader = InvalidDocumentReadReaderBackend(
+        initial_report(case, quote="birthplace is Mbem"),
+        failing_objective=objectives["b"],
+    )
+    lead = ScriptedLead(
+        (
+            LeadDecision.research(
+                assignments=tuple(
+                    ResearchAssignment(assignment_id, 1, objective, ())
+                    for assignment_id, objective in objectives.items()
+                ),
+                unresolved_gaps=("independent evidence",),
+            ),
+            LeadDecision.finalize(unresolved_gaps=()),
+        )
+    )
+    search = RecordingSearchBackend(passage_text="birthplace is Mbem")
+    researcher = ScriptedResearcher(
+        worker_queries={
+            "a": ("first independent query",),
+            "b": ("invalid reader query",),
+            "c": ("second independent query",),
+        },
+        worker_searches=1,
+    )
+    finalizer = RecordingFinalizer()
+    controller = ThinResearchController(
+        search=search,
+        reader=reader,
+        lead=lead,
+        researcher=researcher,
+        finalizer=finalizer,
+    )
+
+    result = controller.run(case)
+
+    assert [report.assignment_id for report in result.reports] == ["a", "b", "c"]
+    assert result.reports[0].quotes
+    assert result.reports[1].quotes == ()
+    assert result.reports[1].uncertainty == (
+        "Research ended before this assignment was synthesized: "
+        "reader returned invalid evidence",
+    )
+    assert result.reports[2].quotes
+    assert result.interruption_codes == ("reader_output_invalid",)
+    assert result.stop_reason == "lead_finalized"
+    assert reader.document_read_calls == 3
+    assert finalizer.received_reports == result.reports
 
 
 def test_expected_lead_interruption_finalizes_retained_reports() -> None:
