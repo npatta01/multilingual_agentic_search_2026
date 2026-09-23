@@ -17,7 +17,7 @@ def test_default_yaml_supplies_model_and_research_limits() -> None:
     assert config.limits.max_searches_per_assignment == 3
     assert config.limits.max_total_reads == 160
     assert config.retrieval.max_read_documents == 3
-    assert config.runtime.max_cost_usd == 4.0
+    assert config.runtime.max_cost_usd == 6.0
     assert config.runtime.request_deadline_seconds == 420
 
 

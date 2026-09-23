@@ -62,8 +62,8 @@ from mast_retrieval.types import Passage, ScoredPassage
 
 CANARY_RUN_ID = "mast-thin-controller-canary-v8"
 CANARY_QIDS = ("ar-684", "ml-798", "ru-10")
-MAX_COST_USD = 6.0
 THIN_CONFIG = load_thin_config(DEFAULT_THIN_CONFIG_PATH)
+MAX_COST_USD = THIN_CONFIG.runtime.max_cost_usd
 PINNED_MODEL = THIN_CONFIG.model.id
 PINNED_MODEL_ALIASES = frozenset(THIN_CONFIG.model.accepted_ids)
 PINNED_MODEL_REVISION = THIN_CONFIG.model.revision
