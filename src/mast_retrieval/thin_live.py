@@ -722,6 +722,17 @@ class _LeadAssignmentPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=
     context_quote_ids: tuple[str, ...] = ()
 
 
+class _LeadFinding(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    statement: str
+    quote_ids: tuple[str, ...] = ()
+
+
+class _LeadNote(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
+    findings: tuple[_LeadFinding, ...] = ()
+    open_questions: tuple[str, ...] = ()
+    uncertainties: tuple[str, ...] = ()
+
+
 class _LeadPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     action: Literal["research", "finalize", "inspect_report"]
     assignments: tuple[_LeadAssignmentPayload, ...] = ()
@@ -734,6 +745,7 @@ class _LeadPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     support_quote_ids: tuple[str, ...] = ()
     conflict_quote_ids: tuple[str, ...] = ()
     comparison_rationale: str = ""
+    research_note: _LeadNote | None = None
 
 
 class _ResearchPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
@@ -867,6 +879,8 @@ class OpenRouterLeadBackend(LeadBackend):
         self.interruption_codes: list[str] = []
         self.decision_rejection_reasons: list[str] = []
         self._inspected_reports_by_case: dict[tuple[str, str], set[str]] = {}
+        self._research_note_by_case: dict[tuple[str, str], _LeadNote] = {}
+        self._noted_reports_by_case: dict[tuple[str, str], set[str]] = {}
         self.evidence_inspections = 0
 
     def _record_decision_rejection(self, reason: str) -> None:
@@ -889,11 +903,31 @@ class OpenRouterLeadBackend(LeadBackend):
         )
         case_key = (case.qid, case.question_sha256)
         inspected_reports = self._inspected_reports_by_case.setdefault(case_key, set())
+        current_note = self._research_note_by_case.get(case_key)
+        noted_reports = self._noted_reports_by_case.get(case_key, set())
+        note_quote_ids = (
+            {
+                quote_id
+                for finding in current_note.findings
+                for quote_id in finding.quote_ids
+            }
+            if current_note is not None
+            else set()
+        )
 
         def lead_packet() -> tuple[list[dict[str, Any]], set[str]]:
-            visible_quote_ids = {quote.quote_id for quote in initial.quotes}
+            visible_quote_ids = {
+                *(quote.quote_id for quote in initial.quotes),
+                *note_quote_ids,
+            }
             compact_reports = []
             for report in reports:
+                if (
+                    current_note is not None
+                    and report.assignment_id in noted_reports
+                    and report.assignment_id not in inspected_reports
+                ):
+                    continue
                 selected_ids = report.lead_quote_ids
                 if selected_ids is None and report.quotes:
                     # Older reports predate researcher-selected lead evidence.
@@ -959,7 +993,14 @@ class OpenRouterLeadBackend(LeadBackend):
                         "remaining_gap": report.remaining_gap[:500],
                     }
                 )
-            for report, compact in zip(reports, compact_reports, strict=True):
+            active_reports = [
+                report
+                for report in reports
+                if current_note is None
+                or report.assignment_id not in noted_reports
+                or report.assignment_id in inspected_reports
+            ]
+            for report, compact in zip(active_reports, compact_reports, strict=True):
                 compact["unseen_quote_count"] = sum(
                     quote.quote_id not in visible_quote_ids for quote in report.quotes
                 )
@@ -968,14 +1009,38 @@ class OpenRouterLeadBackend(LeadBackend):
         compact_reports, visible_quote_ids = lead_packet()
 
         def lead_user_content() -> str:
+            report_catalog = [
+                {
+                    "assignment_id": report.assignment_id,
+                    "wave_index": report.wave_index,
+                    "unseen_quote_count": sum(
+                        quote.quote_id not in visible_quote_ids
+                        for quote in report.quotes
+                    ),
+                }
+                for report in reports
+                if report.assignment_id in noted_reports
+                and report.assignment_id not in inspected_reports
+            ]
             return json.dumps(
                 {
                     "qid": case.qid,
                     "question": case.question,
-                    "initial_summary": initial.summary[:2000],
-                    "initial_unresolved_needs": list(initial.unresolved_needs),
+                    "initial_summary": initial.summary[:2000]
+                    if current_note is None
+                    else "",
+                    "initial_unresolved_needs": list(initial.unresolved_needs)
+                    if current_note is None
+                    else [],
                     "initial_quotes": _quote_payload(initial.quotes),
+                    "current_research_note": msgspec.to_builtins(current_note)
+                    if current_note is not None
+                    else None,
+                    "note_evidence_quotes": _quote_payload(
+                        [accepted[qid] for qid in sorted(note_quote_ids)]
+                    ),
                     "reports": compact_reports,
+                    "report_catalog": report_catalog,
                     "remaining_searches": remaining_searches,
                 },
                 ensure_ascii=False,
@@ -988,8 +1053,13 @@ class OpenRouterLeadBackend(LeadBackend):
                 {
                     "role": "system",
                     "content": (
-                        "Return compact JSON. Analyze the original question and "
-                        "researcher summaries and selected validated quote records. "
+                        "Return compact JSON. Analyze the original question, "
+                        "current research note, new researcher reports, and selected "
+                        "validated quote records. Update research_note on each "
+                        "decision: retain source-linked findings, replace resolved "
+                        "doubts with findings, and keep only still-open questions and "
+                        "uncertainties. Each finding needs visible quote IDs. Older "
+                        "reports are archived in report_catalog and can be inspected. "
                         "The researchers retain additional quotes; their summaries "
                         "are analysis, not source evidence. If an existing report has "
                         "unseen quotes that may resolve a gap, choose inspect_report "
@@ -1149,6 +1219,24 @@ class OpenRouterLeadBackend(LeadBackend):
 
         accepted_quote_ids = visible_quote_ids
 
+        def retain_current_note(payload: _LeadPayload) -> None:
+            note = payload.research_note
+            if note is None or any(
+                not finding.statement.strip()
+                or not finding.quote_ids
+                or any(
+                    quote_id not in accepted_quote_ids
+                    for quote_id in finding.quote_ids
+                )
+                for finding in note.findings
+            ):
+                return
+            self._research_note_by_case[case_key] = note
+            self._noted_reports_by_case[case_key] = {
+                report.assignment_id for report in reports
+            }
+            inspected_reports.clear()
+
         def quote_references(
             payload: _LeadPayload,
         ) -> tuple[tuple[str, ...], tuple[str, ...], set[str]]:
@@ -1266,6 +1354,7 @@ class OpenRouterLeadBackend(LeadBackend):
                     "Unavailable lead citations were omitted at the search limit.",
                 )
                 selected_candidate = ""
+            retain_current_note(result.payload)
             return LeadDecision.finalize(
                 unresolved_gaps=unresolved_gaps,
                 stop_basis=stop_basis,
@@ -1310,6 +1399,7 @@ class OpenRouterLeadBackend(LeadBackend):
                     support_quote_ids=support_quote_ids,
                     conflict_quote_ids=conflict_quote_ids,
                 )
+            retain_current_note(result.payload)
             return LeadDecision.finalize(
                 unresolved_gaps=result.payload.unresolved_gaps,
                 stop_basis=result.payload.stop_basis,
@@ -1369,6 +1459,7 @@ class OpenRouterLeadBackend(LeadBackend):
                 "The lead research request had no concrete bounded objective.",
                 preserve_valid_citations=False,
             )
+        retain_current_note(result.payload)
         return LeadDecision.research(
             assignments=tuple(assignments),
             unresolved_gaps=material_gaps,

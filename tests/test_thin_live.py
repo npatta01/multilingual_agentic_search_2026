@@ -229,6 +229,106 @@ def test_lead_can_inspect_more_validated_quotes_without_new_research() -> None:
     assert len(next_input["reports"][0]["quotes"]) == 12
 
 
+def test_lead_next_wave_uses_current_note_and_new_reports() -> None:
+    case = CaseIdentity.from_text(
+        qid="de-current", language="de", question="Who founded the journal?"
+    )
+    initial = InitialReport(
+        case.qid, case.question_sha256, (), "Initial discovery", ("What is the date?",)
+    )
+    first = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="first-w1-1",
+        wave_index=1,
+        quotes=(
+            QuoteRecord("q-date", "d-1", "p-1", "Founded in 1920", "date"),
+            QuoteRecord("q-archive", "d-1", "p-2", "Archive detail", "detail"),
+        ),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Find founder",
+        searches_used=1,
+    )
+    second = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="second-w2-1",
+        wave_index=2,
+        quotes=(QuoteRecord("q-founder", "d-2", "p-1", "Founded by Ada", "founder"),),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="",
+        searches_used=1,
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {
+                        "assignment_id": "second",
+                        "objective": "Find a source naming the journal founder",
+                    }
+                ],
+                "unresolved_gaps": ["Founder remains unknown"],
+                "research_note": {
+                    "findings": [
+                        {"statement": "The date is 1920", "quote_ids": ["q-date"]}
+                    ],
+                    "open_questions": ["Who founded the journal?"],
+                    "uncertainties": [],
+                },
+            },
+            {"action": "inspect_report", "inspect_assignment_id": "first-w1-1"},
+            {
+                "action": "finalize",
+                "stop_basis": "supported",
+                "support_quote_ids": ["q-founder"],
+                "research_note": {
+                    "findings": [
+                        {"statement": "Ada founded it", "quote_ids": ["q-founder"]}
+                    ],
+                },
+            },
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    assert lead.decide(case, initial, (first,), 10).action == "research"
+    assert lead.decide(case, initial, (first, second), 9).action == "finalize"
+
+    next_input = json.loads(calls[1]["messages"][1]["content"])
+    assert next_input["initial_unresolved_needs"] == []
+    assert next_input["initial_summary"] == ""
+    assert [report["assignment_id"] for report in next_input["reports"]] == [
+        "second-w2-1"
+    ]
+    assert next_input["report_catalog"][0]["assignment_id"] == "first-w1-1"
+    assert next_input["current_research_note"]["findings"][0]["quote_ids"] == ["q-date"]
+    assert next_input["note_evidence_quotes"][0]["exact_quote"] == "Founded in 1920"
+    inspected_input = json.loads(calls[2]["messages"][1]["content"])
+    assert {report["assignment_id"] for report in inspected_input["reports"]} == {
+        "first-w1-1",
+        "second-w2-1",
+    }
+    assert "q-archive" in {
+        quote["quote_id"]
+        for report in inspected_input["reports"]
+        for quote in report["quotes"]
+    }
+
+
 def test_lead_rejects_inspection_of_unknown_report() -> None:
     case = CaseIdentity.from_text(qid="de-invalid", language="de", question="Frage")
     initial = InitialReport(case.qid, case.question_sha256, (), "No initial fact.")

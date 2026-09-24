@@ -10,15 +10,30 @@ isolated full-document reader. Have each researcher's existing synthesis select
 up to eight decisive validated quote IDs for the lead by default. The lead can
 now request `inspect_report` for any report with unseen validated quotes; the
 next decision receives all retained quotes from that report, with no new search
-or document read. Inspected quotes remain visible in later lead decisions for
-the same case. The finalizer still receives the complete evidence.
+or document read. Inspected quotes remain visible until the lead records a
+current source-linked research note. The finalizer still receives the complete evidence.
 Candidate summaries remain analysis; only quote records count as source evidence.
 The default handoff adds no model call; inspection adds a lead call only when
 requested and is charged against the existing shared model budget.
-The lead model has no persistent conversation thread: each decision receives
-the original question and reconstructed reports. The host remembers which
-reports were inspected for that case so those quotes remain visible on later
-waves. Raw search packets and full documents are not added to lead context.
+The lead model has no persistent conversation thread. Each decision receives
+the original question. Before a current note exists, it also receives the
+initial brief and compact reports. After the lead returns a valid source-linked
+note, subsequent decisions receive that note, its exact supporting quotes,
+new reports, and a catalog of archived report IDs. The initial unresolved
+needs and old report prose leave the active packet; `inspect_report` can still
+restore archived quotes on demand. Raw search packets and full documents are
+not added to lead context. This change is offline-tested but its answer-quality
+effect is not established by a live trial.
+
+The private canary trace now records provider-reported prompt/output tokens,
+cached prompt reads, cache writes, cache discount when supplied, and total
+reported cost per model operation. `cache_usage_reported_calls` distinguishes
+missing provider cache detail from a measured zero. App-level exact-response
+cache hits remain a separate counter. The previous live traces did not capture
+provider cache details, so realized prompt-cache savings are still unknown.
+The local gate for this update passed: 905 tests passed and one skipped when
+the project virtualenv was on `PATH`. No paid model call or RunPod job was
+started for this update.
 
 ## Primary-source comparison
 

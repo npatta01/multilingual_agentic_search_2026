@@ -7,6 +7,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 import threading
 import time
@@ -119,6 +120,14 @@ def _summarize_trace(path: Path) -> dict[str, object]:
                 "failed": 0,
                 "duration_seconds": 0.0,
                 "reported_cost_usd": 0.0,
+                "cost_reported_calls": 0,
+                "cache_discount_usd": 0.0,
+                "cache_discount_reported_calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cached_prompt_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_usage_reported_calls": 0,
             },
         )
         if outcome in ("started", "completed", "failed"):
@@ -131,8 +140,41 @@ def _summarize_trace(path: Path) -> dict[str, object]:
                 )
         if outcome == "completed":
             cost = event.get("reported_cost_usd")
-            if isinstance(cost, (int, float)):
+            if (
+                isinstance(cost, (int, float))
+                and not isinstance(cost, bool)
+                and math.isfinite(cost)
+                and cost >= 0
+            ):
                 model["reported_cost_usd"] = round(model["reported_cost_usd"] + cost, 8)
+                model["cost_reported_calls"] += 1
+            discount = event.get("cache_discount_usd")
+            if (
+                isinstance(discount, (int, float))
+                and not isinstance(discount, bool)
+                and math.isfinite(discount)
+            ):
+                model["cache_discount_usd"] = round(
+                    model["cache_discount_usd"] + discount, 8
+                )
+                model["cache_discount_reported_calls"] += 1
+            for key in (
+                "prompt_tokens",
+                "completion_tokens",
+                "cached_prompt_tokens",
+                "cache_write_tokens",
+            ):
+                value = event.get(key)
+                if (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and value >= 0
+                ):
+                    model[key] += value
+            if isinstance(event.get("cached_prompt_tokens"), int) and not isinstance(
+                event["cached_prompt_tokens"], bool
+            ):
+                model["cache_usage_reported_calls"] += 1
         elif outcome == "failed":
             unpriced_provider_failures += 1
     return {
@@ -227,6 +269,12 @@ class _TracedProviderCall:
         response_path.write_bytes(gzip.compress(response_bytes, mtime=0))
         usage = raw.get("usage") if isinstance(raw, Mapping) else None
         cost = usage.get("cost") if isinstance(usage, Mapping) else None
+        discount = raw.get("cache_discount") if isinstance(raw, Mapping) else None
+        if discount is None and isinstance(usage, Mapping):
+            discount = usage.get("cache_discount")
+        prompt_details = (
+            usage.get("prompt_tokens_details") if isinstance(usage, Mapping) else None
+        )
         choices = raw.get("choices") if isinstance(raw, Mapping) else None
         finish_reason = (
             choices[0].get("finish_reason")
@@ -244,12 +292,28 @@ class _TracedProviderCall:
             response_artifact=str(response_path.relative_to(self.events.path.parent)),
             response_bytes=len(response_bytes),
             finish_reason=finish_reason,
-            reported_cost_usd=cost if isinstance(cost, (int, float)) else None,
+            reported_cost_usd=cost
+            if isinstance(cost, (int, float))
+            and not isinstance(cost, bool)
+            and math.isfinite(cost)
+            and cost >= 0
+            else None,
+            cache_discount_usd=discount
+            if isinstance(discount, (int, float))
+            and not isinstance(discount, bool)
+            and math.isfinite(discount)
+            else None,
             prompt_tokens=usage.get("prompt_tokens")
             if isinstance(usage, Mapping)
             else None,
             completion_tokens=usage.get("completion_tokens")
             if isinstance(usage, Mapping)
+            else None,
+            cached_prompt_tokens=prompt_details.get("cached_tokens")
+            if isinstance(prompt_details, Mapping)
+            else None,
+            cache_write_tokens=prompt_details.get("cache_write_tokens")
+            if isinstance(prompt_details, Mapping)
             else None,
         )
         return raw, latency

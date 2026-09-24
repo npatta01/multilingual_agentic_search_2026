@@ -107,7 +107,16 @@ def test_provider_trace_retains_private_request_response_and_timing(
     }
     response = {
         "choices": [{"message": {"content": "private result"}}],
-        "usage": {"cost": 0.012, "prompt_tokens": 20, "completion_tokens": 8},
+        "usage": {
+            "cost": 0.012,
+            "prompt_tokens": 20,
+            "completion_tokens": 8,
+            "prompt_tokens_details": {
+                "cached_tokens": 12,
+                "cache_write_tokens": 5,
+            },
+        },
+        "cache_discount": 0.003,
     }
 
     traced = RUNNER._TracedProviderCall(lambda _body: (response, 0.5), events)
@@ -119,6 +128,9 @@ def test_provider_trace_retains_private_request_response_and_timing(
     assert started["call_id"] == completed["call_id"]
     assert completed["duration_seconds"] >= 0
     assert completed["reported_cost_usd"] == 0.012
+    assert completed["cached_prompt_tokens"] == 12
+    assert completed["cache_write_tokens"] == 5
+    assert completed["cache_discount_usd"] == 0.003
     request_path = tmp_path / started["request_artifact"]
     response_path = tmp_path / completed["response_artifact"]
     assert json.loads(gzip.decompress(request_path.read_bytes())) == body
@@ -464,6 +476,43 @@ def test_trace_summary_counts_failures_and_cost_by_stage(tmp_path: Path) -> None
     assert summary["reader_repairs"] == 1
     assert summary["reader_unknown_reserve_usd"] == 0.1
     assert summary["reader_budget_charge_usd"] == 0.12
+
+
+def test_trace_summary_reports_provider_cache_usage_separately(tmp_path: Path) -> None:
+    events = RUNNER._EventLog(tmp_path / "events.jsonl")
+    events.write(
+        "provider_call",
+        "completed",
+        operation="lead",
+        reported_cost_usd=0.02,
+        prompt_tokens=100,
+        completion_tokens=20,
+        cached_prompt_tokens=60,
+        cache_write_tokens=10,
+        cache_discount_usd=0.005,
+    )
+    events.write(
+        "provider_call",
+        "completed",
+        operation="lead",
+        reported_cost_usd=0.03,
+        prompt_tokens=80,
+        completion_tokens=10,
+        cached_prompt_tokens=None,
+        cache_write_tokens=None,
+    )
+
+    summary = RUNNER._summarize_trace(events.path)
+    lead = summary["model_operations"]["lead"]
+    assert lead["prompt_tokens"] == 180
+    assert lead["completion_tokens"] == 30
+    assert lead["cached_prompt_tokens"] == 60
+    assert lead["cache_write_tokens"] == 10
+    assert lead["cache_usage_reported_calls"] == 1
+    assert lead["reported_cost_usd"] == 0.05
+    assert lead["cost_reported_calls"] == 2
+    assert lead["cache_discount_usd"] == 0.005
+    assert lead["cache_discount_reported_calls"] == 1
 
 
 def test_live_runner_proves_readiness_before_starting_controller(
