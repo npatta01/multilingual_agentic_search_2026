@@ -92,6 +92,13 @@ do not invent a connection between people, dates, events, or documents. Keep
 contradictory claims separate. A location ID establishes where text came from,
 not whether your finding follows from it.
 
+Each selected location must directly support the finding. Cite the locations
+that actually state every named person, date, and relationship in the finding;
+a section heading or nearby sentence is not a substitute. If the document
+does not mention a clue, do not turn that absence into a sourced finding.
+Report only positive assertions or explicit denials in the document, without
+repeating the same finding in different words.
+
 Prioritize decisive, question-relevant findings; you need not restate every
 sentence in a long document. Return no_relevant_facts only when no supplied
 text contributes to the question. If no supported finding can fit the response

@@ -43,6 +43,13 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The source-location reader returned structurally valid outputs for nine
+  saved question–document pairs, but manual review found unsupported location
+  selections or absence claims in seven. A generic prompt correction improved
+  four replayed pairs but left two attribution failures. Retain the reader
+  experiment; do not promote location validity as semantic grounding. See the
+  [pair validation](reports/experiments/reader-location-pair-validation-20260924.md).
+
 - The agentic lead-handoff correction is an offline-verified PR experiment.
   Researcher synthesis now selects a small set of decisive validated quotes
   for the lead, which can inspect a report's withheld validated quotes on
