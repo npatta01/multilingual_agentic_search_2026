@@ -22,6 +22,24 @@ candidate-specific host inference.
 | [Anthropic contextual retrieval](https://www.anthropic.com/engineering/contextual-retrieval) | Dense and lexical retrieval, deduplication, reranking, then selected chunks; reranking and context size must be evaluated together. | Our service already has these stages. Its reported gains are on Anthropic's datasets, not this corpus. |
 | [BrowseComp-Plus paper](https://arxiv.org/abs/2508.06600) | A fixed corpus separates retriever quality from agent behavior; stronger dense retrieval reduced follow-up calls in its experiments. | Requires measuring retrieval and agent failures separately. It does not justify replacing our reranker based on the current traces. |
 
+## 2026 architecture check
+
+| Source and date | Mechanism and evidence | Implication for this branch |
+| --- | --- | --- |
+| [Argus, May 2026](https://arxiv.org/abs/2605.16217) | A Navigator tracks missing evidence and dispatches Searchers; the paper reports gains across eight benchmarks and a bounded Navigator context. This is a research system with jointly trained agents, not a drop-in component. | Our lead/researcher split is directionally similar. The decisive gap to test is whether a selected quote packet preserves the missing evidence needed for the next assignment. Do not implement an evidence graph solely from this paper. |
+| [AgentIR, March 2026](https://arxiv.org/abs/2603.04384) | A retriever embeds the agent's reasoning with its query and reports BrowseComp-Plus gains over conventional retrieval. This is a trained retriever comparison. | Our current failures do not isolate retrieval quality. Measure whether relevant passages were retrieved before considering a new retriever. |
+| [LangChain context modes, September 2026](https://www.langchain.com/blog/organizing-context-in-a-multi-agent-harness) | Isolated workers keep intermediate context out of the supervisor; forked workers can reuse context when rediscovery is expensive. This is framework guidance, not benchmark proof for our task. | Keep isolated document readers and compact lead handoffs. Pass each focused researcher a sufficient brief and source pointers; copying every raw read into the lead would undo the isolation. |
+| [BrowseComp-Plus on ClimbMix, August 2026](https://arxiv.org/abs/2608.20317) | On a much larger corpus, evidence recall fell sharply and agents issued more searches even when answers remained derivable from supplied evidence. This is a different corpus, not a result for ours. | Separate missing retrieval from missed reading, lost handoff, and premature stopping in every trial. Search count alone cannot diagnose the failure. |
+
+The fixed eight-quote handoff is a context bound, not a proven optimum. The
+live evaluation must record which validated quotes were retained, selected for
+the lead, used in the lead's decision, and cited in the final answer. In
+particular, inspect whether a decisive quote was omitted before an incorrect
+stop or repeated assignment. Keep the host's provenance and budget checks;
+let the model decide research direction and evidence relevance. No new
+framework, retriever, or hand-coded fact taxonomy is warranted by these
+sources alone.
+
 ## Current trace and offline gate
 
 The prior completed `hi-354` run sent 189 worker quotes across six reports; its
