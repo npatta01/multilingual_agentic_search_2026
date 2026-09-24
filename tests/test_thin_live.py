@@ -38,6 +38,7 @@ from mast_retrieval.thin_live import (
     LunaLeadBackend,
     LunaResearcherBackend,
     StructuredCallFailure,
+    _expand_fact_quote_ids,
     _FinalPayload,
     _LeadPayload,
     _quote_payload,
@@ -912,7 +913,7 @@ def test_reader_bundle_exposes_source_bytes_only_at_reader_boundary() -> None:
     assert "private source text" not in compact
 
 
-def test_oversized_reader_input_fails_before_provider_dispatch() -> None:
+def test_reader_sends_complete_large_document_to_provider() -> None:
     case = CaseIdentity.from_text(qid="de-large", language="de", question="Frage")
     event = SearchEvent(
         case.qid, case.question_sha256, case.question_sha256,
@@ -923,19 +924,35 @@ def test_oversized_reader_input_fails_before_provider_dispatch() -> None:
     )
     diagnostics: list[dict[str, object]] = []
 
-    def must_not_call(_body: object) -> tuple[dict[str, object], float]:
-        raise AssertionError("oversized source reached provider")
+    provider_calls = 0
+
+    def provider(body: object) -> tuple[dict[str, object], float]:
+        nonlocal provider_calls
+        provider_calls += 1
+        assert isinstance(body, dict)
+        assert body["messages"][1]["content"].count("x") >= 800001
+        assert body["max_tokens"] == 65536
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.001, "prompt_tokens": 100, "completion_tokens": 20},
+            "choices": [{
+                "finish_reason": "stop",
+                "message": {"content": json.dumps({
+                    "status": "no_relevant_facts", "facts": [], "unresolved_needs": []
+                })},
+            }],
+        }, 0.01
 
     reader = CachedLunaReaderBackend(
         cache=_lead_empty_cache(),  # type: ignore[arg-type]
         budget=CostBudget(1.0),
-        provider_call=must_not_call,
+        provider_call=provider,
         diagnostic_sink=diagnostics.append,
     )
-    with pytest.raises(ExpectedResearchInterruption) as interrupted:
-        reader.read_initial(case, result)
-    assert interrupted.value.reason_code == "reader_input_too_large"
-    assert diagnostics[0]["outcome"] == "source_too_large"
+    reader.read_initial(case, result)
+    assert provider_calls == 1
+    assert diagnostics[0]["outcome"] == "completed"
     assert diagnostics[0]["source_bytes"] == 800001
 
 
@@ -1120,6 +1137,20 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     assert payload[0]["exact_quote"] == "Candidate Alpha was founded in 1949."
     assert payload[0]["observation"] == (
         "The founding date and later move describe the same candidate."
+    )
+
+
+def test_lead_selection_keeps_all_sources_for_one_finding() -> None:
+    first = QuoteRecord(
+        "q1", "doc", "p1", "first sentence", "one finding", fact_id="f1"
+    )
+    second = QuoteRecord(
+        "q2", "doc", "p1", "later sentence", "one finding", fact_id="f1"
+    )
+    unrelated = QuoteRecord("q3", "doc", "p1", "other", "other finding", fact_id="f2")
+
+    assert _expand_fact_quote_ids(("q1",), (first, second, unrelated)) == (
+        "q1", "q2"
     )
 
 

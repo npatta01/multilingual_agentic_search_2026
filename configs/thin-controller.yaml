@@ -8,7 +8,6 @@ model:
   input_price_usd_per_million: 0.20
   output_price_usd_per_million: 1.20
   reader_max_tokens: 65536
-  reader_max_source_bytes: 800000
   worker_max_tokens: 4096
   lead_max_tokens: 8192
   finalizer_max_tokens: 8192

@@ -25,7 +25,6 @@ class ModelSettings(_Settings):
     input_price_usd_per_million: float = Field(ge=0)
     output_price_usd_per_million: float = Field(ge=0)
     reader_max_tokens: int = Field(gt=0)
-    reader_max_source_bytes: int = Field(gt=0)
     worker_max_tokens: int = Field(gt=0)
     lead_max_tokens: int = Field(gt=0)
     finalizer_max_tokens: int = Field(gt=0)

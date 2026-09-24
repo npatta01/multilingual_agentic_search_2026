@@ -695,10 +695,7 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
                     self._record_interruption(exc)
                     outcome = self._failed_outcome(document_id, exc)
                     outcomes.append(outcome)
-                    if not outcome.retryable and (
-                        outcome.http_status in {400, 413, 422}
-                        or outcome.reason_code == "reader_input_too_large"
-                    ):
+                    if not outcome.retryable and outcome.http_status in {400, 413, 422}:
                         self._nonretryable_failures[provenance] = outcome
                     if first_reader_interruption is None:
                         first_reader_interruption = exc
@@ -732,10 +729,7 @@ class ServerlessDocumentReaderBackend(ReaderBackend):
                 self._record_interruption(exc)
                 outcome = self._failed_outcome(document_id, exc)
                 outcomes.append(outcome)
-                if not outcome.retryable and (
-                    outcome.http_status in {400, 413, 422}
-                    or outcome.reason_code == "reader_input_too_large"
-                ):
+                if not outcome.retryable and outcome.http_status in {400, 413, 422}:
                     self._nonretryable_failures[provenance] = outcome
                 if first_reader_interruption is None:
                     first_reader_interruption = exc

@@ -428,6 +428,7 @@ def _quote_records(
     quotes: list[QuoteRecord] = []
     for fact in facts:
         text = str(getattr(fact, "text", "")).strip()
+        uncertainty = str(getattr(fact, "uncertainty", "")).strip()
         fact_id = str(getattr(fact, "evidence_id", "")).strip()
         for span in tuple(getattr(fact, "spans", ())):
             passage = source.get(str(getattr(span, "source_passage_id", "")))
@@ -459,6 +460,7 @@ def _quote_records(
                     passage_id=passage.passage_id,
                     exact_quote=exact,
                     observation=text[:1000] or "Reader extracted a supported fact.",
+                    uncertainty=uncertainty[:1000],
                     fact_id=fact_id or f"fact-{_sha256(text)[:24]}",
                     section_context=_local_section_context(
                         passage.text, start_char, end_char
@@ -540,16 +542,6 @@ class OpenRouterReaderBackend(ReaderBackend):
                         ),
                     }
                 )
-
-        if (
-            diagnostic_context["source_bytes"]
-            > THIN_CONFIG.model.reader_max_source_bytes
-        ):
-            emit("source_too_large", reason_code="reader_input_too_large")
-            raise ExpectedResearchInterruption(
-                "document exceeds configured reader input size",
-                reason_code="reader_input_too_large",
-            )
 
         focused_need = None
         if focused_question is not None:
@@ -859,6 +851,37 @@ def _quote_payload(quotes: Sequence[QuoteRecord]) -> list[dict[str, str]]:
     ]
 
 
+def _expand_fact_quote_ids(
+    selected_ids: Sequence[str], quotes: Sequence[QuoteRecord]
+) -> tuple[str, ...]:
+    """A selected finding carries every source span needed to assess it."""
+
+    by_id = {quote.quote_id: quote for quote in quotes}
+
+    def group(quote: QuoteRecord) -> tuple[str, str, str]:
+        return (
+            quote.document_id,
+            quote.fact_id or quote.quote_id,
+            quote.observation,
+        )
+
+    selected_groups = {
+        group(by_id[quote_id]) for quote_id in selected_ids if quote_id in by_id
+    }
+    return tuple(
+        dict.fromkeys(
+            (
+                *selected_ids,
+                *(
+                    quote.quote_id
+                    for quote in quotes
+                    if group(quote) in selected_groups
+                ),
+            )
+        )
+    )
+
+
 class OpenRouterLeadBackend(LeadBackend):
     def __init__(
         self,
@@ -955,6 +978,7 @@ class OpenRouterLeadBackend(LeadBackend):
                 selected_ids = (selected_ids or ())[
                     : THIN_CONFIG.context.lead_quotes_per_report
                 ]
+                selected_ids = _expand_fact_quote_ids(selected_ids, report.quotes)
                 if report.assignment_id in inspected_reports:
                     selected_ids = tuple(
                         dict.fromkeys(
@@ -1767,10 +1791,7 @@ class OpenRouterResearcherBackend(ResearcherBackend):
                 for item in getattr(tools, "known_read_outcomes", ())
                 if item.status == "failed"
                 and not item.retryable
-                and (
-                    item.http_status in {400, 413, 422}
-                    or item.reason_code == "reader_input_too_large"
-                )
+                and item.http_status in {400, 413, 422}
             }
             grouped = {
                 document_id: snippets

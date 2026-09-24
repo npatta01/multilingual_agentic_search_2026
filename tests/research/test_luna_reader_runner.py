@@ -235,6 +235,22 @@ class _ReaderWithUnresolvedNeed(_Reader):
         )
 
 
+class _PartialReaderWithoutNeeds(_Reader):
+    def __call__(
+        self, bundle: EvidenceBundle, budget: CostBudget
+    ) -> ReaderGenerationResult:
+        generated = super().__call__(bundle, budget)
+        return replace(
+            generated,
+            record=msgspec.structs.replace(
+                generated.record,
+                status="partial",
+                withheld_fact_count=1,
+                withheld_fact_provenance=("fact[2]: invalid source location",),
+            ),
+        )
+
+
 class _InvalidReader:
     def __call__(
         self, _bundle: EvidenceBundle, _budget: CostBudget
@@ -404,6 +420,30 @@ def test_v1_marks_reader_unresolved_needs_as_partial() -> None:
     assert result.unresolved_needs == (
         "The source does not establish the date.",
     )
+
+
+def test_v1_retains_partial_reader_status_without_unresolved_needs() -> None:
+    config = load_research_config(Path("configs/research/luna-baseline-canary.toml"))
+    reader = _PartialReaderWithoutNeeds()
+    runner = ResearchRunner._with_adapters(
+        config=config,
+        retriever=_Retriever(),
+        reader=reader,
+        answerer=_Answerer(),
+        cache_identity="test-cache",
+    )
+    question = "Welche Person war beteiligt?"
+    query = SelectedQuery("de-58", "de", question, _sha(question))
+
+    result, _audit, _submission = runner._run_case(
+        query=query,
+        retriever=_Retriever(),
+        reader=reader,
+        answerer=_Answerer(),
+        budget=CostBudget(10),
+    )
+
+    assert result.evidence_status == "partial"
 
 
 def test_retry_journal_preserves_failed_attempt_provider_cost(tmp_path: Path) -> None:

@@ -943,7 +943,10 @@ class ResearchRunner:
         )
         if insufficient or generation.fallback_reason is not None or reader_failure:
             evidence_status: EvidenceStatus = "best_effort"
-        elif reader_needs:
+        elif reader_needs or (
+            reader_generation is not None
+            and reader_generation.record.status == "partial"
+        ):
             evidence_status = "partial"
         else:
             evidence_status = "supported"

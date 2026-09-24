@@ -17,6 +17,7 @@ from mast_retrieval.question_aware_reader import (
     _ReaderFactPayload,
     _ReaderSpanPayload,
     _result_identity,
+    _source_locations,
     build_reader_request,
     cache_validated_reader_result,
     generate_cached_reader,
@@ -96,21 +97,14 @@ def provider_response(content: dict[str, object]) -> dict[str, object]:
 
 
 def valid_payload() -> dict[str, object]:
+    location_id = _source_locations(source_bundle())[1].location_id
     return {
         "status": "ok",
         "facts": [
             {
                 "text": "Ada supplied 1 kg in 1843, excluding the battery.",
-                "spans": [
-                    {
-                        "source_handle": "P_001",
-                        "exact_quote": (
-                            "Passage 1 says Ada supplied 1 kg in 1843, "
-                            "excluding the battery."
-                        ),
-                        "occurrence": 0,
-                    }
-                ],
+                "uncertainty": "",
+                "spans": [{"location_id": location_id}],
             }
         ],
         "unresolved_needs": [],
@@ -118,44 +112,24 @@ def valid_payload() -> dict[str, object]:
 
 
 def mixed_valid_invalid_payload() -> dict[str, object]:
+    locations = _source_locations(source_bundle())
     return {
         "status": "ok",
         "facts": [
             {
                 "text": "Ada supplied 1 kg in 1843, excluding the battery.",
-                "spans": [
-                    {
-                        "source_handle": "P_001",
-                        "exact_quote": (
-                            "Passage 1 says Ada supplied 1 kg in 1843, "
-                            "excluding the battery."
-                        ),
-                        "occurrence": 0,
-                    }
-                ],
+                "uncertainty": "",
+                "spans": [{"location_id": locations[1].location_id}],
             },
             {
                 "text": "This fact has an invalid source quote.",
-                "spans": [
-                    {
-                        "source_handle": "P_002",
-                        "exact_quote": "This text is not in the passage.",
-                        "occurrence": 0,
-                    }
-                ],
+                "uncertainty": "",
+                "spans": [{"location_id": "L_invalid_000001"}],
             },
             {
                 "text": "Ada supplied 2 kg in 1843, excluding the battery.",
-                "spans": [
-                    {
-                        "source_handle": "P_002",
-                        "exact_quote": (
-                            "Passage 2 says Ada supplied 2 kg in 1843, "
-                            "excluding the battery."
-                        ),
-                        "occurrence": 0,
-                    }
-                ],
+                "uncertainty": "",
+                "spans": [{"location_id": locations[2].location_id}],
             },
         ],
         "unresolved_needs": [],
@@ -178,9 +152,19 @@ def test_packet_request_contains_full_question_and_all_100_passages() -> None:
     assert schema["required"] == ["status", "facts", "unresolved_needs"]
     assert schema["properties"]["facts"]["items"]["properties"]["spans"][
         "items"
-    ]["properties"]["source_handle"]["enum"] == [
-        row.handle for row in source.passages
-    ]
+    ]["required"] == ["location_id"]
+
+
+def test_packet_reader_selects_source_locations_without_copying_quotes() -> None:
+    request = build_reader_request(source_bundle(), reading_scope="packet")
+    span_schema = request["response_format"]["json_schema"]["schema"][
+        "properties"
+    ]["facts"]["items"]["properties"]["spans"]["items"]
+
+    assert span_schema["required"] == ["location_id"]
+    assert "exact_quote" not in span_schema["properties"]
+    assert "[L" in request["messages"][1]["content"]
+    assert request["max_tokens"] == 65536
 
 
 def test_source_and_model_quotes_are_validated_against_exact_packet_bytes() -> None:
@@ -299,7 +283,9 @@ def test_mixed_reader_facts_preserve_valid_facts_and_report_withheld_provenance(
     assert result.record.withheld_fact_count == 1
     assert len(result.record.withheld_fact_provenance) == 1
     assert "fact[2]" in result.record.withheld_fact_provenance[0]
-    assert "exact_quote_not_found" in result.record.withheld_fact_provenance[0]
+    assert "reader source location is not in the packet" in (
+        result.record.withheld_fact_provenance[0]
+    )
     assert result.provider_calls == 2
     assert result.cache_hit is False
 
@@ -386,6 +372,32 @@ def test_repaired_generation_replays_without_repeating_invalid_provider_call() -
     assert replay.repair_used
     assert replay.provider_calls == 0
     assert replay.record == first.record
+
+
+def test_truncated_reader_generation_repairs_with_maximum_output() -> None:
+    source = source_bundle()
+    cache = LLMResponseCache(MemoryStore(), namespace="reader-truncated-repair-test")
+    requests: list[dict[str, object]] = []
+
+    def provider(body: dict[str, object]) -> tuple[dict[str, object], float]:
+        requests.append(body)
+        if len(requests) == 1:
+            raw = provider_response(valid_payload())
+            raw["choices"][0]["finish_reason"] = "length"  # type: ignore[index]
+            return raw, 0.1
+        return provider_response(valid_payload()), 0.1
+
+    result = generate_cached_reader(
+        source,
+        cache=cache,
+        provider_call=provider,
+        reading_scope="packet",
+    )
+
+    assert result.repair_used
+    assert result.provider_calls == 2
+    assert result.record.status == "ok"
+    assert [request["max_tokens"] for request in requests] == [65536, 65536]
 
 
 def test_legacy_repair_attempt_cache_backfills_direct_result_cache() -> None:
