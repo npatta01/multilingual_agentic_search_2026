@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from mast_retrieval.llm_cache import LLMResponseCache
 from mast_retrieval.rag import CostBudget
 from mast_retrieval.thin_controller import (
     CaseIdentity,
@@ -24,6 +25,7 @@ from mast_retrieval.thin_controller import (
     SearchResult,
     SourcePassage,
 )
+from mast_retrieval.thin_live import _structured_call, _StructuredCacheRecord
 
 ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "scripts/run_thin_serverless_canary.py"
@@ -135,8 +137,111 @@ def test_provider_trace_retains_private_request_response_and_timing(
     response_path = tmp_path / completed["response_artifact"]
     assert json.loads(gzip.decompress(request_path.read_bytes())) == body
     assert json.loads(gzip.decompress(response_path.read_bytes())) == response
+
+
+def test_structured_trace_records_validation_failure_by_operation(
+    tmp_path: Path,
+) -> None:
+    class EmptyStore:
+        namespace = "test"
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def write(self, _key: str, _payload: bytes) -> bool:
+            return False
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    events = RUNNER._EventLog(tmp_path / "events.jsonl")
+    raw = {
+        "model": "openai/gpt-5.6-luna-20260709",
+        "provider": "OpenAI",
+        "usage": {"cost": 0.000001},
+        "choices": [{"message": {"content": "not JSON"}}],
+    }
+    traced = RUNNER._TracedProviderCall(lambda _body: (raw, 0.1), events)
+
+    result = _structured_call(
+        {
+            "messages": [{"role": "user", "content": "test"}],
+            "response_format": {"json_schema": {"name": "test_operation"}},
+            "max_tokens": 10,
+        },
+        cache=LLMResponseCache(EmptyStore(), namespace="test"),
+        budget=CostBudget(1.0),
+        response_type=dict[str, object],
+        fallback={},
+        provider_call=traced,
+    )
+
+    assert result.validation_failed is True
+    summary = RUNNER._summarize_trace(events.path)
+    assert summary["structured_operations"]["test_operation"] == {
+        "calls": 1,
+        "cache_hits": 0,
+        "validation_failures": 1,
+    }
     assert "private source text" not in events.path.read_text()
     assert "private result" not in events.path.read_text()
+
+
+def test_structured_trace_records_application_cache_hit_without_provider_call(
+    tmp_path: Path,
+) -> None:
+    class CachedStore:
+        namespace = "test"
+
+        def evict_local(self, _key: str) -> None:
+            raise AssertionError("valid cache entry must not be evicted")
+
+    class CachedResponse:
+        namespace = "test"
+        store = CachedStore()
+
+        def read(self, _identity: object, _type: object) -> _StructuredCacheRecord:
+            return _StructuredCacheRecord(
+                schema="mast-thin-controller-structured-v1",
+                request_sha256="a" * 64,
+                model_requested="openai/gpt-5.6-luna-20260709",
+                model_returned="openai/gpt-5.6-luna-20260709",
+                provider="OpenAI",
+                usage={"cost": 0.01},
+                latency_seconds=0.1,
+                content='{"answer":"cached"}',
+            )
+
+    events = RUNNER._EventLog(tmp_path / "events.jsonl")
+
+    def forbidden_provider(_body: object) -> tuple[dict[str, object], float]:
+        raise AssertionError("cache hit must not call provider")
+
+    traced = RUNNER._TracedProviderCall(forbidden_provider, events)
+    result = _structured_call(
+        {
+            "messages": [{"role": "user", "content": "test"}],
+            "response_format": {"json_schema": {"name": "cached_operation"}},
+        },
+        cache=CachedResponse(),  # type: ignore[arg-type]
+        budget=CostBudget(1.0),
+        response_type=dict[str, str],
+        fallback={},
+        provider_call=traced,
+    )
+
+    assert result.payload == {"answer": "cached"}
+    assert result.cache_hit is True
+    summary = RUNNER._summarize_trace(events.path)
+    assert summary["structured_operations"]["cached_operation"] == {
+        "calls": 1,
+        "cache_hits": 1,
+        "validation_failures": 0,
+    }
+    assert all(
+        json.loads(line)["stage"] != "provider_call"
+        for line in events.path.read_text().splitlines()
+    )
 
 
 def test_search_trace_retains_query_and_ranked_passages(tmp_path: Path) -> None:
@@ -332,8 +437,11 @@ def test_agent_trace_records_failure_cost_and_reason(tmp_path: Path) -> None:
 def test_build_wires_agent_trajectory_when_event_log_is_enabled(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    class Lead:
+        diagnostic_sink = None
+
     class Controller:
-        lead = object()
+        lead = Lead()
         researcher = object()
         finalizer = object()
 
@@ -357,6 +465,26 @@ def test_build_wires_agent_trajectory_when_event_log_is_enabled(
     assert isinstance(live.controller.researcher, RUNNER._TracedAgent)
     assert isinstance(live.controller.finalizer, RUNNER._TracedAgent)
     assert callable(live.reader.diagnostic_sink)
+    assert callable(live.controller.lead.delegate.diagnostic_sink)
+    live.controller.lead.delegate.diagnostic_sink(
+        "packet_built", {"visible_quote_ids": ["q-1"]}
+    )
+    accepted = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a-w1-1",
+        wave_index=1,
+        quotes=(QuoteRecord("q-1", "d-1", "p-1", "source fact", "fact"),),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=("query",),
+        document_ids=("d-1",),
+        remaining_gap="",
+        searches_used=1,
+    )
+    live.controller.report_sink(accepted)
     live.reader.diagnostic_sink(
         {
             "outcome": "invalid_output",
@@ -364,6 +492,11 @@ def test_build_wires_agent_trajectory_when_event_log_is_enabled(
         }
     )
     rows = [json.loads(line) for line in events.path.read_text().splitlines()]
+    assert rows[0]["stage"] == "lead_context"
+    assert rows[0]["visible_quote_ids"] == ["q-1"]
+    assert rows[1]["stage"] == "research_report"
+    assert rows[1]["report"]["quotes"][0]["quote_id"] == "q-1"
+    assert RUNNER._summarize_trace(events.path)["accepted_report_quotes"] == 1
     assert rows[-1]["stage"] == "reader_generation"
     assert rows[-1]["validation_categories"] == ["schema_validation_failed"]
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Literal, Protocol
@@ -676,6 +676,7 @@ class ThinResearchController:
         finalizer: FinalizerBackend | None = None,
         limits: ControllerLimits | None = None,
         researchers_per_wave: int = 3,
+        report_sink: Callable[[ResearchReport], None] | None = None,
     ) -> None:
         self.search = search
         self.reader = reader
@@ -684,6 +685,7 @@ class ThinResearchController:
         self.finalizer = finalizer
         self.limits = limits or ControllerLimits()
         self.researchers_per_wave = researchers_per_wave
+        self.report_sink = report_sink
         self._source_registry: dict[tuple[str, str], SourcePassage] = {}
 
     def run_initial(
@@ -1028,6 +1030,8 @@ class ThinResearchController:
                 accepted_quotes.update(
                     (quote.quote_id, quote) for quote in report.quotes
                 )
+                if self.report_sink is not None:
+                    self.report_sink(report)
                 if stop_reason is not None:
                     break
             if wave_started:

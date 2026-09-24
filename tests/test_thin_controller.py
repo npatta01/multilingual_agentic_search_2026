@@ -547,6 +547,18 @@ def test_stale_question_hash_fails_before_reader_is_called() -> None:
     assert reader.read_calls == 0
 
 
+def test_report_sink_receives_controller_accepted_enriched_report() -> None:
+    harness = make_harness()
+    accepted: list[ResearchReport] = []
+    harness.controller.report_sink = accepted.append
+
+    run = harness.controller.run(harness.case)
+
+    assert accepted == list(run.reports)
+    assert accepted[0].quotes
+    assert accepted[0].searches_used == 1
+
+
 def test_reader_sees_source_text_but_controller_retains_only_compact_report() -> None:
     sentinel = "RAW_DOCUMENT_SENTINEL decisive birthplace is Mbem"
     case = CaseIdentity.from_text(qid="ru-10", language="russian", question="где?")

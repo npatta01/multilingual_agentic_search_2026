@@ -25,6 +25,7 @@ from mast_retrieval.thin_config import DEFAULT_THIN_CONFIG_PATH
 from mast_retrieval.thin_controller import (
     CaseIdentity,
     ReaderBackend,
+    ResearchReport,
     SearchBackend,
     SearchEvent,
     SearchResult,
@@ -60,6 +61,7 @@ def _summarize_trace(path: Path) -> dict[str, object]:
 
     stages: dict[str, dict[str, Any]] = {}
     operations: dict[str, dict[str, float | int]] = {}
+    structured_operations: dict[str, dict[str, int]] = {}
     reader_validation_categories: dict[str, int] = {}
     terminal_outcome: str | None = None
     elapsed_seconds = 0.0
@@ -68,6 +70,8 @@ def _summarize_trace(path: Path) -> dict[str, object]:
     reader_cache_hits = 0
     reader_budget_charge_usd = 0.0
     reader_unknown_reserve_usd = 0.0
+    accepted_reports = 0
+    accepted_report_quotes = 0
     for line in path.read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
         stage = str(event["stage"])
@@ -109,6 +113,20 @@ def _summarize_trace(path: Path) -> dict[str, object]:
                         reader_validation_categories[category] = (
                             reader_validation_categories.get(category, 0) + 1
                         )
+        if stage == "research_report" and outcome == "accepted":
+            accepted_reports += 1
+            accepted_report_quotes += int(event.get("quote_count", 0))
+        if stage == "structured_call" and outcome == "completed":
+            operation = str(event.get("operation") or "unknown")
+            structured = structured_operations.setdefault(
+                operation,
+                {"calls": 0, "cache_hits": 0, "validation_failures": 0},
+            )
+            structured["calls"] += 1
+            structured["cache_hits"] += int(event.get("cache_hit") is True)
+            structured["validation_failures"] += int(
+                event.get("validation_failed") is True
+            )
         if stage != "provider_call":
             continue
         operation = event.get("operation") or event.get("kind") or "unknown"
@@ -183,12 +201,15 @@ def _summarize_trace(path: Path) -> dict[str, object]:
         "elapsed_seconds": elapsed_seconds,
         "stages": stages,
         "model_operations": operations,
+        "structured_operations": structured_operations,
         "reader_validation_categories": reader_validation_categories,
         "reader_repairs": reader_repairs,
         "reader_cache_hits": reader_cache_hits,
         "reader_budget_charge_usd": round(reader_budget_charge_usd, 8),
         "reader_unknown_reserve_usd": round(reader_unknown_reserve_usd, 8),
         "unpriced_provider_failures": unpriced_provider_failures,
+        "accepted_reports": accepted_reports,
+        "accepted_report_quotes": accepted_report_quotes,
     }
 
 
@@ -222,6 +243,23 @@ class _TracedProviderCall:
         self.delegate = delegate
         self.events = events
         self.artifact_dir = events.path.parent / "provider-responses"
+
+    def record_structured_result(self, result: Any) -> None:
+        response_format = result.request.get("response_format")
+        schema = (
+            response_format.get("json_schema")
+            if isinstance(response_format, Mapping)
+            else None
+        )
+        self.events.write(
+            "structured_call",
+            "completed",
+            operation=schema.get("name") if isinstance(schema, Mapping) else None,
+            cache_hit=result.cache_hit,
+            validation_failed=result.validation_failed,
+            provider_calls=result.provider_calls,
+            cost_usd=result.cost_usd,
+        )
 
     def __call__(self, body: Mapping[str, Any]) -> tuple[dict[str, Any], float]:
         call_id = uuid.uuid4().hex
@@ -559,6 +597,9 @@ class _TracedAgent:
             "completed",
             duration_seconds=round(time.monotonic() - started, 3),
             output=asdict(value),
+            report_phase="backend_before_controller_acceptance"
+            if stage == "researcher"
+            else None,
             provider_calls=getattr(self.delegate, "provider_calls", 0) - before[0],
             cache_hits=getattr(self.delegate, "cache_hits", 0) - before[1],
             model_cost_usd=round(
@@ -667,6 +708,23 @@ def build_serverless_live(
         provider_call=provider_call,
     )
     if events is not None:
+        def record_accepted_report(report: ResearchReport) -> None:
+            events.write(
+                "research_report",
+                "accepted",
+                assignment_id=report.assignment_id,
+                wave_index=report.wave_index,
+                quote_count=len(report.quotes),
+                report=asdict(report),
+            )
+
+        live.controller.report_sink = record_accepted_report
+        if hasattr(live.controller.lead, "diagnostic_sink"):
+            live.controller.lead.diagnostic_sink = (
+                lambda outcome, fields: events.write(
+                    "lead_context", outcome, **fields
+                )
+            )
         live.controller.lead = _TracedAgent(live.controller.lead, events)
         live.controller.researcher = _TracedAgent(live.controller.researcher, events)
         live.controller.finalizer = _TracedAgent(live.controller.finalizer, events)

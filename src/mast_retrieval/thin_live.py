@@ -218,6 +218,13 @@ def _structured_call(
     request.setdefault("max_tokens", WORKER_MAX_TOKENS)
     request.setdefault("reasoning", {"effort": THIN_CONFIG.model.worker_reasoning})
     request["provider"] = dict(STRUCTURED_PROVIDER_OPTIONS)
+
+    def finish(result: StructuredCallResult) -> StructuredCallResult:
+        observer = getattr(provider_call, "record_structured_result", None)
+        if callable(observer):
+            observer(result)
+        return result
+
     identity = LLMCacheIdentity(
         schema=cache_schema,
         provider="openrouter",
@@ -239,12 +246,12 @@ def _structured_call(
         try:
             payload = msgspec.json.decode(cached.content, type=response_type)
         except (msgspec.DecodeError, msgspec.ValidationError, ValueError, TypeError):
-            if validate_payload is None:
-                return StructuredCallResult(fallback, True, 0, 0.0, True, request)
             cache.store.evict_local(identity.object_key(cache.namespace))
         else:
             if validate_payload is None or validate_payload(payload):
-                return StructuredCallResult(payload, True, 0, 0.0, False, request)
+                return finish(
+                    StructuredCallResult(payload, True, 0, 0.0, False, request)
+                )
             cache.store.evict_local(identity.object_key(cache.namespace))
 
     reservation = safe_max_request_cost_usd(
@@ -290,13 +297,8 @@ def _structured_call(
         content = _response_content(raw)
         payload = msgspec.json.decode(content, type=response_type)
     except (msgspec.DecodeError, msgspec.ValidationError, ValueError, TypeError):
-        return StructuredCallResult(
-            fallback,
-            False,
-            1,
-            cost,
-            True,
-            request,
+        return finish(
+            StructuredCallResult(fallback, False, 1, cost, True, request)
         )
     returned_model = raw.get("model")
     returned_provider = raw.get("provider")
@@ -304,16 +306,11 @@ def _structured_call(
         returned_model not in PINNED_MODEL_ALIASES
         or returned_provider != PINNED_PROVIDER
     ):
-        return StructuredCallResult(
-            fallback,
-            False,
-            1,
-            cost,
-            True,
-            request,
+        return finish(
+            StructuredCallResult(fallback, False, 1, cost, True, request)
         )
     if validate_payload is not None and not validate_payload(payload):
-        return StructuredCallResult(fallback, False, 1, cost, True, request)
+        return finish(StructuredCallResult(fallback, False, 1, cost, True, request))
     record = _StructuredCacheRecord(
         schema=cache_schema,
         request_sha256=_sha256(_json(request).decode("utf-8")),
@@ -330,7 +327,7 @@ def _structured_call(
         cache.write_deferred(identity, record, _StructuredCacheRecord)
     except ArtifactStoreError:
         pass
-    return StructuredCallResult(payload, False, 1, cost, False, request)
+    return finish(StructuredCallResult(payload, False, 1, cost, False, request))
 
 
 class HybridSearchBackend(SearchBackend):
@@ -731,6 +728,8 @@ class _LeadNote(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
     findings: tuple[_LeadFinding, ...] = ()
     open_questions: tuple[str, ...] = ()
     uncertainties: tuple[str, ...] = ()
+    covered_assignment_ids: tuple[str, ...] = ()
+    initial_brief_reviewed: bool = False
 
 
 class _LeadPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
@@ -869,13 +868,16 @@ class OpenRouterLeadBackend(LeadBackend):
         provider_call: Callable[[Mapping[str, Any]], tuple[dict[str, Any], float]] = (
             call_openrouter
         ),
+        diagnostic_sink: Callable[[str, dict[str, object]], None] | None = None,
     ) -> None:
         self.cache = cache
         self.budget = budget
         self.provider_call = provider_call
+        self.diagnostic_sink = diagnostic_sink
         self.provider_calls = 0
         self.cache_hits = 0
         self.cost_usd = 0.0
+        self.validation_failures = 0
         self.interruption_codes: list[str] = []
         self.decision_rejection_reasons: list[str] = []
         self._inspected_reports_by_case: dict[tuple[str, str], set[str]] = {}
@@ -889,6 +891,11 @@ class OpenRouterLeadBackend(LeadBackend):
         if reason not in self.decision_rejection_reasons:
             self.decision_rejection_reasons.append(reason)
         LOGGER.warning("lead decision rejected: %s", reason)
+        self._emit_diagnostic("decision_rejected", reason=reason)
+
+    def _emit_diagnostic(self, outcome: str, **fields: object) -> None:
+        if self.diagnostic_sink is not None:
+            self.diagnostic_sink(outcome, fields)
 
     def decide(
         self,
@@ -905,6 +912,9 @@ class OpenRouterLeadBackend(LeadBackend):
         inspected_reports = self._inspected_reports_by_case.setdefault(case_key, set())
         current_note = self._research_note_by_case.get(case_key)
         noted_reports = self._noted_reports_by_case.get(case_key, set())
+        initial_reviewed = (
+            current_note is not None and current_note.initial_brief_reviewed
+        )
         note_quote_ids = (
             {
                 quote_id
@@ -1004,6 +1014,31 @@ class OpenRouterLeadBackend(LeadBackend):
                 compact["unseen_quote_count"] = sum(
                     quote.quote_id not in visible_quote_ids for quote in report.quotes
                 )
+            active_report_ids = {report.assignment_id for report in active_reports}
+            self._emit_diagnostic(
+                "packet_built",
+                active_report_ids=sorted(active_report_ids),
+                active_report_quote_ids={
+                    report["assignment_id"]: [
+                        quote["quote_id"] for quote in report["quotes"]
+                    ]
+                    for report in compact_reports
+                },
+                archived_report_ids=[
+                    report.assignment_id
+                    for report in reports
+                    if report.assignment_id not in active_report_ids
+                ],
+                inspected_report_ids=sorted(inspected_reports),
+                visible_quote_ids=sorted(visible_quote_ids),
+                note_finding_count=len(current_note.findings)
+                if current_note is not None
+                else 0,
+                note_open_question_count=len(current_note.open_questions)
+                if current_note is not None
+                else 0,
+                remaining_searches=remaining_searches,
+            )
             return compact_reports, visible_quote_ids
 
         compact_reports, visible_quote_ids = lead_packet()
@@ -1017,6 +1052,8 @@ class OpenRouterLeadBackend(LeadBackend):
                         quote.quote_id not in visible_quote_ids
                         for quote in report.quotes
                     ),
+                    "candidates": list(report.candidates)[:8],
+                    "historical_gap": report.remaining_gap[:500],
                 }
                 for report in reports
                 if report.assignment_id in noted_reports
@@ -1027,10 +1064,10 @@ class OpenRouterLeadBackend(LeadBackend):
                     "qid": case.qid,
                     "question": case.question,
                     "initial_summary": initial.summary[:2000]
-                    if current_note is None
+                    if not initial_reviewed
                     else "",
                     "initial_unresolved_needs": list(initial.unresolved_needs)
-                    if current_note is None
+                    if not initial_reviewed
                     else [],
                     "initial_quotes": _quote_payload(initial.quotes),
                     "current_research_note": msgspec.to_builtins(current_note)
@@ -1058,8 +1095,12 @@ class OpenRouterLeadBackend(LeadBackend):
                         "validated quote records. Update research_note on each "
                         "decision: retain source-linked findings, replace resolved "
                         "doubts with findings, and keep only still-open questions and "
-                        "uncertainties. Each finding needs visible quote IDs. Older "
-                        "reports are archived in report_catalog and can be inspected. "
+                        "uncertainties. Each finding needs visible quote IDs. Mark "
+                        "covered_assignment_ids only for reports faithfully captured "
+                        "by this note. Set initial_brief_reviewed only after its "
+                        "unresolved needs are resolved or carried into open_questions. "
+                        "Older reports are archived in report_catalog and can be "
+                        "inspected, including their historical analysis. "
                         "The researchers retain additional quotes; their summaries "
                         "are analysis, not source evidence. If an existing report has "
                         "unseen quotes that may resolve a gap, choose inspect_report "
@@ -1146,6 +1187,9 @@ class OpenRouterLeadBackend(LeadBackend):
         self.provider_calls += result.provider_calls
         self.cache_hits += int(result.cache_hit)
         self.cost_usd += result.cost_usd
+        self.validation_failures += int(
+            result.validation_failed and (result.provider_calls > 0 or result.cache_hit)
+        )
 
         invalid_inspections = 0
         while (
@@ -1156,13 +1200,27 @@ class OpenRouterLeadBackend(LeadBackend):
                 (report for report in reports if report.assignment_id == report_id),
                 None,
             )
-            if report_to_inspect is not None and any(
+            can_inspect_archived = (
+                report_to_inspect is not None
+                and report_id in noted_reports
+                and report_id not in inspected_reports
+            )
+            has_unseen_quotes = report_to_inspect is not None and any(
                 quote.quote_id not in visible_quote_ids
                 for quote in report_to_inspect.quotes
+            )
+            if report_to_inspect is not None and (
+                can_inspect_archived or has_unseen_quotes
             ):
+                previously_visible = set(visible_quote_ids)
                 inspected_reports.add(report_id)
                 self.evidence_inspections += 1
                 compact_reports, visible_quote_ids = lead_packet()
+                self._emit_diagnostic(
+                    "inspection_revealed",
+                    assignment_id=report_id,
+                    revealed_quote_ids=sorted(visible_quote_ids - previously_visible),
+                )
                 body = {
                     **body,
                     "messages": [
@@ -1216,12 +1274,22 @@ class OpenRouterLeadBackend(LeadBackend):
             self.provider_calls += result.provider_calls
             self.cache_hits += int(result.cache_hit)
             self.cost_usd += result.cost_usd
+            self.validation_failures += int(
+                result.validation_failed
+                and (result.provider_calls > 0 or result.cache_hit)
+            )
 
         accepted_quote_ids = visible_quote_ids
 
         def retain_current_note(payload: _LeadPayload) -> None:
             note = payload.research_note
-            if note is None or any(
+            if note is None:
+                self._emit_diagnostic("note_rejected", reason="absent")
+                return
+            if not (note.findings or note.open_questions or note.uncertainties):
+                self._emit_diagnostic("note_rejected", reason="empty")
+                return
+            if any(
                 not finding.statement.strip()
                 or not finding.quote_ids
                 or any(
@@ -1230,12 +1298,41 @@ class OpenRouterLeadBackend(LeadBackend):
                 )
                 for finding in note.findings
             ):
+                self._emit_diagnostic("note_rejected", reason="ungrounded_finding")
+                return
+            reports_by_id = {report.assignment_id: report for report in reports}
+            covered_ids = set(note.covered_assignment_ids)
+            if (
+                len(covered_ids) != len(note.covered_assignment_ids)
+                or not covered_ids <= reports_by_id.keys()
+            ):
+                self._emit_diagnostic("note_rejected", reason="invalid_coverage_ids")
+                return
+            note_ids = {
+                quote_id
+                for finding in note.findings
+                for quote_id in finding.quote_ids
+            }
+            if any(
+                report.quotes
+                and not any(quote.quote_id in note_ids for quote in report.quotes)
+                for report_id, report in reports_by_id.items()
+                if report_id in covered_ids
+            ):
+                self._emit_diagnostic("note_rejected", reason="coverage_without_quote")
                 return
             self._research_note_by_case[case_key] = note
-            self._noted_reports_by_case[case_key] = {
-                report.assignment_id for report in reports
-            }
+            self._noted_reports_by_case[case_key] = covered_ids
             inspected_reports.clear()
+            self._emit_diagnostic(
+                "note_accepted",
+                covered_assignment_ids=sorted(covered_ids),
+                note_quote_ids=sorted(note_ids),
+                finding_count=len(note.findings),
+                open_question_count=len(note.open_questions),
+                uncertainty_count=len(note.uncertainties),
+                initial_brief_reviewed=note.initial_brief_reviewed,
+            )
 
         def quote_references(
             payload: _LeadPayload,
@@ -1326,6 +1423,10 @@ class OpenRouterLeadBackend(LeadBackend):
             self.provider_calls += repair_result.provider_calls
             self.cache_hits += int(repair_result.cache_hit)
             self.cost_usd += repair_result.cost_usd
+            self.validation_failures += int(
+                repair_result.validation_failed
+                and (repair_result.provider_calls > 0 or repair_result.cache_hit)
+            )
             if repair_result.validation_failed:
                 return None
             return repair_result
@@ -1340,7 +1441,7 @@ class OpenRouterLeadBackend(LeadBackend):
                     "Lead finalize decision was malformed; the answer is best effort.",
                     preserve_valid_citations=False,
                 )
-        if remaining_searches <= 0:
+        if remaining_searches <= 0 and result.payload.action != "finalize":
             support_quote_ids, conflict_quote_ids, invalid_quote_ids = quote_references(
                 result.payload
             )
@@ -1492,6 +1593,7 @@ class OpenRouterResearcherBackend(ResearcherBackend):
         self.provider_calls = 0
         self.cache_hits = 0
         self.cost_usd = 0.0
+        self.validation_failures = 0
         self.interruption_codes: list[str] = []
 
     def research(
@@ -1592,6 +1694,9 @@ class OpenRouterResearcherBackend(ResearcherBackend):
             self.provider_calls += plan.provider_calls
             self.cache_hits += int(plan.cache_hit)
             self.cost_usd += plan.cost_usd
+            self.validation_failures += int(
+                plan.validation_failed and (plan.provider_calls > 0 or plan.cache_hit)
+            )
             query = next(
                 (
                     str(value).strip()[:320]
@@ -1765,6 +1870,10 @@ class OpenRouterResearcherBackend(ResearcherBackend):
                 self.provider_calls += attempted.provider_calls
                 self.cache_hits += int(attempted.cache_hit)
                 self.cost_usd += attempted.cost_usd
+                self.validation_failures += int(
+                    attempted.validation_failed
+                    and (attempted.provider_calls > 0 or attempted.cache_hit)
+                )
                 if not attempted.validation_failed:
                     selection = attempted
                     break
@@ -1871,6 +1980,10 @@ class OpenRouterResearcherBackend(ResearcherBackend):
         self.provider_calls += synthesis.provider_calls
         self.cache_hits += int(synthesis.cache_hit)
         self.cost_usd += synthesis.cost_usd
+        self.validation_failures += int(
+            synthesis.validation_failed
+            and (synthesis.provider_calls > 0 or synthesis.cache_hit)
+        )
         known_quote_ids = {quote.quote_id for quote in synthesis_quotes}
         selected_ids = tuple(dict.fromkeys(map(str, synthesis.payload.lead_quote_ids)))
         invalid_lead_refs = any(

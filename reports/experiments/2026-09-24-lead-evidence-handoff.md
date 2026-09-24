@@ -8,10 +8,11 @@ unverified because the bounded RunPod attempt never reached a query.
 Keep the existing passage retrieval, Qwen reranker, focused researchers, and
 isolated full-document reader. Have each researcher's existing synthesis select
 up to eight decisive validated quote IDs for the lead by default. The lead can
-now request `inspect_report` for any report with unseen validated quotes; the
-next decision receives all retained quotes from that report, with no new search
-or document read. Inspected quotes remain visible until the lead records a
-current source-linked research note. The finalizer still receives the complete evidence.
+now request `inspect_report` for any report with unseen validated quotes or
+archived analysis; the next decision receives that report with no new search
+or document read. Inspected reports remain visible until the lead records a
+current source-linked research note. The finalizer still receives the complete
+evidence.
 Candidate summaries remain analysis; only quote records count as source evidence.
 The default handoff adds no model call; inspection adds a lead call only when
 requested and is charged against the existing shared model budget.
@@ -19,11 +20,12 @@ The lead model has no persistent conversation thread. Each decision receives
 the original question. Before a current note exists, it also receives the
 initial brief and compact reports. After the lead returns a valid source-linked
 note, subsequent decisions receive that note, its exact supporting quotes,
-new reports, and a catalog of archived report IDs. The initial unresolved
-needs and old report prose leave the active packet; `inspect_report` can still
-restore archived quotes on demand. Raw search packets and full documents are
-not added to lead context. This change is offline-tested but its answer-quality
-effect is not established by a live trial.
+uncovered/new reports, and a catalog of explicitly covered report IDs. The
+initial unresolved needs leave the active packet only when the note marks that
+brief reviewed. Empty or ungrounded notes do not archive reports; older
+analysis can be reopened even when its quotes are already in the note. Raw
+search packets and full documents are not added to lead context. This change
+is offline-tested but its answer-quality effect is not established by a live trial.
 
 The private canary trace now records provider-reported prompt/output tokens,
 cached prompt reads, cache writes, cache discount when supplied, and total

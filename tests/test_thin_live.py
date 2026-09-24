@@ -229,7 +229,7 @@ def test_lead_can_inspect_more_validated_quotes_without_new_research() -> None:
     assert len(next_input["reports"][0]["quotes"]) == 12
 
 
-def test_lead_next_wave_uses_current_note_and_new_reports() -> None:
+def test_lead_next_wave_uses_current_note_and_uncovered_reports() -> None:
     case = CaseIdentity.from_text(
         qid="de-current", language="de", question="Who founded the journal?"
     )
@@ -286,6 +286,8 @@ def test_lead_next_wave_uses_current_note_and_new_reports() -> None:
                     ],
                     "open_questions": ["Who founded the journal?"],
                     "uncertainties": [],
+                    "covered_assignment_ids": ["first-w1-1"],
+                    "initial_brief_reviewed": True,
                 },
             },
             {"action": "inspect_report", "inspect_assignment_id": "first-w1-1"},
@@ -301,11 +303,15 @@ def test_lead_next_wave_uses_current_note_and_new_reports() -> None:
             },
         ]
     )
+    diagnostics: list[tuple[str, dict[str, object]]] = []
     lead = LunaLeadBackend(
-        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+        cache=_lead_empty_cache(),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+        diagnostic_sink=lambda outcome, fields: diagnostics.append((outcome, fields)),
     )
 
-    assert lead.decide(case, initial, (first,), 10).action == "research"
+    assert lead.decide(case, initial, (first, second), 10).action == "research"
     assert lead.decide(case, initial, (first, second), 9).action == "finalize"
 
     next_input = json.loads(calls[1]["messages"][1]["content"])
@@ -327,6 +333,133 @@ def test_lead_next_wave_uses_current_note_and_new_reports() -> None:
         for report in inspected_input["reports"]
         for quote in report["quotes"]
     }
+    assert any(outcome == "note_accepted" for outcome, _fields in diagnostics)
+    assert any(outcome == "inspection_revealed" for outcome, _fields in diagnostics)
+
+
+def test_empty_research_note_does_not_hide_prior_evidence() -> None:
+    case = CaseIdentity.from_text(qid="de-empty-note", language="de", question="Who?")
+    initial = InitialReport(
+        case.qid, case.question_sha256, (), "Initial doubt", ("Who?",)
+    )
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a-w1-1",
+        wave_index=1,
+        quotes=(QuoteRecord("q-1", "d-1", "p-1", "A source fact", "fact"),),
+        candidates=("A",),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Find the identity",
+        searches_used=1,
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {"assignment_id": "b", "objective": "Verify candidate identity"}
+                ],
+                "unresolved_gaps": ["Identity unresolved"],
+                "research_note": {"findings": [], "open_questions": []},
+            },
+            {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    assert lead.decide(case, initial, (report,), 10).action == "research"
+    lead.decide(case, initial, (report,), 9)
+
+    next_input = json.loads(calls[1]["messages"][1]["content"])
+    assert next_input["initial_unresolved_needs"] == ["Who?"]
+    assert [item["assignment_id"] for item in next_input["reports"]] == ["a-w1-1"]
+
+
+def test_lead_can_reopen_archived_analysis_when_all_quotes_are_in_note() -> None:
+    case = CaseIdentity.from_text(qid="de-archive", language="de", question="Who?")
+    initial = InitialReport(case.qid, case.question_sha256, (), "")
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a-w1-1",
+        wave_index=1,
+        quotes=(QuoteRecord("q-1", "d-1", "p-1", "A source fact", "fact"),),
+        candidates=("Candidate A",),
+        contradictions=("A different source conflicts",),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Check the conflict",
+        searches_used=1,
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {"assignment_id": "b", "objective": "Verify the conflicting source"}
+                ],
+                "unresolved_gaps": ["Check conflict"],
+                "research_note": {
+                    "findings": [{"statement": "A source fact", "quote_ids": ["q-1"]}],
+                    "open_questions": ["Check conflict"],
+                    "covered_assignment_ids": ["a-w1-1"],
+                },
+            },
+            {"action": "inspect_report", "inspect_assignment_id": "a-w1-1"},
+            {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    lead.decide(case, initial, (report,), 10)
+    lead.decide(case, initial, (report,), 9)
+
+    archived = json.loads(calls[1]["messages"][1]["content"])
+    assert archived["report_catalog"][0]["unseen_quote_count"] == 0
+    inspected = json.loads(calls[2]["messages"][1]["content"])
+    assert inspected["reports"][0]["candidates"] == ["Candidate A"]
+    assert inspected["reports"][0]["contradictions"] == [
+        "A different source conflicts"
+    ]
+
+
+def test_supported_finalization_at_search_limit_keeps_supported_basis() -> None:
+    case = CaseIdentity.from_text(qid="de-last", language="de", question="Who?")
+    initial = InitialReport(
+        case.qid,
+        case.question_sha256,
+        (QuoteRecord("q-1", "d-1", "p-1", "Ada founded it", "founder"),),
+        "Founder located",
+    )
+    provider, _calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "stop_basis": "supported",
+                "selected_candidate": "Ada",
+                "support_quote_ids": ["q-1"],
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (), 0)
+
+    assert decision.stop_basis == "supported"
+    assert decision.support_quote_ids == ("q-1",)
 
 
 def test_lead_rejects_inspection_of_unknown_report() -> None:
@@ -1311,6 +1444,65 @@ def test_structured_calls_pin_provider_and_reject_unpinned_provenance() -> None:
     assert requests[0]["provider"] == STRUCTURED_PROVIDER_OPTIONS
     assert result.payload == {"ok": False}
     assert result.validation_failed is True
+
+
+def test_malformed_cached_structured_payload_is_evicted_and_recomputed() -> None:
+    class Store:
+        namespace = "test"
+
+        def __init__(self) -> None:
+            self.evicted: list[str] = []
+
+        def evict_local(self, key: str) -> None:
+            self.evicted.append(key)
+
+    class Cache:
+        namespace = "test"
+
+        def __init__(self) -> None:
+            self.store = Store()
+
+        def read(self, _identity: object, _type: object) -> _StructuredCacheRecord:
+            return _StructuredCacheRecord(
+                schema="mast-thin-controller-structured-v1",
+                request_sha256="a" * 64,
+                model_requested="openai/gpt-5.6-luna-20260709",
+                model_returned="openai/gpt-5.6-luna-20260709",
+                provider="OpenAI",
+                usage={"cost": 0.0},
+                latency_seconds=0.0,
+                content="not JSON",
+            )
+
+        def write_deferred(self, *_args: object) -> None:
+            pass
+
+    calls = 0
+
+    def provider(_body: object) -> tuple[dict[str, object], float]:
+        nonlocal calls
+        calls += 1
+        return {
+            "model": "openai/gpt-5.6-luna-20260709",
+            "provider": "OpenAI",
+            "usage": {"cost": 0.000001},
+            "choices": [{"message": {"content": '{"ok": true}'}}],
+        }, 0.01
+
+    cache = Cache()
+    result = _structured_call(
+        {"messages": [{"role": "user", "content": "test"}], "max_tokens": 10},
+        cache=cache,  # type: ignore[arg-type]
+        budget=CostBudget(1.0),
+        response_type=dict[str, object],
+        fallback={},
+        provider_call=provider,
+    )
+
+    assert result.payload == {"ok": True}
+    assert result.cache_hit is False
+    assert calls == 1
+    assert len(cache.store.evicted) == 1
 
 
 @pytest.mark.parametrize("payload_type", (_LeadPayload, _FinalPayload))
