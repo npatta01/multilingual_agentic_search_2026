@@ -7,10 +7,13 @@ not a claim of benchmark improvement.
 
 ## Frozen comparison
 
-- Current branch: `codex/agentic-on-main`, based on `e590cd9`; final patch revision
-  and config hash to be recorded before the live batch.
+- Current branch: `codex/agentic-on-main`, based on `e590cd9`; the first live
+  batch ran at commit `3baa12e` with config SHA-256
+  `9f55625d8c91642a1e79586d9a09d5e93337b2c0e0f13794d91ea54cd757c909`.
 - Retrieval endpoint: existing HTTP load-balanced RunPod endpoint
-  `0qwhxnc618yehd`, pinned image digest in `configs/thin-controller.yaml`.
+  `0qwhxnc618yehd` was attempted but remained at zero workers. The live batch
+  used existing endpoint `dna8elgxndzu6n` in EU-NL-1 with the same pinned
+  image digest, `gcr.io/np-public-training/mast-retrieval-serverless@sha256:e99196a5e439158c9ad5944ae9870d4de8b992517ad8ecfcde9903d9332868b7`.
 - Inputs: previously consumed, non-holdout case files in the earlier worktree's
   ignored `decrypted-queries/thin-batch-20260923/` directory.
 - Cases, in frozen order: `ru-10`, `hi-354`, `ar-684`, `de-58`, `bn-679`,
@@ -22,7 +25,7 @@ not a claim of benchmark improvement.
   found during inspection. The prior $20 user-authorized test budget covers
   model plus infrastructure; check live billing before any extension.
 - Ignored local traces and provider responses:
-  `artifacts/private/runs/agentic-prompt-led-six-20260923/`.
+  `artifacts/private/runs/agentic-prompt-led-six-eunl1-20260923/`.
 - Compare the three cases with saved prior traces where the inputs and backend
   are comparable. This is not a fully paired six-case experiment; do not claim
   causal answer-quality improvement from the historical comparison.
@@ -49,4 +52,37 @@ an improvement. Verify endpoint worker count returns to zero after the batch.
 
 ## Status
 
-Offline preflight complete. Live batch not yet started.
+The EU-NL-1 batch completed four cases; the fifth reached the 30-minute
+supervisor deadline, which stopped the stage before `de-1110`. The CA endpoint
+attempt never made a search/read/model call. Both endpoints had min=0, max=1
+and zero workers after teardown; no batch process remained.
+
+| Case | Outcome | Searches / waves / reads | Model calls | Measured model cost | Elapsed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `ru-10` | Supported answer, initial search only | 1 / 0 / 1 | 2 | $0.0024 | 157 s, including 141 s cold start |
+| `hi-354` | Correct historical answer, but costly follow-up | 19 / 2 / 18 | 101 | $0.7128 | 1,547 s |
+| `ar-684` | Historical title recovered with stated uncertainty | 12 / 2 / 11 | 62 | $0.4181 | 646 s |
+| `de-58` | Direct initial-search answer | 1 / 0 / 1 | 2 | $0.0020 | 14 s |
+| `bn-679` | Supervisor interrupted research; no final answer | 34 searches; 3 complete waves and a fourth in progress | 178 completed | $0.6986 reported before interruption | 1,800 s |
+| `de-1110` | Not started after the failed case | — | — | $0 | — |
+
+Reported model charges across the five attempted EU cases total $1.8339;
+`bn-679` may have additional unpriced in-flight work. GPU infrastructure
+charges are not established by these artifacts. The first CA attempt's $1.50
+supervisor reservation is not a measured model charge.
+
+The lead's saved `bn-679` decisions repeatedly chose research on the same
+unresolved evidence link, rather than being overruled by the host. The trace
+shows 32 completed document-reader operations, approximately 997 cumulative
+reader seconds, and one reader call interrupted at the hard deadline. For
+`hi-354`, 17 document-reader operations consumed approximately 1,031 cumulative
+seconds; a single full-document model call took 442 seconds. The OpenRouter
+HTTP timeout is an inactivity timeout, so the configured RunPod request
+deadline does not bound that model-call wall time.
+
+Next gate: prompt the lead to try a materially different path or finalize with
+uncertainty, and reserve controller time for best-effort finalization before the
+supervisor's 30-minute hard stop. Verify this offline with retained-evidence
+tests, then run a small mixed follow-up under the existing aggregate test
+budget. This time boundary is checked between controller/tool operations; it
+cannot interrupt a single long provider call.

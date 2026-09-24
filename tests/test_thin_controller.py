@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 import pytest
 
+import mast_retrieval.thin_controller as thin_controller
 from mast_retrieval.thin_controller import (
     CandidateAssessment,
     CaseIdentity,
@@ -634,6 +635,81 @@ def test_search_ceiling_still_calls_finalizer_with_best_effort_reports() -> None
     assert result.searches == 3
     assert result.stop_reason == "max_total_searches"
     assert harness.finalizer.calls == 1
+    assert harness.finalizer.received_reports == result.reports
+    assert result.answer.answer
+
+
+def test_research_deadline_finalizes_initial_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(thin_controller, "monotonic", lambda: clock[0])
+
+    class SlowInitialReader(RecordingReaderBackend):
+        def read_initial(
+            self, case: CaseIdentity, result: SearchResult
+        ) -> InitialReport:
+            report = super().read_initial(case, result)
+            clock[0] = 2.0
+            return report
+
+    case = CaseIdentity.from_text(
+        qid="ru-10", language="russian", question="где родился музыкант?"
+    )
+    reader = SlowInitialReader(initial_report(case, quote="birthplace is Mbem"))
+    harness = make_harness(
+        limits=ControllerLimits(max_research_seconds=1.0),
+        lead=AlwaysResearchLead(),
+        reader=reader,
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "research_time_exhausted"
+    assert result.searches == 1
+    assert result.waves == 0
+    assert len(result.initial_report.quotes) == 1
+    assert harness.finalizer.stop_reasons == ["research_time_exhausted"]
+    assert result.answer.answer
+
+
+def test_research_deadline_retains_partial_worker_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr(thin_controller, "monotonic", lambda: clock[0])
+
+    class SlowDocumentReader(RecordingReaderBackend):
+        def read_document(
+            self,
+            case_identity: tuple[str, str],
+            result: SearchResult,
+            focused_question: str,
+        ) -> tuple[QuoteRecord, ...]:
+            quotes = super().read_document(case_identity, result, focused_question)
+            clock[0] = 2.0
+            return quotes
+
+    case = CaseIdentity.from_text(
+        qid="ru-10", language="russian", question="где родился музыкант?"
+    )
+    reader = SlowDocumentReader(initial_report(case, quote="birthplace is Mbem"))
+    harness = make_harness(
+        limits=ControllerLimits(max_research_seconds=1.0),
+        lead=AlwaysResearchLead(),
+        worker_queries={"wave-1": ("first query", "second query")},
+        worker_searches=2,
+        reader=reader,
+    )
+
+    result = harness.controller.run(harness.case)
+
+    assert result.stop_reason == "research_time_exhausted"
+    assert result.searches == 2
+    assert result.waves == 1
+    assert len(result.reports) == 1
+    assert len(result.reports[0].quotes) == 1
+    assert result.reports[0].queries_tried == ("first query",)
     assert harness.finalizer.received_reports == result.reports
     assert result.answer.answer
 

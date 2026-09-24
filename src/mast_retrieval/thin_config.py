@@ -46,6 +46,7 @@ class LimitSettings(_Settings):
     max_searches_per_assignment: int = Field(gt=0)
     max_total_reads: int = Field(gt=0)
     max_reads_per_assignment: int = Field(gt=0)
+    max_research_seconds: float | None = Field(default=None, gt=0)
 
     def controller_limits(self) -> ControllerLimits:
         return ControllerLimits(**self.model_dump())

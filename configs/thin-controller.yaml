@@ -21,6 +21,7 @@ limits:
   max_searches_per_assignment: 3
   max_total_reads: 160
   max_reads_per_assignment: 5
+  max_research_seconds: 1200
 retrieval:
   profile: interactive
   result_documents: 10

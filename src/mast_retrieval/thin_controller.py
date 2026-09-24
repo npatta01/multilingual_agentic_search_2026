@@ -11,6 +11,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from time import monotonic
 from typing import Literal, Protocol
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
@@ -54,6 +55,7 @@ class ControllerLimits:
     max_searches_per_assignment: int = 3
     max_total_reads: int = 160
     max_reads_per_assignment: int = 5
+    max_research_seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,6 +342,10 @@ class _ReadAllowanceExhausted(RuntimeError):
     """A worker used its host-reserved document-read allowance."""
 
 
+class _ResearchTimeExhausted(RuntimeError):
+    """A worker reached the host's research deadline."""
+
+
 class SearchBackend(Protocol):
     def search(self, case: CaseIdentity, event: SearchEvent) -> SearchResult: ...
 
@@ -404,6 +410,7 @@ class WorkerTools:
         read_usage: dict[str, int],
         read_cache: dict[tuple[object, ...], ReadEvidence],
         max_total_reads: int,
+        research_deadline: float | None = None,
         prior_read_outcomes: Sequence[DocumentReadOutcome] = (),
     ) -> None:
         self._search_backend = search
@@ -417,6 +424,7 @@ class WorkerTools:
         self._read_usage = read_usage
         self._read_cache = read_cache
         self._max_total_reads = max_total_reads
+        self._research_deadline = research_deadline
         self._results: list[SearchResult] = []
         self._queries: list[str] = []
         self._document_ids: list[str] = []
@@ -477,6 +485,11 @@ class WorkerTools:
         return tuple(latest.values())
 
     def search(self, query: str, purpose: str) -> SearchResult:
+        if (
+            self._research_deadline is not None
+            and monotonic() >= self._research_deadline
+        ):
+            raise _ResearchTimeExhausted("research time allowance exhausted")
         if self.searches_used >= self._max_searches:
             raise _SearchAllowanceExhausted("assignment search allowance exhausted")
         purpose = _bounded_purpose(purpose)
@@ -527,6 +540,11 @@ class WorkerTools:
         *,
         document_ids: Sequence[str] | None = None,
     ) -> tuple[QuoteRecord, ...]:
+        if (
+            self._research_deadline is not None
+            and monotonic() >= self._research_deadline
+        ):
+            raise _ResearchTimeExhausted("research time allowance exhausted")
         if result not in self._results:
             raise ValueError("worker read requested an unknown search result")
         if document_ids is not None:
@@ -718,6 +736,17 @@ class ThinResearchController:
             raise ValueError("max_total_reads must accommodate initial reader call")
         if self.limits.max_reads_per_assignment <= 0:
             raise ValueError("max_reads_per_assignment must be positive")
+        if (
+            self.limits.max_research_seconds is not None
+            and self.limits.max_research_seconds <= 0
+        ):
+            raise ValueError("max_research_seconds must be positive")
+
+        research_deadline = (
+            monotonic() + self.limits.max_research_seconds
+            if self.limits.max_research_seconds is not None
+            else None
+        )
 
         read_usage = {
             "total_reads": 0,
@@ -787,6 +816,9 @@ class ThinResearchController:
         interruption_codes: list[str] = []
 
         while stop_reason is None:
+            if research_deadline is not None and monotonic() >= research_deadline:
+                stop_reason = "research_time_exhausted"
+                break
             if searches >= self.limits.max_total_searches:
                 stop_reason = "max_total_searches"
                 break
@@ -856,6 +888,9 @@ class ThinResearchController:
                 self.researchers_per_wave, self.limits.max_workers_per_wave
             )
             for assignment in tuple(assignments)[:dispatch_limit]:
+                if research_deadline is not None and monotonic() >= research_deadline:
+                    stop_reason = "research_time_exhausted"
+                    break
                 if assignment.assignment_id in seen_assignment_ids:
                     raise ValueError("assignment ID must be globally unique")
                 # Mark IDs only as they are actually dispatched.  Lead output
@@ -880,6 +915,7 @@ class ThinResearchController:
                     read_usage=read_usage,
                     read_cache=read_cache,
                     max_total_reads=self.limits.max_total_reads,
+                    research_deadline=research_deadline,
                     prior_read_outcomes=tuple(
                         outcome
                         for prior_report in reports
@@ -893,6 +929,7 @@ class ThinResearchController:
                 except (
                     _SearchAllowanceExhausted,
                     _ReadAllowanceExhausted,
+                    _ResearchTimeExhausted,
                     ExpectedResearchInterruption,
                     ResearchActionRejected,
                 ) as exc:
@@ -900,6 +937,8 @@ class ThinResearchController:
                         stop_reason = "research_exhausted"
                     elif isinstance(exc, _ReadAllowanceExhausted):
                         stop_reason = "document_reads_exhausted"
+                    elif isinstance(exc, _ResearchTimeExhausted):
+                        stop_reason = "research_time_exhausted"
                     elif isinstance(exc, ExpectedResearchInterruption):
                         interruption_codes.append(exc.reason_code)
                         # A malformed reader response is local to this
