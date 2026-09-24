@@ -1,7 +1,7 @@
 # Lead evidence handoff correction
 
-Status: active PR experiment; offline verification only. No new paid model or
-RunPod request was made for this change.
+Status: active PR experiment; offline behavior verified, live answer quality
+unverified because the bounded RunPod attempt never reached a query.
 
 ## Decision
 
@@ -52,3 +52,21 @@ search through researcher-selected evidence, lead decision, and final answer.
 The endpoint-ready deadline is reduced from 30 to five minutes so a throttled
 worker yields an explicit startup failure instead of consuming a case's entire
 supervisor window. It does not alter search or reasoning behavior after ready.
+
+## Bounded live attempt, 2026-09-24
+
+The planned order was `ar-684` then `bn-679` on the existing EU-NL-1 HTTP
+load-balanced serverless endpoint, with a $1.50 model cap per case, a $3 total
+model cap, and a 45-minute stage ceiling. `ar-684` failed the endpoint-ready
+stage after 300.137 seconds. The trace records no model operations, search, or
+read. `bn-679` did not start. The batch supervisor reported a $1.50 case
+charge, but that is a budget reservation for an incomplete case, not measured
+provider spend. Any RunPod startup billing must be checked separately. On
+exit the endpoint had workersMin=0, workersMax=1, zero workers in every health
+state, and zero queued or running jobs. No further capacity retries were made.
+
+This attempt validates the startup fail-fast path and scale-to-zero teardown,
+not researcher quote selection or answer quality. The next meaningful live
+comparison needs a ready retrieval worker and should inspect selected quote
+IDs, omitted relevant evidence, lead decisions, final answer, and provider
+tokens on multiple difficult cases before merging this behavior.
