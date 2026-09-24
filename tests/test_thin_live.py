@@ -337,7 +337,21 @@ def test_lead_next_wave_uses_current_note_and_uncovered_reports() -> None:
     assert any(outcome == "inspection_revealed" for outcome, _fields in diagnostics)
 
 
-def test_empty_research_note_does_not_hide_prior_evidence() -> None:
+@pytest.mark.parametrize(
+    "note",
+    [
+        {"findings": [], "open_questions": []},
+        {
+            "open_questions": ["   "],
+            "uncertainties": ["\t"],
+            "initial_brief_reviewed": True,
+        },
+        {"open_questions": ["x" * 17000], "initial_brief_reviewed": True},
+    ],
+)
+def test_empty_research_note_does_not_hide_prior_evidence(
+    note: dict[str, object],
+) -> None:
     case = CaseIdentity.from_text(qid="de-empty-note", language="de", question="Who?")
     initial = InitialReport(
         case.qid, case.question_sha256, (), "Initial doubt", ("Who?",)
@@ -365,7 +379,7 @@ def test_empty_research_note_does_not_hide_prior_evidence() -> None:
                     {"assignment_id": "b", "objective": "Verify candidate identity"}
                 ],
                 "unresolved_gaps": ["Identity unresolved"],
-                "research_note": {"findings": [], "open_questions": []},
+                "research_note": note,
             },
             {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
         ]
@@ -380,6 +394,120 @@ def test_empty_research_note_does_not_hide_prior_evidence() -> None:
     next_input = json.loads(calls[1]["messages"][1]["content"])
     assert next_input["initial_unresolved_needs"] == ["Who?"]
     assert [item["assignment_id"] for item in next_input["reports"]] == ["a-w1-1"]
+
+
+def test_lead_keeps_valid_note_findings_when_one_quote_id_is_mistyped() -> None:
+    case = CaseIdentity.from_text(qid="de-note-typo", language="de", question="Who?")
+    initial = InitialReport(
+        case.qid, case.question_sha256, (), "Initial doubt", ("Who?",)
+    )
+    reports = tuple(
+        ResearchReport(
+            qid=case.qid,
+            case_question_sha256=case.question_sha256,
+            assignment_id=f"report-{index}",
+            wave_index=1,
+            quotes=(QuoteRecord(f"q-{index}", f"d-{index}", "p-1", "Fact", "fact"),),
+            candidates=(),
+            contradictions=(),
+            assumptions=(),
+            uncertainty=(),
+            queries_tried=(),
+            document_ids=(),
+            remaining_gap="Find answer",
+            searches_used=1,
+        )
+        for index in (1, 2)
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {"assignment_id": "next", "objective": "Check the remaining clue"}
+                ],
+                "unresolved_gaps": ["One clue remains"],
+                "research_note": {
+                    "findings": [
+                        {"statement": "First fact", "quote_ids": ["q-1"]},
+                        {"statement": "Second fact", "quote_ids": ["q-2-typo"]},
+                    ],
+                    "open_questions": ["Who?"],
+                    "covered_assignment_ids": ["report-1", "report-2"],
+                    "initial_brief_reviewed": True,
+                },
+            },
+            {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
+        ]
+    )
+    diagnostics: list[tuple[str, dict[str, object]]] = []
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+        diagnostic_sink=lambda outcome, fields: diagnostics.append((outcome, fields)),
+    )
+
+    assert lead.decide(case, initial, reports, 10).action == "research"
+    lead.decide(case, initial, reports, 9)
+
+    next_input = json.loads(calls[1]["messages"][1]["content"])
+    assert next_input["current_research_note"]["findings"] == [
+        {"statement": "First fact", "quote_ids": ["q-1"]}
+    ]
+    assert next_input["current_research_note"]["covered_assignment_ids"] == ["report-1"]
+    assert next_input["initial_unresolved_needs"] == ["Who?"]
+    assert [item["assignment_id"] for item in next_input["reports"]] == ["report-2"]
+    assert any(outcome == "note_sanitized" for outcome, _fields in diagnostics)
+    assert any(outcome == "note_accepted" for outcome, _fields in diagnostics)
+
+
+def test_dropped_note_coverage_keeps_initial_brief_visible() -> None:
+    case = CaseIdentity.from_text(qid="de-coverage", language="de", question="Who?")
+    initial = InitialReport(case.qid, case.question_sha256, (), "Initial", ("Who?",))
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="report-1",
+        wave_index=1,
+        quotes=(QuoteRecord("q-1", "d-1", "p-1", "Fact", "fact"),),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Find answer",
+        searches_used=1,
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "research",
+                "assignments": [
+                    {"assignment_id": "next", "objective": "Check the remaining clue"}
+                ],
+                "unresolved_gaps": ["One clue remains"],
+                "research_note": {
+                    "findings": [{"statement": "Fact", "quote_ids": ["q-1"]}],
+                    "open_questions": ["Who?"],
+                    "covered_assignment_ids": ["unknown-report"],
+                    "initial_brief_reviewed": True,
+                },
+            },
+            {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    assert lead.decide(case, initial, (report,), 10).action == "research"
+    lead.decide(case, initial, (report,), 9)
+    next_input = json.loads(calls[1]["messages"][1]["content"])
+    assert next_input["initial_unresolved_needs"] == ["Who?"]
+    assert next_input["current_research_note"]["initial_brief_reviewed"] is False
+    assert [item["assignment_id"] for item in next_input["reports"]] == ["report-1"]
 
 
 def test_lead_can_reopen_archived_analysis_when_all_quotes_are_in_note() -> None:

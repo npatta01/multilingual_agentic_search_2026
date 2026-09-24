@@ -27,6 +27,7 @@ class ModelSettings(_Settings):
     reader_max_tokens: int = Field(gt=0)
     reader_max_source_bytes: int = Field(gt=0)
     worker_max_tokens: int = Field(gt=0)
+    lead_max_tokens: int = Field(gt=0)
     finalizer_max_tokens: int = Field(gt=0)
     lead_reasoning: Literal["low", "medium", "high"]
     worker_reasoning: Literal["low", "medium", "high"]
@@ -54,6 +55,7 @@ class LimitSettings(_Settings):
 
 class ContextSettings(_Settings):
     lead_quotes_per_report: int = Field(default=8, gt=0)
+    max_lead_note_chars: int = Field(default=16384, gt=0)
 
 
 class RetrievalSettings(_Settings):

@@ -10,6 +10,7 @@ model:
   reader_max_tokens: 65536
   reader_max_source_bytes: 800000
   worker_max_tokens: 4096
+  lead_max_tokens: 8192
   finalizer_max_tokens: 8192
   lead_reasoning: high
   worker_reasoning: medium
@@ -24,6 +25,7 @@ limits:
   max_research_seconds: 1200
 context:
   lead_quotes_per_report: 8
+  max_lead_note_chars: 16384
 retrieval:
   profile: interactive
   result_documents: 10

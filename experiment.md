@@ -49,8 +49,12 @@ estimate. The final holdout remains unopened.
   demand without another search or read. Full evidence remains available to
   finalization. Saved
   hard-case replay reduced lead packet characters by 59.6–69.5%; answer quality
-  under this change is not yet live-validated. See the
-  [handoff record](reports/experiments/2026-09-24-lead-evidence-handoff.md).
+  under this change is not yet live-validated. A two-turn live lead replay now
+  confirms that a source-linked note survives to the next turn while uncovered
+  reports remain active; the exact repeat made zero provider calls. Two full
+  canaries could not start because RunPod allocated no GPU worker. See the
+  [handoff record](reports/experiments/2026-09-24-lead-evidence-handoff.md)
+  and [live replay](reports/experiments/2026-09-24-lead-handoff-live-replay.md).
 
 - The serverless interactive retrieval contract is now passage-first: retrieve
   128 dense passages and up to 32 positive-scoring BM25 passages, deduplicate

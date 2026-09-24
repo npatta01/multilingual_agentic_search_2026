@@ -1095,9 +1095,14 @@ class OpenRouterLeadBackend(LeadBackend):
                         "validated quote records. Update research_note on each "
                         "decision: retain source-linked findings, replace resolved "
                         "doubts with findings, and keep only still-open questions and "
-                        "uncertainties. Each finding needs visible quote IDs. Mark "
-                        "covered_assignment_ids only for reports faithfully captured "
-                        "by this note. Set initial_brief_reviewed only after its "
+                        "uncertainties. Each finding needs visible quote IDs. "
+                        "Copy quote IDs exactly; omit a finding rather than use an "
+                        "uncertain quote ID. Mark covered_assignment_ids only for "
+                        "reports faithfully captured "
+                        "by this note: for every covered report containing quotes, "
+                        "at least one finding must cite a quote from that report. "
+                        "Otherwise leave that report active. Set "
+                        "initial_brief_reviewed only after its "
                         "unresolved needs are resolved or carried into open_questions. "
                         "Older reports are archived in report_catalog and can be "
                         "inspected, including their historical analysis. "
@@ -1150,7 +1155,7 @@ class OpenRouterLeadBackend(LeadBackend):
                 },
             ],
             "response_format": _schema(_LeadPayload, "mast_thin_lead_decision"),
-            "max_tokens": WORKER_MAX_TOKENS,
+            "max_tokens": THIN_CONFIG.model.lead_max_tokens,
             "reasoning": {"effort": THIN_CONFIG.model.lead_reasoning},
         }
         fallback = _LeadPayload("finalize")
@@ -1286,41 +1291,77 @@ class OpenRouterLeadBackend(LeadBackend):
             if note is None:
                 self._emit_diagnostic("note_rejected", reason="absent")
                 return
-            if not (note.findings or note.open_questions or note.uncertainties):
-                self._emit_diagnostic("note_rejected", reason="empty")
-                return
-            if any(
-                not finding.statement.strip()
-                or not finding.quote_ids
-                or any(
-                    quote_id not in accepted_quote_ids
-                    for quote_id in finding.quote_ids
-                )
-                for finding in note.findings
+            if len(json.dumps(msgspec.to_builtins(note), ensure_ascii=False)) > (
+                THIN_CONFIG.context.max_lead_note_chars
             ):
-                self._emit_diagnostic("note_rejected", reason="ungrounded_finding")
+                self._emit_diagnostic("note_rejected", reason="oversized")
                 return
             reports_by_id = {report.assignment_id: report for report in reports}
-            covered_ids = set(note.covered_assignment_ids)
-            if (
-                len(covered_ids) != len(note.covered_assignment_ids)
-                or not covered_ids <= reports_by_id.keys()
-            ):
-                self._emit_diagnostic("note_rejected", reason="invalid_coverage_ids")
-                return
+            findings = tuple(
+                _LeadFinding(
+                    statement=finding.statement.strip(),
+                    quote_ids=tuple(dict.fromkeys(finding.quote_ids)),
+                )
+                for finding in note.findings
+                if finding.statement.strip()
+                and finding.quote_ids
+                and all(
+                    quote_id in accepted_quote_ids for quote_id in finding.quote_ids
+                )
+            )
             note_ids = {
                 quote_id
-                for finding in note.findings
+                for finding in findings
                 for quote_id in finding.quote_ids
             }
-            if any(
-                report.quotes
-                and not any(quote.quote_id in note_ids for quote in report.quotes)
-                for report_id, report in reports_by_id.items()
-                if report_id in covered_ids
-            ):
-                self._emit_diagnostic("note_rejected", reason="coverage_without_quote")
+            covered_ids = {
+                report_id
+                for report_id in note.covered_assignment_ids
+                if report_id in reports_by_id
+                and (
+                    reports_by_id[report_id].quotes
+                    and any(
+                        quote.quote_id in note_ids
+                        for quote in reports_by_id[report_id].quotes
+                    )
+                )
+            }
+            dropped_findings = len(note.findings) - len(findings)
+            dropped_coverage = len(note.covered_assignment_ids) - len(covered_ids)
+            open_questions = tuple(
+                dict.fromkeys(
+                    text.strip() for text in note.open_questions if text.strip()
+                )
+            )
+            uncertainties = tuple(
+                dict.fromkeys(
+                    text.strip() for text in note.uncertainties if text.strip()
+                )
+            )
+            if dropped_findings or dropped_coverage:
+                self._emit_diagnostic(
+                    "note_sanitized",
+                    dropped_findings=dropped_findings,
+                    dropped_coverage=dropped_coverage,
+                )
+            if not (findings or open_questions or uncertainties):
+                self._emit_diagnostic(
+                    "note_rejected", reason="empty_after_sanitization"
+                )
                 return
+            note = _LeadNote(
+                findings=findings,
+                open_questions=open_questions,
+                uncertainties=uncertainties,
+                covered_assignment_ids=tuple(sorted(covered_ids)),
+                initial_brief_reviewed=(
+                    note.initial_brief_reviewed
+                    and dropped_findings == 0
+                    and dropped_coverage == 0
+                    and len(open_questions) == len(note.open_questions)
+                    and len(uncertainties) == len(note.uncertainties)
+                ),
+            )
             self._research_note_by_case[case_key] = note
             self._noted_reports_by_case[case_key] = covered_ids
             inspected_reports.clear()
