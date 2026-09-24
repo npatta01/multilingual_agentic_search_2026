@@ -96,6 +96,173 @@ def _lead_provider(
     return provider, calls
 
 
+def test_lead_receives_researcher_selected_evidence_while_finalizer_keeps_all() -> None:
+    case = CaseIdentity.from_text(qid="de-brief", language="de", question="Frage")
+    initial = InitialReport(case.qid, case.question_sha256, (), "No initial fact.")
+    quotes = tuple(
+        QuoteRecord(f"q-{index}", f"d-{index}", "p-1", f"fact {index}", "fact")
+        for index in range(20)
+    )
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a",
+        wave_index=1,
+        quotes=quotes,
+        candidates=("candidate",),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="",
+        searches_used=1,
+        lead_quote_ids=("q-19", "q-3"),
+        candidate_assessments=(
+            CandidateAssessment(
+                "candidate",
+                support_quote_ids=("q-19", "q-8"),
+                rationale="Only q-19 is selected for lead review.",
+            ),
+        ),
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "assignments": [],
+                "unresolved_gaps": [],
+                "stop_basis": "supported",
+                "selected_candidate": "candidate",
+                "support_quote_ids": ["q-19"],
+                "conflict_quote_ids": [],
+                "comparison_rationale": "The selected quote supports it.",
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (report,), 10)
+
+    assert decision.support_quote_ids == ("q-19",)
+    lead_input = json.loads(calls[0]["messages"][1]["content"])
+    assert [item["quote_id"] for item in lead_input["reports"][0]["quotes"]] == [
+        "q-19",
+        "q-3",
+    ]
+    assert lead_input["reports"][0]["retained_quote_count"] == 20
+    assessment = lead_input["reports"][0]["candidate_assessments"][0]
+    assert assessment["support_quote_ids"] == ["q-19"]
+
+    final_provider, final_calls = _lead_provider(
+        [
+            {
+                "answer": "candidate",
+                "citation_ids": ["q-19"],
+                "uncertainty": "",
+                "language": "en",
+            }
+        ]
+    )
+    finalizer = LunaFinalizerBackend(
+        cache=_lead_empty_cache(),
+        budget=CostBudget(1.0),
+        provider_call=final_provider,
+    )
+    finalizer.finalize(case, initial, (report,), "lead_finalized", decision)
+    final_input = json.loads(final_calls[0]["messages"][1]["content"])
+    assert len(final_input["reports"][0]["quotes"]) == 20
+
+
+def test_researcher_selects_decisive_quote_ids_for_lead() -> None:
+    case = CaseIdentity.from_text(qid="de-brief", language="de", question="Frage")
+    quotes = (
+        QuoteRecord("q-1", "d-1", "p-1", "background", "background"),
+        QuoteRecord("q-2", "d-2", "p-1", "answer", "direct answer"),
+    )
+
+    class Tools:
+        searches_remaining = 0
+        queries_tried: tuple[str, ...] = ()
+
+        def __init__(self, available_quotes: tuple[QuoteRecord, ...]) -> None:
+            self.quotes = available_quotes
+
+    provider, calls = _lead_provider(
+        [
+            {
+                "candidates": ["candidate"],
+                "contradictions": [],
+                "assumptions": [],
+                "uncertainty": [],
+                "remaining_gap": "",
+                "candidate_assessments": [],
+                "lead_quote_ids": ["q-2"],
+            }
+        ]
+    )
+    researcher = LunaResearcherBackend(
+        case=case,
+        cache=_lead_empty_cache(),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+    )
+
+    report = researcher.research(
+        (case.qid, case.question_sha256),
+        ResearchAssignment("a", 1, "Find answer", ()),
+        Tools(quotes),  # type: ignore[arg-type]
+    )
+
+    assert report.lead_quote_ids == ("q-2",)
+    assert len(calls) == 1
+
+
+def test_lead_respects_researcher_decision_that_no_quote_is_relevant() -> None:
+    case = CaseIdentity.from_text(qid="de-empty", language="de", question="Frage")
+    initial = InitialReport(case.qid, case.question_sha256, (), "No initial fact.")
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a",
+        wave_index=1,
+        quotes=(QuoteRecord("q-1", "d-1", "p-1", "background", "background"),),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=("No relevant answer evidence.",),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Answer evidence missing.",
+        searches_used=1,
+        lead_quote_ids=(),
+    )
+    provider, calls = _lead_provider(
+        [
+            {
+                "action": "finalize",
+                "assignments": [],
+                "unresolved_gaps": ["Answer evidence missing."],
+                "stop_basis": "best_effort_no_promising_search",
+                "selected_candidate": "",
+                "support_quote_ids": [],
+                "conflict_quote_ids": [],
+                "comparison_rationale": "",
+            }
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    lead.decide(case, initial, (report,), 10)
+
+    lead_input = json.loads(calls[0]["messages"][1]["content"])
+    assert lead_input["reports"][0]["quotes"] == []
+
+
 def test_researcher_respects_a_clipped_host_search_allowance() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 

@@ -165,6 +165,7 @@ class ResearchReport:
     searches_used: int
     reads_used: int = 0
     quote_refs: tuple[str, ...] = ()
+    lead_quote_ids: tuple[str, ...] | None = None
     candidate_assessments: tuple[CandidateAssessment, ...] = ()
     read_outcomes: tuple[DocumentReadOutcome, ...] = ()
 
@@ -288,6 +289,9 @@ def sanitized_run_record(run: ThinRun) -> dict[str, object]:
         "worker_read_invocations": run.worker_read_invocations,
         "read_cache_hits": run.read_cache_hits,
         "waves": run.waves,
+        "lead_quote_counts": [
+            len(report.lead_quote_ids or ()) for report in run.reports
+        ],
         "stop_reason": run.stop_reason,
         "interruption_codes": list(run.interruption_codes),
         "wave_new_candidate_evidence": list(run.wave_new_candidate_evidence),
@@ -1399,6 +1403,10 @@ def _validate_research_report(
             raise ValueError("research report quote reference is not accepted evidence")
     accepted_quote_ids = set(seen_quote_ids)
     accepted_quote_ids.update(report.quote_refs)
+    if any(
+        quote_id not in accepted_quote_ids for quote_id in (report.lead_quote_ids or ())
+    ):
+        raise ValueError("lead evidence selection refers to unknown evidence")
     for assessment in report.candidate_assessments:
         if not isinstance(assessment, CandidateAssessment):
             raise ValueError("research report contains an invalid candidate assessment")

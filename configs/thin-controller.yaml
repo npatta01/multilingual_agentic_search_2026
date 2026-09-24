@@ -22,6 +22,8 @@ limits:
   max_total_reads: 160
   max_reads_per_assignment: 5
   max_research_seconds: 1200
+context:
+  lead_quotes_per_report: 8
 retrieval:
   profile: interactive
   result_documents: 10

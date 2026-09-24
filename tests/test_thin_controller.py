@@ -1581,6 +1581,24 @@ def test_assignment_context_must_be_accepted_evidence_before_research() -> None:
     assert harness.researcher.assignment_ids == []
 
 
+def test_lead_evidence_selection_must_reference_validated_quotes() -> None:
+    harness = make_harness()
+    original_research = harness.researcher.research
+
+    def research_with_invalid_selection(
+        case_identity: tuple[str, str],
+        assignment: ResearchAssignment,
+        tools: WorkerTools,
+    ) -> ResearchReport:
+        report = original_research(case_identity, assignment, tools)
+        return replace(report, lead_quote_ids=("unvalidated-quote",))
+
+    harness.researcher.research = research_with_invalid_selection  # type: ignore[method-assign]
+
+    with pytest.raises(ValueError, match="lead evidence selection"):
+        harness.controller.run(harness.case)
+
+
 def test_assignment_objective_cannot_copy_original_question() -> None:
     harness = make_harness()
     assignment = ResearchAssignment("a", 1, harness.case.question, ())

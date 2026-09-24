@@ -43,6 +43,13 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- The agentic lead-handoff correction is an offline-verified PR experiment.
+  Researcher synthesis now selects a small set of decisive validated quotes
+  for the lead while full evidence remains available to finalization. Saved
+  hard-case replay reduced lead packet characters by 59.6–69.5%; answer quality
+  under this change is not yet live-validated. See the
+  [handoff record](reports/experiments/2026-09-24-lead-evidence-handoff.md).
+
 - The serverless interactive retrieval contract is now passage-first: retrieve
   128 dense passages and up to 32 positive-scoring BM25 passages, deduplicate
   exact passage IDs, rerank the complete remaining union with Qwen, then group

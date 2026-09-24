@@ -770,6 +770,7 @@ class _ResearchSynthesisPayload(
     uncertainty: tuple[str, ...] = ()
     remaining_gap: str = ""
     candidate_assessments: tuple[_CandidateAssessmentPayload, ...] = ()
+    lead_quote_ids: tuple[str, ...] = ()
 
 
 class _FinalPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
@@ -879,24 +880,66 @@ class OpenRouterLeadBackend(LeadBackend):
         reports: tuple[ResearchReport, ...],
         remaining_searches: int,
     ) -> LeadDecision:
-        compact_reports = [
-            {
-                "assignment_id": report.assignment_id,
-                "wave_index": report.wave_index,
-                "quotes": _quote_payload(report.quotes),
-                "quote_refs": list(report.quote_refs),
-                "candidates": list(report.candidates)[:8],
-                "contradictions": list(report.contradictions)[:8],
-                "assumptions": list(report.assumptions)[:8],
-                "uncertainty": list(report.uncertainty)[:8],
-                "candidate_assessments": _assessment_payload(
-                    report.candidate_assessments
-                ),
-                "queries_tried": list(report.queries_tried),
-                "remaining_gap": report.remaining_gap[:500],
-            }
-            for report in reports
-        ]
+        accepted = {quote.quote_id: quote for quote in initial.quotes}
+        accepted.update(
+            {quote.quote_id: quote for report in reports for quote in report.quotes}
+        )
+        visible_quote_ids = {quote.quote_id for quote in initial.quotes}
+        compact_reports = []
+        for report in reports:
+            selected_ids = report.lead_quote_ids
+            if selected_ids is None and report.quotes:
+                # Older reports predate researcher-selected lead evidence.
+                selected_ids = tuple(
+                    dict.fromkeys(
+                        quote_id
+                        for assessment in report.candidate_assessments
+                        for quote_id in (
+                            *assessment.support_quote_ids,
+                            *assessment.conflict_quote_ids,
+                        )
+                        if quote_id in accepted
+                    )
+                ) or tuple(quote.quote_id for quote in report.quotes)
+            selected_ids = (selected_ids or ())[
+                : THIN_CONFIG.context.lead_quotes_per_report
+            ]
+            selected_quotes = [
+                accepted[quote_id]
+                for quote_id in selected_ids
+                if quote_id in accepted and quote_id not in visible_quote_ids
+            ]
+            visible_quote_ids.update(quote.quote_id for quote in selected_quotes)
+            compact_reports.append(
+                {
+                    "assignment_id": report.assignment_id,
+                    "wave_index": report.wave_index,
+                    "quotes": _quote_payload(selected_quotes),
+                    "retained_quote_count": len(report.quotes),
+                    "candidates": list(report.candidates)[:8],
+                    "contradictions": list(report.contradictions)[:8],
+                    "assumptions": list(report.assumptions)[:8],
+                    "uncertainty": list(report.uncertainty)[:8],
+                    "candidate_assessments": [
+                        {
+                            **item,
+                            "support_quote_ids": [
+                                quote_id
+                                for quote_id in item["support_quote_ids"]
+                                if quote_id in visible_quote_ids
+                            ],
+                            "conflict_quote_ids": [
+                                quote_id
+                                for quote_id in item["conflict_quote_ids"]
+                                if quote_id in visible_quote_ids
+                            ],
+                        }
+                        for item in _assessment_payload(report.candidate_assessments)
+                    ],
+                    "queries_tried": list(report.queries_tried),
+                    "remaining_gap": report.remaining_gap[:500],
+                }
+            )
         body = {
             "model": PINNED_MODEL,
             "messages": [
@@ -904,7 +947,9 @@ class OpenRouterLeadBackend(LeadBackend):
                     "role": "system",
                     "content": (
                         "Return compact JSON. Analyze the original question and "
-                        "validated quote reports only. Choose finalize or at most "
+                        "researcher summaries and selected validated quote records. "
+                        "The researchers retain additional quotes; their summaries "
+                        "are analysis, not source evidence. Choose finalize or at most "
                         "three bounded research assignments. Assignment objectives "
                         "must be concise and must not copy the original question. "
                         "Finalize when the requested answer is supported through every "
@@ -966,11 +1011,7 @@ class OpenRouterLeadBackend(LeadBackend):
         fallback = _LeadPayload("finalize")
         next_wave = max((report.wave_index for report in reports), default=0) + 1
 
-        accepted = {quote.quote_id: quote for quote in initial.quotes}
-        accepted.update(
-            {quote.quote_id: quote for report in reports for quote in report.quotes}
-        )
-        accepted_quote_ids = set(accepted)
+        accepted_quote_ids = visible_quote_ids
 
         def valid_assignment_objectives(payload: _LeadPayload) -> bool:
             return payload.action != "research" or all(
@@ -1578,8 +1619,14 @@ class OpenRouterResearcherBackend(ResearcherBackend):
                         "conflicting quote IDs, names missing identification links, "
                         "and explains the comparison. Distinguish what a source says "
                         "from whether it concerns the requested target. Return "
-                        "explicit "
-                        "uncertainty when the quotes do not resolve the assignment."
+                        "explicit uncertainty when the quotes do not resolve the "
+                        "assignment. Select up to "
+                        f"{THIN_CONFIG.context.lead_quotes_per_report} "
+                        "lead_quote_ids containing the decisive support or conflict "
+                        "for the assignment. The lead sees only those selected quote "
+                        "texts plus this synthesis; other validated quotes remain "
+                        "available to the finalizer. Select no IDs if none of the "
+                        "quotes materially informs the assignment."
                     ),
                 },
                 {
@@ -1630,6 +1677,20 @@ class OpenRouterResearcherBackend(ResearcherBackend):
         self.cache_hits += int(synthesis.cache_hit)
         self.cost_usd += synthesis.cost_usd
         known_quote_ids = {quote.quote_id for quote in synthesis_quotes}
+        selected_ids = tuple(dict.fromkeys(map(str, synthesis.payload.lead_quote_ids)))
+        invalid_lead_refs = any(
+            quote_id not in known_quote_ids for quote_id in selected_ids
+        )
+        selected_ids = tuple(
+            quote_id for quote_id in selected_ids if quote_id in known_quote_ids
+        )[: THIN_CONFIG.context.lead_quotes_per_report]
+        if synthesis.validation_failed and not selected_ids:
+            selected_ids = tuple(
+                quote.quote_id
+                for quote in synthesis_quotes[
+                    : THIN_CONFIG.context.lead_quotes_per_report
+                ]
+            )
         candidate_assessments: list[CandidateAssessment] = []
         invalid_assessment_refs = False
         for item in synthesis.payload.candidate_assessments[:8]:
@@ -1663,6 +1724,10 @@ class OpenRouterResearcherBackend(ResearcherBackend):
             synthesis_uncertainty.append(
                 "A candidate assessment referenced unknown evidence and was withheld."
             )
+        if invalid_lead_refs:
+            synthesis_uncertainty.append(
+                "Some selected lead evidence IDs were unknown and were withheld."
+            )
         return ResearchReport(
             qid=case_identity[0],
             case_question_sha256=case_identity[1],
@@ -1683,6 +1748,7 @@ class OpenRouterResearcherBackend(ResearcherBackend):
             document_ids=(),
             remaining_gap=str(synthesis.payload.remaining_gap)[:1000],
             searches_used=0,
+            lead_quote_ids=selected_ids,
             candidate_assessments=tuple(candidate_assessments),
         )
 

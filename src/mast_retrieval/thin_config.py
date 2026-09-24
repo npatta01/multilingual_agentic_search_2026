@@ -52,6 +52,10 @@ class LimitSettings(_Settings):
         return ControllerLimits(**self.model_dump())
 
 
+class ContextSettings(_Settings):
+    lead_quotes_per_report: int = Field(default=8, gt=0)
+
+
 class RetrievalSettings(_Settings):
     profile: str = Field(min_length=1)
     result_documents: int = Field(gt=0)
@@ -72,6 +76,7 @@ class RuntimeSettings(_Settings):
 class ThinConfig(_Settings):
     model: ModelSettings
     limits: LimitSettings
+    context: ContextSettings = Field(default_factory=ContextSettings)
     retrieval: RetrievalSettings
     runtime: RuntimeSettings
 
