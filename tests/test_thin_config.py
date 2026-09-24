@@ -19,6 +19,7 @@ def test_default_yaml_supplies_model_and_research_limits() -> None:
     assert config.context.lead_quotes_per_report == 8
     assert config.retrieval.max_read_documents == 3
     assert config.runtime.max_cost_usd == 6.0
+    assert config.runtime.startup_deadline_seconds == 300
     assert config.runtime.request_deadline_seconds == 420
 
 

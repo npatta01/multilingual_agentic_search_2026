@@ -49,3 +49,6 @@ Verification at the branch revision implementing this change: 901 local tests
 passed, one skipped; changed-file Ruff and `git diff --check` passed. A
 zero-network test traversed the canonical `build_live_controller` wiring from
 search through researcher-selected evidence, lead decision, and final answer.
+The endpoint-ready deadline is reduced from 30 to five minutes so a throttled
+worker yields an explicit startup failure instead of consuming a case's entire
+supervisor window. It does not alter search or reasoning behavior after ready.

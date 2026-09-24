@@ -489,7 +489,7 @@ def test_live_runner_proves_readiness_before_starting_controller(
             return None
 
         def wait_until_ready(self, *, deadline_seconds: float) -> str:
-            assert deadline_seconds == 1_800.0
+            assert deadline_seconds == 300.0
             events.append("ready")
             return "a" * 64
 
