@@ -2167,7 +2167,7 @@ def test_lead_accepts_only_evidence_backed_supported_stop() -> None:
     assert decision.action == "finalize"
 
 
-def test_lead_rejects_supported_stop_with_candidate_gap() -> None:
+def test_lead_does_not_veto_finalization_for_a_reported_secondary_gap() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
     class EmptyStore:
@@ -2244,10 +2244,9 @@ def test_lead_rejects_supported_stop_with_candidate_gap() -> None:
 
     assert decision.action == "finalize"
     assert decision.assignments == ()
-    assert decision.stop_basis == "best_effort_no_promising_search"
-    assert "supported_stop_evidence_or_conflict_check" in (
-        lead.decision_rejection_reasons
-    )
+    assert decision.stop_basis == "supported"
+    assert decision.support_quote_ids == ("q-1",)
+    assert lead.decision_rejection_reasons == []
 
 
 def test_lead_drops_one_invalid_quote_without_starting_recovery_wave() -> None:
@@ -2333,7 +2332,7 @@ def test_lead_drops_one_invalid_quote_without_starting_recovery_wave() -> None:
     assert "q-hallucinated" not in repair_text
 
 
-def test_lead_rejects_quotes_for_a_different_candidate() -> None:
+def test_lead_does_not_match_candidate_labels_in_host_code() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
     class EmptyStore:
@@ -2403,14 +2402,12 @@ def test_lead_rejects_quotes_for_a_different_candidate() -> None:
 
     assert decision.action == "finalize"
     assert decision.assignments == ()
-    assert decision.stop_basis == "best_effort_no_promising_search"
-    assert (
-        "supported_stop_candidate_assessment_unmatched"
-        in lead.decision_rejection_reasons
-    )
+    assert decision.stop_basis == "supported"
+    assert decision.support_quote_ids == ("q-1",)
+    assert lead.decision_rejection_reasons == []
 
 
-def test_lead_rejects_supported_stop_that_suppresses_known_candidate_conflict() -> None:
+def test_lead_preserves_finalization_when_report_contains_a_conflict() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
     class EmptyStore:
@@ -2485,7 +2482,9 @@ def test_lead_rejects_supported_stop_that_suppresses_known_candidate_conflict() 
 
     assert decision.action == "finalize"
     assert decision.assignments == ()
-    assert decision.stop_basis == "best_effort_no_promising_search"
+    assert decision.stop_basis == "supported"
+    assert decision.support_quote_ids == ("q-1",)
+    assert lead.decision_rejection_reasons == []
 
 
 def test_lead_prompt_receives_unresolved_needs_outside_truncated_summary() -> None:
@@ -2588,7 +2587,7 @@ def test_lead_allows_honest_best_effort_stop_with_named_gaps() -> None:
     assert decision.unresolved_gaps == ("The distance clue remains unresolved.",)
 
 
-def test_lead_provider_failure_recovers_instead_of_silently_finalizing() -> None:
+def test_lead_provider_failure_finalizes_with_explicit_uncertainty() -> None:
     from mast_retrieval.llm_cache import LLMResponseCache
 
     class EmptyStore:
@@ -2620,8 +2619,10 @@ def test_lead_provider_failure_recovers_instead_of_silently_finalizing() -> None
         10,
     )
 
-    assert decision.action == "research"
-    assert decision.assignments[0].assignment_id == "recover-unresolved-w1-1"
+    assert decision.action == "finalize"
+    assert decision.assignments == ()
+    assert decision.stop_basis == "budget_or_interruption"
+    assert decision.unresolved_gaps == ("Lead decision was interrupted.",)
     assert lead.provider_calls == 1
     assert lead.cost_usd == lead.budget.spent_usd
     assert lead.interruption_codes == ["provider_transport_error"]
@@ -2838,7 +2839,7 @@ def test_lead_aggregates_duplicate_assessments_with_split_support() -> None:
     assert len(calls) == 1
 
 
-def test_lead_downgrades_sibling_candidate_conflict_without_research() -> None:
+def test_lead_does_not_override_model_stop_for_sibling_conflict() -> None:
     case = CaseIdentity.from_text(qid="de-stop-2", language="de", question="Frage")
     initial = InitialReport(
         case.qid,
@@ -2915,11 +2916,10 @@ def test_lead_downgrades_sibling_candidate_conflict_without_research() -> None:
     decision = lead.decide(case, initial, reports, 10)
 
     assert decision.action == "finalize"
-    assert decision.stop_basis == "best_effort_no_promising_search"
-    assert decision.selected_candidate == ""
+    assert decision.stop_basis == "supported"
+    assert decision.selected_candidate == "Candidate A"
     assert decision.support_quote_ids == ("q-1",)
-    assert any("conflict" in gap.casefold() for gap in decision.unresolved_gaps)
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
 def test_lead_allows_best_effort_stop_with_stale_gap_and_no_rationale() -> None:
@@ -2956,7 +2956,7 @@ def test_lead_allows_best_effort_stop_with_stale_gap_and_no_rationale() -> None:
     assert len(calls) == 1
 
 
-def test_lead_repairs_missing_supported_rationale_once_then_stops() -> None:
+def test_lead_does_not_require_candidate_rationale_to_stop() -> None:
     case = CaseIdentity.from_text(qid="de-stop-4", language="de", question="Frage")
     initial = InitialReport(
         case.qid,
@@ -2982,11 +2982,9 @@ def test_lead_repairs_missing_supported_rationale_once_then_stops() -> None:
     decision = lead.decide(case, initial, (), 10)
 
     assert decision.action == "finalize"
-    assert decision.stop_basis == "best_effort_no_promising_search"
-    assert decision.selected_candidate == ""
+    assert decision.stop_basis == "supported"
     assert decision.support_quote_ids == ("q-1",)
-    assert len(calls) == 2
-    assert "bounded finalize repair" in json.dumps(calls[1]["messages"])
+    assert len(calls) == 1
 
 
 def test_lead_keeps_one_valid_citation_but_drops_unsupported_candidate() -> None:
@@ -3056,7 +3054,7 @@ def test_lead_requires_material_gap_before_research() -> None:
     assert len(calls) == 1
 
 
-def test_lead_does_not_fuzzy_merge_distinct_candidate_names() -> None:
+def test_lead_does_not_match_candidate_name_spellings_in_host_code() -> None:
     case = CaseIdentity.from_text(qid="de-stop-7", language="de", question="Frage")
     initial = InitialReport(
         case.qid,
@@ -3102,6 +3100,5 @@ def test_lead_does_not_fuzzy_merge_distinct_candidate_names() -> None:
     decision = lead.decide(case, initial, (report,), 10)
 
     assert decision.action == "finalize"
-    assert decision.stop_basis == "best_effort_no_promising_search"
-    assert decision.selected_candidate == ""
-    assert len(calls) == 2
+    assert decision.stop_basis == "supported"
+    assert len(calls) == 1

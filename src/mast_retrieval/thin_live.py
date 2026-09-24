@@ -872,10 +872,6 @@ class OpenRouterLeadBackend(LeadBackend):
             self.decision_rejection_reasons.append(reason)
         LOGGER.warning("lead decision rejected: %s", reason)
 
-    @staticmethod
-    def _candidate_key(value: str) -> str:
-        return " ".join(value.strip().casefold().split())
-
     def decide(
         self,
         case: CaseIdentity,
@@ -923,14 +919,15 @@ class OpenRouterLeadBackend(LeadBackend):
                         "answer, and say how in the assignment objective. When an "
                         "uncertain candidate anchor is unsupported or search progress "
                         "has stalled, issue a candidate-independent discovery "
-                        "assignment "
-                        "based on the original clues. Never request or reproduce full "
-                        "source passages. Before finalizing, compare candidates with "
-                        "explicit supporting and conflicting quote IDs. Use stop_basis "
-                        "supported only when the selected candidate has direct "
-                        "support, "
-                        "no known conflicts, no unresolved answer-critical gaps, and a "
-                        "comparison rationale. Use "
+                        "assignment based on the original clues. Never request or "
+                        "reproduce full source passages. Before finalizing, compare "
+                        "plausible interpretations when relevant and cite supporting "
+                        "and conflicting quote IDs. Use stop_basis supported only "
+                        "when the requested answer and necessary links have direct "
+                        "support, no known conflicts, and no unresolved "
+                        "answer-critical "
+                        "gaps. State uncertainty rather than claiming support when "
+                        "evidence is incomplete. Use "
                         "best_effort_no_promising_search when "
                         "gaps remain but no focused search has clear expected value."
                         " A research action is valid only when unresolved_gaps names "
@@ -994,26 +991,10 @@ class OpenRouterLeadBackend(LeadBackend):
                 raise ExpectedResearchInterruption(
                     "lead model budget exhausted", reason_code=exc.reason_code
                 ) from exc
-            if remaining_searches <= 0:
-                return LeadDecision.finalize(
-                    unresolved_gaps=("Lead decision was interrupted.",),
-                    stop_basis="budget_or_interruption",
-                )
-            return LeadDecision.research(
-                assignments=(
-                    ResearchAssignment(
-                        f"recover-unresolved-w{next_wave}-1",
-                        next_wave,
-                        (
-                            "Independently investigate the unresolved answer target "
-                            "from the original clues. Verify the requested fact with "
-                            "direct source evidence without assuming the current "
-                            "candidate is correct."
-                        ),
-                        tuple(initial.quotes[:8]),
-                    ),
-                ),
+            # A failed lead call cannot authorize another research wave.
+            return LeadDecision.finalize(
                 unresolved_gaps=("Lead decision was interrupted.",),
+                stop_basis="budget_or_interruption",
             )
         self.provider_calls += result.provider_calls
         self.cache_hits += int(result.cache_hit)
@@ -1161,194 +1142,24 @@ class OpenRouterLeadBackend(LeadBackend):
                     )
                     return conservative_finalize(
                         result.payload,
-                        "Lead citation repair failed; the final answer is best effort.",
+                        "Some lead citations were unavailable; answer is best effort.",
+                        support_quote_ids=support_quote_ids,
+                        conflict_quote_ids=conflict_quote_ids,
                     )
-            if result.payload.stop_basis == "supported":
-                candidate_assessments: dict[str, list[CandidateAssessment]] = {}
-                for report in reports:
-                    for assessment in report.candidate_assessments:
-                        candidate_key = self._candidate_key(assessment.candidate)
-                        if candidate_key:
-                            candidate_assessments.setdefault(candidate_key, []).append(
-                                assessment
-                            )
-                selected_candidate_key = self._candidate_key(
-                    result.payload.selected_candidate
-                )
-                selected_assessments = candidate_assessments.get(
-                    selected_candidate_key, []
-                )
-                aggregate_support = {
-                    quote_id
-                    for assessment in selected_assessments
-                    for quote_id in assessment.support_quote_ids
-                }
-                aggregate_conflicts = {
-                    quote_id
-                    for assessment in selected_assessments
-                    for quote_id in assessment.conflict_quote_ids
-                }
-                aggregate_gaps = tuple(
-                    dict.fromkeys(
-                        gap
-                        for assessment in selected_assessments
-                        for gap in assessment.missing_links
-                        if gap.strip()
-                    )
-                )
-                supported_stop = (
-                    bool(result.payload.selected_candidate.strip())
-                    and bool(support_quote_ids)
-                    and not conflict_quote_ids
-                    and not result.payload.unresolved_gaps
-                    and bool(result.payload.comparison_rationale.strip())
-                )
-                invalid_supported_reason = ""
-                if candidate_assessments and not selected_assessments:
-                    self._record_decision_rejection(
-                        "supported_stop_candidate_assessment_unmatched"
-                    )
-                    supported_stop = False
-                    invalid_supported_reason = (
-                        "The selected candidate had no matching evidence assessment."
-                    )
-                if selected_assessments:
-                    supported_stop = supported_stop and set(support_quote_ids).issubset(
-                        aggregate_support
-                    )
-                    if not set(support_quote_ids).issubset(aggregate_support):
-                        invalid_supported_reason = (
-                            "The selected candidate's supporting evidence was "
-                            "incomplete."
-                        )
-                    if aggregate_conflicts:
-                        supported_stop = False
-                        invalid_supported_reason = (
-                            "The selected candidate has conflicting evidence."
-                        )
-                    if aggregate_gaps:
-                        supported_stop = False
-                        invalid_supported_reason = (
-                            "The selected candidate has unresolved identification gaps."
-                        )
-                if not result.payload.selected_candidate.strip():
-                    invalid_supported_reason = (
-                        "A supported stop requires a selected candidate."
-                    )
-                elif not support_quote_ids:
-                    invalid_supported_reason = (
-                        "A supported stop requires a valid citation."
-                    )
-                elif conflict_quote_ids:
-                    invalid_supported_reason = (
-                        "A supported stop includes conflicting citations."
-                    )
-                elif result.payload.unresolved_gaps:
-                    invalid_supported_reason = (
-                        "A supported stop includes unresolved gaps."
-                    )
-                elif not result.payload.comparison_rationale.strip():
-                    invalid_supported_reason = (
-                        "A supported stop requires comparison rationale."
-                    )
-                if not supported_stop:
-                    repaired = repair_finalize(
-                        "supported_stop_evidence_or_conflict_check"
-                        if invalid_supported_reason
-                        else "supported_stop_rejected"
-                    )
-                    if repaired is not None:
-                        result = repaired
-                        support_quote_ids, conflict_quote_ids, invalid_quote_ids = (
-                            quote_references(result.payload)
-                        )
-                        if (
-                            invalid_quote_ids
-                            or result.payload.stop_basis != "supported"
-                        ):
-                            return conservative_finalize(
-                                result.payload,
-                                "The repaired lead decision could not claim "
-                                "supported evidence.",
-                            )
-                        repaired_assessments = candidate_assessments.get(
-                            self._candidate_key(result.payload.selected_candidate), []
-                        )
-                        repaired_support = {
-                            quote_id
-                            for assessment in repaired_assessments
-                            for quote_id in assessment.support_quote_ids
-                        }
-                        repaired_conflicts = {
-                            quote_id
-                            for assessment in repaired_assessments
-                            for quote_id in assessment.conflict_quote_ids
-                        }
-                        repaired_gaps = tuple(
-                            dict.fromkeys(
-                                gap
-                                for assessment in repaired_assessments
-                                for gap in assessment.missing_links
-                                if gap.strip()
-                            )
-                        )
-                        if candidate_assessments and not repaired_assessments:
-                            return conservative_finalize(
-                                result.payload,
-                                "The repaired lead decision had no matching "
-                                "evidence assessment.",
-                            )
-                        if repaired_assessments and (
-                            not set(support_quote_ids).issubset(repaired_support)
-                            or repaired_conflicts
-                            or repaired_gaps
-                        ):
-                            return conservative_finalize(
-                                result.payload,
-                                "The repaired supported stop retained candidate "
-                                "conflicts or gaps.",
-                                support_quote_ids=support_quote_ids,
-                                conflict_quote_ids=tuple(
-                                    quote_id
-                                    for quote_id in repaired_conflicts
-                                    if quote_id in accepted_quote_ids
-                                ),
-                                additional_gaps=repaired_gaps,
-                            )
-                        # A repaired supported stop is accepted only when its own
-                        # explicit fields are complete; no second repair is allowed.
-                        if (
-                            not result.payload.selected_candidate.strip()
-                            or not support_quote_ids
-                            or conflict_quote_ids
-                            or result.payload.unresolved_gaps
-                            or not result.payload.comparison_rationale.strip()
-                        ):
-                            return conservative_finalize(
-                                result.payload,
-                                "The repaired supported stop remained incomplete.",
-                            )
-                        return LeadDecision.finalize(
-                            unresolved_gaps=result.payload.unresolved_gaps,
-                            stop_basis="supported",
-                            selected_candidate=result.payload.selected_candidate,
-                            support_quote_ids=support_quote_ids,
-                            conflict_quote_ids=conflict_quote_ids,
-                            comparison_rationale=result.payload.comparison_rationale,
-                        )
-                    return conservative_finalize(
-                        result.payload,
-                        invalid_supported_reason
-                        or "The supported stop could not be verified.",
-                        preserve_valid_citations=False,
-                        additional_gaps=aggregate_gaps,
-                    )
-            elif result.payload.stop_basis not in {
-                "best_effort_no_promising_search",
-                "budget_or_interruption",
-            }:
+
+            # The lead owns semantic stopping. These fields can be checked for
+            # internal consistency, but never authorize host-generated research.
+            if result.payload.stop_basis == "supported" and (
+                not support_quote_ids
+                or conflict_quote_ids
+                or result.payload.unresolved_gaps
+            ):
+                self._record_decision_rejection("supported_stop_inconsistent_fields")
                 return conservative_finalize(
-                    result.payload, "The lead stop basis was invalid."
+                    result.payload,
+                    "The lead's supported claim conflicts with its evidence fields.",
+                    support_quote_ids=support_quote_ids,
+                    conflict_quote_ids=conflict_quote_ids,
                 )
             return LeadDecision.finalize(
                 unresolved_gaps=result.payload.unresolved_gaps,
@@ -1959,9 +1770,12 @@ class OpenRouterFinalizerBackend:
                         "the answer field. Preserve the standard spelling of proper "
                         "names and official titles when translation would change them. "
                         "Put any qualification or evidence gap only in uncertainty. "
-                        "Ground the answer only in compact quote records. Compare all "
-                        "candidate assessments against the "
-                        "authoritative original question. Distinguish a source claim "
+                        "Ground the answer only in compact quote records. Assess all "
+                        "reported support, conflicts, and uncertainty against the "
+                        "authoritative original question, even if the lead marked the "
+                        "answer supported. If the lead reports unresolved gaps or a "
+                        "best-effort stop, preserve that uncertainty. Distinguish a "
+                        "source claim "
                         "from evidence that the claim belongs to the requested target. "
                         "Cite quote IDs exactly. State unresolved "
                         "uncertainty briefly. Never reproduce full source documents."
