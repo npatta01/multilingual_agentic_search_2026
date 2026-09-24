@@ -45,7 +45,9 @@ estimate. The final holdout remains unopened.
 
 - The agentic lead-handoff correction is an offline-verified PR experiment.
   Researcher synthesis now selects a small set of decisive validated quotes
-  for the lead while full evidence remains available to finalization. Saved
+  for the lead, which can inspect a report's withheld validated quotes on
+  demand without another search or read. Full evidence remains available to
+  finalization. Saved
   hard-case replay reduced lead packet characters by 59.6–69.5%; answer quality
   under this change is not yet live-validated. See the
   [handoff record](reports/experiments/2026-09-24-lead-evidence-handoff.md).

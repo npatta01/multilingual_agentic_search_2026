@@ -7,11 +7,18 @@ unverified because the bounded RunPod attempt never reached a query.
 
 Keep the existing passage retrieval, Qwen reranker, focused researchers, and
 isolated full-document reader. Have each researcher's existing synthesis select
-up to eight decisive validated quote IDs for the lead. The controller retains
-all validated quotes, and the finalizer still receives the complete evidence.
+up to eight decisive validated quote IDs for the lead by default. The lead can
+now request `inspect_report` for any report with unseen validated quotes; the
+next decision receives all retained quotes from that report, with no new search
+or document read. Inspected quotes remain visible in later lead decisions for
+the same case. The finalizer still receives the complete evidence.
 Candidate summaries remain analysis; only quote records count as source evidence.
-This addresses the observed lead-context growth without an extra model call or
-candidate-specific host inference.
+The default handoff adds no model call; inspection adds a lead call only when
+requested and is charged against the existing shared model budget.
+The lead model has no persistent conversation thread: each decision receives
+the original question and reconstructed reports. The host remembers which
+reports were inspected for that case so those quotes remain visible on later
+waves. Raw search packets and full documents are not added to lead context.
 
 ## Primary-source comparison
 
@@ -31,9 +38,10 @@ candidate-specific host inference.
 | [LangChain context modes, September 2026](https://www.langchain.com/blog/organizing-context-in-a-multi-agent-harness) | Isolated workers keep intermediate context out of the supervisor; forked workers can reuse context when rediscovery is expensive. This is framework guidance, not benchmark proof for our task. | Keep isolated document readers and compact lead handoffs. Pass each focused researcher a sufficient brief and source pointers; copying every raw read into the lead would undo the isolation. |
 | [BrowseComp-Plus on ClimbMix, August 2026](https://arxiv.org/abs/2608.20317) | On a much larger corpus, evidence recall fell sharply and agents issued more searches even when answers remained derivable from supplied evidence. This is a different corpus, not a result for ours. | Separate missing retrieval from missed reading, lost handoff, and premature stopping in every trial. Search count alone cannot diagnose the failure. |
 
-The fixed eight-quote handoff is a context bound, not a proven optimum. The
+The eight-quote default is configurable, not an information ceiling. The
 live evaluation must record which validated quotes were retained, selected for
-the lead, used in the lead's decision, and cited in the final answer. In
+the lead, subsequently inspected, used in the lead's decision, and cited in
+the final answer. In
 particular, inspect whether a decisive quote was omitted before an incorrect
 stop or repeated assignment. Keep the host's provenance and budget checks;
 let the model decide research direction and evidence relevance. No new
@@ -56,12 +64,15 @@ path used their assessment-linked IDs. A live researcher will instead select
 IDs in its existing synthesis call. Character reduction is not an accuracy or
 token-cost result.
 
-The control tests assert that the lead sees only selected validated quotes,
-assessments cannot cite hidden quote IDs, and the finalizer still sees all
-retained quotes. The remaining live question is whether the model chooses the
-right eight quotes on difficult multilingual cases and whether this changes
-search, cost, latency, or answer quality. Do not promote the handoff on packet
-size alone.
+The control tests assert that the lead initially sees only selected validated
+quotes, assessments cannot cite hidden quote IDs, and the finalizer still sees
+all retained quotes. A subsequent zero-network controller test exercises
+`inspect_report`: the lead opens withheld source-linked evidence, cites it, and
+the inspection adds no search. Invalid report requests are rejected. The
+remaining live question is whether the model chooses useful quotes or requests
+inspection when needed on difficult multilingual cases, and whether this
+changes search, cost, latency, or answer quality. Do not promote the handoff
+on packet size or offline behavior alone.
 
 Verification at the branch revision implementing this change: 901 local tests
 passed, one skipped; changed-file Ruff and `git diff --check` passed. A

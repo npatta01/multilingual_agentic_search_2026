@@ -723,8 +723,9 @@ class _LeadAssignmentPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=
 
 
 class _LeadPayload(msgspec.Struct, frozen=True, forbid_unknown_fields=True):
-    action: Literal["research", "finalize"]
+    action: Literal["research", "finalize", "inspect_report"]
     assignments: tuple[_LeadAssignmentPayload, ...] = ()
+    inspect_assignment_id: str = ""
     unresolved_gaps: tuple[str, ...] = ()
     stop_basis: Literal[
         "supported", "best_effort_no_promising_search", "budget_or_interruption"
@@ -865,6 +866,8 @@ class OpenRouterLeadBackend(LeadBackend):
         self.cost_usd = 0.0
         self.interruption_codes: list[str] = []
         self.decision_rejection_reasons: list[str] = []
+        self._inspected_reports_by_case: dict[tuple[str, str], set[str]] = {}
+        self.evidence_inspections = 0
 
     def _record_decision_rejection(self, reason: str) -> None:
         """Keep bounded, non-content diagnostics for repeated lead decisions."""
@@ -884,62 +887,101 @@ class OpenRouterLeadBackend(LeadBackend):
         accepted.update(
             {quote.quote_id: quote for report in reports for quote in report.quotes}
         )
-        visible_quote_ids = {quote.quote_id for quote in initial.quotes}
-        compact_reports = []
-        for report in reports:
-            selected_ids = report.lead_quote_ids
-            if selected_ids is None and report.quotes:
-                # Older reports predate researcher-selected lead evidence.
-                selected_ids = tuple(
-                    dict.fromkeys(
-                        quote_id
-                        for assessment in report.candidate_assessments
-                        for quote_id in (
-                            *assessment.support_quote_ids,
-                            *assessment.conflict_quote_ids,
+        case_key = (case.qid, case.question_sha256)
+        inspected_reports = self._inspected_reports_by_case.setdefault(case_key, set())
+
+        def lead_packet() -> tuple[list[dict[str, Any]], set[str]]:
+            visible_quote_ids = {quote.quote_id for quote in initial.quotes}
+            compact_reports = []
+            for report in reports:
+                selected_ids = report.lead_quote_ids
+                if selected_ids is None and report.quotes:
+                    # Older reports predate researcher-selected lead evidence.
+                    selected_ids = tuple(
+                        dict.fromkeys(
+                            quote_id
+                            for assessment in report.candidate_assessments
+                            for quote_id in (
+                                *assessment.support_quote_ids,
+                                *assessment.conflict_quote_ids,
+                            )
+                            if quote_id in accepted
                         )
-                        if quote_id in accepted
+                    ) or tuple(quote.quote_id for quote in report.quotes)
+                selected_ids = (selected_ids or ())[
+                    : THIN_CONFIG.context.lead_quotes_per_report
+                ]
+                if report.assignment_id in inspected_reports:
+                    selected_ids = tuple(
+                        dict.fromkeys(
+                            (
+                                *selected_ids,
+                                *(quote.quote_id for quote in report.quotes),
+                            )
+                        )
                     )
-                ) or tuple(quote.quote_id for quote in report.quotes)
-            selected_ids = (selected_ids or ())[
-                : THIN_CONFIG.context.lead_quotes_per_report
-            ]
-            selected_quotes = [
-                accepted[quote_id]
-                for quote_id in selected_ids
-                if quote_id in accepted and quote_id not in visible_quote_ids
-            ]
-            visible_quote_ids.update(quote.quote_id for quote in selected_quotes)
-            compact_reports.append(
+                selected_quotes = [
+                    accepted[quote_id]
+                    for quote_id in selected_ids
+                    if quote_id in accepted and quote_id not in visible_quote_ids
+                ]
+                visible_quote_ids.update(quote.quote_id for quote in selected_quotes)
+                compact_reports.append(
+                    {
+                        "assignment_id": report.assignment_id,
+                        "wave_index": report.wave_index,
+                        "quotes": _quote_payload(selected_quotes),
+                        "retained_quote_count": len(report.quotes),
+                        "unseen_quote_count": 0,
+                        "candidates": list(report.candidates)[:8],
+                        "contradictions": list(report.contradictions)[:8],
+                        "assumptions": list(report.assumptions)[:8],
+                        "uncertainty": list(report.uncertainty)[:8],
+                        "candidate_assessments": [
+                            {
+                                **item,
+                                "support_quote_ids": [
+                                    quote_id
+                                    for quote_id in item["support_quote_ids"]
+                                    if quote_id in visible_quote_ids
+                                ],
+                                "conflict_quote_ids": [
+                                    quote_id
+                                    for quote_id in item["conflict_quote_ids"]
+                                    if quote_id in visible_quote_ids
+                                ],
+                            }
+                            for item in _assessment_payload(
+                                report.candidate_assessments
+                            )
+                        ],
+                        "queries_tried": list(report.queries_tried),
+                        "remaining_gap": report.remaining_gap[:500],
+                    }
+                )
+            for report, compact in zip(reports, compact_reports, strict=True):
+                compact["unseen_quote_count"] = sum(
+                    quote.quote_id not in visible_quote_ids for quote in report.quotes
+                )
+            return compact_reports, visible_quote_ids
+
+        compact_reports, visible_quote_ids = lead_packet()
+
+        def lead_user_content() -> str:
+            return json.dumps(
                 {
-                    "assignment_id": report.assignment_id,
-                    "wave_index": report.wave_index,
-                    "quotes": _quote_payload(selected_quotes),
-                    "retained_quote_count": len(report.quotes),
-                    "candidates": list(report.candidates)[:8],
-                    "contradictions": list(report.contradictions)[:8],
-                    "assumptions": list(report.assumptions)[:8],
-                    "uncertainty": list(report.uncertainty)[:8],
-                    "candidate_assessments": [
-                        {
-                            **item,
-                            "support_quote_ids": [
-                                quote_id
-                                for quote_id in item["support_quote_ids"]
-                                if quote_id in visible_quote_ids
-                            ],
-                            "conflict_quote_ids": [
-                                quote_id
-                                for quote_id in item["conflict_quote_ids"]
-                                if quote_id in visible_quote_ids
-                            ],
-                        }
-                        for item in _assessment_payload(report.candidate_assessments)
-                    ],
-                    "queries_tried": list(report.queries_tried),
-                    "remaining_gap": report.remaining_gap[:500],
-                }
+                    "qid": case.qid,
+                    "question": case.question,
+                    "initial_summary": initial.summary[:2000],
+                    "initial_unresolved_needs": list(initial.unresolved_needs),
+                    "initial_quotes": _quote_payload(initial.quotes),
+                    "reports": compact_reports,
+                    "remaining_searches": remaining_searches,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
             )
+
         body = {
             "model": PINNED_MODEL,
             "messages": [
@@ -949,7 +991,11 @@ class OpenRouterLeadBackend(LeadBackend):
                         "Return compact JSON. Analyze the original question and "
                         "researcher summaries and selected validated quote records. "
                         "The researchers retain additional quotes; their summaries "
-                        "are analysis, not source evidence. Choose finalize or at most "
+                        "are analysis, not source evidence. If an existing report has "
+                        "unseen quotes that may resolve a gap, choose inspect_report "
+                        "with its inspect_assignment_id. This reveals its remaining "
+                        "validated quotes without a new search or read; then decide "
+                        "again. Otherwise choose finalize or at most "
                         "three bounded research assignments. Assignment objectives "
                         "must be concise and must not copy the original question. "
                         "Finalize when the requested answer is supported through every "
@@ -989,19 +1035,7 @@ class OpenRouterLeadBackend(LeadBackend):
                 },
                 {
                     "role": "user",
-                    "content": json.dumps(
-                        {
-                            "qid": case.qid,
-                            "question": case.question,
-                            "initial_summary": initial.summary[:2000],
-                            "initial_unresolved_needs": list(initial.unresolved_needs),
-                            "initial_quotes": _quote_payload(initial.quotes),
-                            "reports": compact_reports,
-                            "remaining_searches": remaining_searches,
-                        },
-                        ensure_ascii=False,
-                        sort_keys=True,
-                    ),
+                    "content": lead_user_content(),
                 },
             ],
             "response_format": _schema(_LeadPayload, "mast_thin_lead_decision"),
@@ -1010,8 +1044,6 @@ class OpenRouterLeadBackend(LeadBackend):
         }
         fallback = _LeadPayload("finalize")
         next_wave = max((report.wave_index for report in reports), default=0) + 1
-
-        accepted_quote_ids = visible_quote_ids
 
         def valid_assignment_objectives(payload: _LeadPayload) -> bool:
             return payload.action != "research" or all(
@@ -1044,6 +1076,78 @@ class OpenRouterLeadBackend(LeadBackend):
         self.provider_calls += result.provider_calls
         self.cache_hits += int(result.cache_hit)
         self.cost_usd += result.cost_usd
+
+        invalid_inspections = 0
+        while (
+            not result.validation_failed and result.payload.action == "inspect_report"
+        ):
+            report_id = result.payload.inspect_assignment_id.strip()
+            report_to_inspect = next(
+                (report for report in reports if report.assignment_id == report_id),
+                None,
+            )
+            if report_to_inspect is not None and any(
+                quote.quote_id not in visible_quote_ids
+                for quote in report_to_inspect.quotes
+            ):
+                inspected_reports.add(report_id)
+                self.evidence_inspections += 1
+                compact_reports, visible_quote_ids = lead_packet()
+                body = {
+                    **body,
+                    "messages": [
+                        body["messages"][0],
+                        {
+                            **body["messages"][1],
+                            "content": lead_user_content(),
+                        },
+                    ],
+                }
+            else:
+                invalid_inspections += 1
+                self._record_decision_rejection("inspect_report_has_no_unseen_quotes")
+                if invalid_inspections >= 2:
+                    return LeadDecision.finalize(
+                        unresolved_gaps=(
+                            "Lead could not inspect additional evidence.",
+                        ),
+                        stop_basis="best_effort_no_promising_search",
+                    )
+                body = {
+                    **body,
+                    "messages": [
+                        *body["messages"],
+                        {
+                            "role": "user",
+                            "content": (
+                                "That report has no unseen quotes. Choose another "
+                                "report with unseen_quote_count > 0, research, "
+                                "or finalize."
+                            ),
+                        },
+                    ],
+                }
+            try:
+                result = _structured_call(
+                    body,
+                    cache=self.cache,
+                    budget=self.budget,
+                    response_type=_LeadPayload,
+                    fallback=fallback,
+                    provider_call=self.provider_call,
+                    validate_payload=valid_assignment_objectives,
+                )
+            except StructuredCallFailure as exc:
+                _record_structured_failure(self, exc)
+                return LeadDecision.finalize(
+                    unresolved_gaps=("Lead evidence inspection was interrupted.",),
+                    stop_basis="budget_or_interruption",
+                )
+            self.provider_calls += result.provider_calls
+            self.cache_hits += int(result.cache_hit)
+            self.cost_usd += result.cost_usd
+
+        accepted_quote_ids = visible_quote_ids
 
         def quote_references(
             payload: _LeadPayload,
@@ -1981,6 +2085,9 @@ class LiveControllerBundle:
             "reader_backend_calls": self.reader.provider_calls,
             "structured_validation_failures": sum(
                 getattr(item, "validation_failures", 0) for item in self.backends
+            ),
+            "lead_evidence_inspections": sum(
+                getattr(item, "evidence_inspections", 0) for item in self.backends
             ),
         }
 

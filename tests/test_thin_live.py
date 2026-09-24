@@ -176,6 +176,79 @@ def test_lead_receives_researcher_selected_evidence_while_finalizer_keeps_all() 
     assert len(final_input["reports"][0]["quotes"]) == 20
 
 
+def test_lead_can_inspect_more_validated_quotes_without_new_research() -> None:
+    case = CaseIdentity.from_text(qid="de-expand", language="de", question="Frage")
+    initial = InitialReport(case.qid, case.question_sha256, (), "No initial fact.")
+    report = ResearchReport(
+        qid=case.qid,
+        case_question_sha256=case.question_sha256,
+        assignment_id="a",
+        wave_index=1,
+        quotes=tuple(
+            QuoteRecord(f"q-{index}", f"d-{index}", "p-1", f"fact {index}", "fact")
+            for index in range(12)
+        ),
+        candidates=(),
+        contradictions=(),
+        assumptions=(),
+        uncertainty=(),
+        queries_tried=(),
+        document_ids=(),
+        remaining_gap="Find the decisive fact.",
+        searches_used=1,
+        lead_quote_ids=("q-0",),
+    )
+    final = {
+        "action": "finalize",
+        "stop_basis": "supported",
+        "support_quote_ids": ["q-11"],
+    }
+    provider, calls = _lead_provider(
+        [
+            {"action": "inspect_report", "inspect_assignment_id": "a"},
+            final,
+            final,
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    first_decision = lead.decide(case, initial, (report,), 10)
+    next_decision = lead.decide(case, initial, (report,), 10)
+
+    assert first_decision.action == "finalize"
+    assert first_decision.support_quote_ids == ("q-11",)
+    assert next_decision.support_quote_ids == ("q-11",)
+    assert lead.evidence_inspections == 1
+    first_input = json.loads(calls[0]["messages"][1]["content"])
+    expanded_input = json.loads(calls[1]["messages"][1]["content"])
+    next_input = json.loads(calls[2]["messages"][1]["content"])
+    assert [item["quote_id"] for item in first_input["reports"][0]["quotes"]] == ["q-0"]
+    assert len(expanded_input["reports"][0]["quotes"]) == 12
+    assert len(next_input["reports"][0]["quotes"]) == 12
+
+
+def test_lead_rejects_inspection_of_unknown_report() -> None:
+    case = CaseIdentity.from_text(qid="de-invalid", language="de", question="Frage")
+    initial = InitialReport(case.qid, case.question_sha256, (), "No initial fact.")
+    provider, calls = _lead_provider(
+        [
+            {"action": "inspect_report", "inspect_assignment_id": "unknown"},
+            {"action": "finalize", "stop_basis": "best_effort_no_promising_search"},
+        ]
+    )
+    lead = LunaLeadBackend(
+        cache=_lead_empty_cache(), budget=CostBudget(1.0), provider_call=provider
+    )
+
+    decision = lead.decide(case, initial, (), 10)
+
+    assert decision.action == "finalize"
+    assert len(calls) == 2
+    assert "inspect_report_has_no_unseen_quotes" in lead.decision_rejection_reasons
+
+
 def test_researcher_selects_decisive_quote_ids_for_lead() -> None:
     case = CaseIdentity.from_text(qid="de-brief", language="de", question="Frage")
     quotes = (

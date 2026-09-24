@@ -30,7 +30,7 @@ class _NoCacheStore:
         return None
 
 
-def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
+def test_serverless_controller_lets_lead_inspect_withheld_quotes() -> None:
     case = CaseIdentity.from_text(
         qid="de-handoff", language="de", question="Wo wurde die Person geboren?"
     )
@@ -49,7 +49,10 @@ def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
         def read_document(
             self, _identity: tuple[str, str], _result: SearchResult, _focus: str
         ) -> tuple[QuoteRecord, ...]:
-            return (QuoteRecord("q1", "d1", "p1", "Mbem", "birthplace"),)
+            return (
+                QuoteRecord("q1", "d1", "p1", "Answer", "context"),
+                QuoteRecord("q2", "d1", "p1", "Mbem", "birthplace"),
+            )
 
     def provider(body: object) -> tuple[dict[str, object], float]:
         assert isinstance(body, dict)
@@ -65,6 +68,11 @@ def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
                     ],
                     "unresolved_gaps": ["Birthplace missing"],
                 }
+            elif user["reports"][0]["unseen_quote_count"]:
+                payload = {
+                    "action": "inspect_report",
+                    "inspect_assignment_id": "a-w1-1",
+                }
             else:
                 payload = {
                     "action": "finalize",
@@ -72,7 +80,7 @@ def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
                     "unresolved_gaps": [],
                     "stop_basis": "supported",
                     "selected_candidate": "Mbem",
-                    "support_quote_ids": ["q1"],
+                    "support_quote_ids": ["q2"],
                     "conflict_quote_ids": [],
                     "comparison_rationale": "The selected quote answers the question.",
                 }
@@ -84,15 +92,20 @@ def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
             payload = {
                 "candidates": ["Mbem"],
                 "candidate_assessments": [
-                    {"candidate": "Mbem", "support_quote_ids": ["q1"],
-                     "rationale": "The quote names the birthplace."}
+                    {
+                        "candidate": "Mbem",
+                        "support_quote_ids": ["q2"],
+                        "rationale": "The quote names the birthplace.",
+                    }
                 ],
                 "lead_quote_ids": ["q1"],
             }
         elif operation == "mast_thin_final_answer":
             payload = {
-                "answer": "Mbem", "citation_ids": ["q1"],
-                "uncertainty": "", "language": "en",
+                "answer": "Mbem",
+                "citation_ids": ["q2"],
+                "uncertainty": "",
+                "language": "en",
             }
         else:
             raise AssertionError(f"unexpected model operation: {operation}")
@@ -116,14 +129,22 @@ def test_serverless_controller_hands_selected_quotes_to_lead() -> None:
     run = bundle.controller.run(case)
 
     assert run.answer.answer == "Mbem"
-    assert run.answer.citation_ids == ("q1",)
+    assert run.answer.citation_ids == ("q2",)
     assert run.stop_reason == "lead_finalized"
     assert run.reports[0].lead_quote_ids == ("q1",)
+    assert run.searches == 2
+    assert bundle.metrics(CostBudget(1.0))["lead_evidence_inspections"] == 1
     lead_calls = [
-        call for call in calls
+        call
+        for call in calls
         if call["response_format"]["json_schema"]["name"] == "mast_thin_lead_decision"
     ]
     second_lead_input = json.loads(lead_calls[1]["messages"][1]["content"])
-    assert [
-        item["quote_id"] for item in second_lead_input["reports"][0]["quotes"]
-    ] == ["q1"]
+    assert [item["quote_id"] for item in second_lead_input["reports"][0]["quotes"]] == [
+        "q1"
+    ]
+    third_lead_input = json.loads(lead_calls[2]["messages"][1]["content"])
+    assert [item["quote_id"] for item in third_lead_input["reports"][0]["quotes"]] == [
+        "q1",
+        "q2",
+    ]
