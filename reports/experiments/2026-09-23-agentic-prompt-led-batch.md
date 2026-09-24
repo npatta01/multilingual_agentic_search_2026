@@ -86,3 +86,30 @@ supervisor's 30-minute hard stop. Verify this offline with retained-evidence
 tests, then run a small mixed follow-up under the existing aggregate test
 budget. This time boundary is checked between controller/tool operations; it
 cannot interrupt a single long provider call.
+
+## Follow-up gate and capacity outcome
+
+Commit `7e3d9dc` adds a configurable 1,200-second research deadline and a
+generic lead instruction to stop repeating the same unsupported gap unless a
+materially different route is available. Two deterministic tests verify that
+the deadline still invokes finalization from initial evidence or retained
+worker quotes. Affected tests: 132 passed; full suite: 896 passed, one skipped;
+changed-file Ruff and `git diff --check` passed. This is an offline control-flow
+check, not proof that the model will stop on the right answer.
+
+A capped two-case EU-NL-1 follow-up (`de-1110`, then `bn-679`) was attempted
+with one worker, $1.50 per case, $3 aggregate model cap, and a distinct ignored
+run root `artifacts/private/runs/agentic-prompt-led-followup-eunl1-20260923/`.
+The first case remained in endpoint startup for 351 seconds. RunPod health
+reported one throttled worker, no ready worker, and zero jobs. I stopped the
+batch before any search/read/model event; `bn-679` did not start. The
+supervisor's $1.50 interruption reserve is not measured model spend. Today's
+RunPod endpoint billing query returned $5.0189, unchanged immediately after
+this attempt and not itemized to this run. Teardown verified zero workers,
+min=0/max=1, and no canary process.
+
+Decision: retain the offline-verified fix, but do not claim a live improvement.
+Do not repeat paid startup attempts until endpoint capacity is available or a
+different approved execution path is chosen. The remaining live questions are
+whether `bn-679` now gives a best-effort answer before the hard case deadline
+and whether that answer is actually supported.
