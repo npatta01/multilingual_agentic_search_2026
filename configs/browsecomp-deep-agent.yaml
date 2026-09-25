@@ -1,8 +1,8 @@
 models:
-  lead: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536, parallel_tool_calls: true}
-  researcher: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536, parallel_tool_calls: false}
-  reader: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536, parallel_tool_calls: false}
-  finalizer: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536, parallel_tool_calls: false}
+  lead: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536}
+  researcher: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
+  reader: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
+  finalizer: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536}
 research:
   max_delegation_rounds: 20
   default_researchers_per_round: 1

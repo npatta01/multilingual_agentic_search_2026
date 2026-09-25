@@ -22,7 +22,6 @@ class ModelRole(StrictModel):
     model: str
     reasoning: str
     max_output_tokens: PositiveInt = 65_536
-    parallel_tool_calls: bool
 
 
 class ModelsConfig(StrictModel):

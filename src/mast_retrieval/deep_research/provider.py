@@ -59,7 +59,6 @@ def build_openrouter_model(
         timeout=runtime.provider_timeout_seconds,
         max_retries=2,
         max_completion_tokens=role.max_output_tokens,
-        model_kwargs={"parallel_tool_calls": role.parallel_tool_calls},
         use_responses_api=False,
         extra_body={
             "reasoning": {"effort": role.reasoning},

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol, cast
 
 from deepagents import create_deep_agent
@@ -17,8 +17,13 @@ from langchain.agents.middleware import (
     ToolCallLimitMiddleware,
 )
 from langchain.agents.middleware.context_editing import ClearToolUsesEdit
+from langchain.agents.middleware.types import (
+    AgentMiddleware,
+    ModelRequest,
+    ModelResponse,
+)
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import Runnable, RunnableLambda
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
@@ -67,6 +72,33 @@ class Toolset(Protocol):
 
 ToolsetFactory = Callable[[], Toolset]
 EventSink = Callable[[str, dict[str, Any]], None]
+
+
+class OneToolCallPerTurnMiddleware(AgentMiddleware[Any, Any, Any]):
+    """Execute one model-selected tool action, then let the model reassess.
+
+    Some providers do not accept the standard ``parallel_tool_calls`` request
+    parameter.  Trimming the model response before LangGraph dispatches tools
+    prevents a single speculative turn from consuming an entire search budget.
+    """
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest[Any],
+        handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
+    ) -> ModelResponse[Any]:
+        response = await handler(request)
+        result: list[BaseMessage] = []
+        for message in response.result:
+            if isinstance(message, AIMessage) and len(message.tool_calls) > 1:
+                message = message.model_copy(
+                    update={"tool_calls": message.tool_calls[:1]}
+                )
+            result.append(message)
+        return ModelResponse(
+            result=result,
+            structured_response=response.structured_response,
+        )
 
 
 async def _safe_tool_call(
@@ -172,6 +204,7 @@ def _researcher_runnable(
                             )
                         ]
                     ),
+                    OneToolCallPerTurnMiddleware(),
                     ModelCallLimitMiddleware(
                         run_limit=config.researcher.max_model_turns,
                         exit_behavior="end",
@@ -274,6 +307,7 @@ def build_research_graph(
 __all__ = [
     "FocusedResearchReport",
     "LeadResearchPacket",
+    "OneToolCallPerTurnMiddleware",
     "ResearchFinding",
     "ToolsetFactory",
     "build_research_graph",

@@ -24,17 +24,14 @@ models:
     provider: openrouter
     model: openai/gpt-6-sol
     reasoning: high
-    parallel_tool_calls: true
   researcher:
     provider: openrouter
     model: openai/gpt-6-luna
     reasoning: medium
-    parallel_tool_calls: false
   finalizer:
     provider: openrouter
     model: openai/gpt-6-sol
     reasoning: high
-    parallel_tool_calls: false
 
 research:
   max_delegation_rounds: 20
@@ -121,7 +118,6 @@ def test_luna_spike_config_pins_requested_models_and_reasoning() -> None:
         "openai/gpt-6-luna",
         "high",
     )
-    assert config.models.researcher.parallel_tool_calls is False
     assert (config.models.lead.model, config.models.lead.reasoning) == (
         "openai/gpt-6-luna-pro",
         "high",

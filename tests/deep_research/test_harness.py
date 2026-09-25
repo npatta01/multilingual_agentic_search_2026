@@ -2,14 +2,42 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
+from langchain.agents.middleware.types import ModelResponse
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
 
 from mast_retrieval.deep_research.config import load_deep_research_config, load_prompt
 from mast_retrieval.deep_research.harness import (
     LeadResearchPacket,
+    OneToolCallPerTurnMiddleware,
     _safe_tool_call,
     build_research_graph,
 )
+
+
+def test_researcher_executes_one_tool_call_before_reassessment() -> None:
+    async def run() -> ModelResponse[Any]:
+        middleware = OneToolCallPerTurnMiddleware()
+
+        async def handler(_request: Any) -> ModelResponse[Any]:
+            return ModelResponse(
+                result=[
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {"name": "search", "args": {"query": "one"}, "id": "1"},
+                            {"name": "search", "args": {"query": "two"}, "id": "2"},
+                        ],
+                    )
+                ]
+            )
+
+        return await middleware.awrap_model_call(None, handler)
+
+    response = asyncio.run(run())
+
+    assert len(response.result[0].tool_calls) == 1
+    assert response.result[0].tool_calls[0]["args"] == {"query": "one"}
 
 
 class FakeToolset:
