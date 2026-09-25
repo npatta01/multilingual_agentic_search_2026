@@ -97,6 +97,38 @@ def test_default_config_has_generous_reader_budget_and_finalizer_reserve(
     assert config.models.lead.reasoning == "high"
 
 
+def test_luna_spike_config_pins_requested_models_and_reasoning() -> None:
+    config = load_deep_research_config(
+        Path("configs/browsecomp-deep-agent-luna-spike.yaml")
+    )
+
+    assert (config.models.reader.model, config.models.reader.reasoning) == (
+        "openai/gpt-6-luna",
+        "medium",
+    )
+    assert (config.models.researcher.model, config.models.researcher.reasoning) == (
+        "openai/gpt-6-luna",
+        "high",
+    )
+    assert (config.models.lead.model, config.models.lead.reasoning) == (
+        "openai/gpt-6-luna-pro",
+        "high",
+    )
+    assert (config.models.finalizer.model, config.models.finalizer.reasoning) == (
+        "openai/gpt-6-luna-pro",
+        "high",
+    )
+    assert all(
+        role.reasoning != "xhigh"
+        for role in (
+            config.models.reader,
+            config.models.researcher,
+            config.models.lead,
+            config.models.finalizer,
+        )
+    )
+
+
 def test_config_rejects_reader_budget_above_global_budget(tmp_path: Path) -> None:
     path = write_config(tmp_path, researcher_reads=201, global_reads=200)
 
