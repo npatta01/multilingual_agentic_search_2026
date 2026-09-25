@@ -66,5 +66,7 @@ def test_tool_failure_remains_inside_research_loop() -> None:
         "ok": False,
         "tool": "search",
         "error_category": "RuntimeError",
+        "retryable": False,
+        "stop_tool_use": True,
         "message": "temporary backend failure",
     }

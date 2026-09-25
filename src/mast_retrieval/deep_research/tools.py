@@ -18,7 +18,18 @@ from typing import Any, cast
 
 
 class ToolError(RuntimeError):
-    """A researcher tool call was rejected or could not produce a result."""
+    """A categorized researcher tool failure with explicit retry semantics."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        retryable: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.code = code or type(self).__name__
+        self.retryable = retryable
 
 
 @dataclass(slots=True)
@@ -238,7 +249,11 @@ class ResearchToolset:
                     "search_failure",
                     {"query": query, "error_category": str(category)},
                 )
-            raise ToolError(f"search failed: {category}") from exc
+            raise ToolError(
+                f"search failed: {category}",
+                code=str(category),
+                retryable=bool(getattr(exc, "retryable", False)),
+            ) from exc
 
         for row in results:
             document_id = row.get("docid")
@@ -294,7 +309,11 @@ class ResearchToolset:
                     "document_read_failure",
                     {"document_id": document_id, "error_category": str(category)},
                 )
-            raise ToolError(f"document read failed: {category}") from exc
+            raise ToolError(
+                f"document read failed: {category}",
+                code=str(category),
+                retryable=bool(getattr(exc, "retryable", False)),
+            ) from exc
 
     def _validate_search_results(self, raw_results: object) -> list[dict[str, object]]:
         if not isinstance(raw_results, Sequence) or isinstance(

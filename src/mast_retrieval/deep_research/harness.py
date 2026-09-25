@@ -86,6 +86,8 @@ async def _safe_tool_call(
             "ok": False,
             "tool": tool_name,
             "error_category": str(category),
+            "retryable": bool(getattr(exc, "retryable", False)),
+            "stop_tool_use": not bool(getattr(exc, "retryable", False)),
             "message": str(exc),
         }
 
