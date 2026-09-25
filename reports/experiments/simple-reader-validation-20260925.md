@@ -1,8 +1,8 @@
 # Isolated-reader validation, 2026-09-25 UTC
 
-Status: component trials and independent semantic review completed. The planned
-ten-query live controller evaluation did not start because retrieval startup
-was unavailable. This is not an end-to-end accuracy result.
+Status: component trials and independent semantic review completed. One live
+controller query was interrupted by a retrieval-service error; the other nine
+were not launched. This is not an end-to-end accuracy result.
 
 ## Frozen scope
 
@@ -110,10 +110,39 @@ repeat, `traces/simple-reader-focused-validation-20260925-v1/`, and
 `traces/simple-reader-e2e-20260925-v1/`. The original failed-run artifacts are
 preserved rather than rewritten after the accounting correction.
 
+## Subsequent shared-service canary
+
+The separate task's existing Pod became ready later in this session. Its
+`/ready` response matched the pinned corpus release
+`sha256:426dda40585d07488bb7369fa03686f53f72179be681209009c3272974f73c1d`.
+The committed canonical canary (`a6ee162`) ran `de-58` with its supported
+endpoint URL override, using the original-language query and unchanged
+retrieval options. No Pod configuration or lifecycle setting was changed.
+
+The first search failed after 41.779 seconds. A single direct diagnostic request
+confirmed an HTTP 503 `SEARCH_DEPENDENCY_FAILED` response in 1.837 seconds;
+this is a service failure, not a successful response rejected by the client
+schema. The service maps both retrieval and reranker exceptions to that code
+and discards their causes, so these artifacts cannot identify which dependency
+failed. Readiness alone did not establish a working search path.
+
+The controller recorded `initial_search_interrupted`: one attempted search,
+zero reads, zero research waves, and no evidence citations. Its finalizer
+reported the missing evidence. The single finalizer call cost **$0.00340120**.
+The other nine cases were not launched after this failed one-query gate.
+Raw evidence is under `traces/simple-reader-e2e-pod-20260925-v1/`.
+
+Total reported model spend for this validation session is **$0.03624590**
+(24 fresh calls, including the interrupted live case). No new GPU allocation
+was made; the shared Pod remains owned by the other active task. Its GPU billing
+is not separately attributed here. Our serverless endpoint remains at zero
+workers, minimum zero and maximum one; our earlier A40 Pod remains stopped.
+
 ## Decision
 
 Retain the small isolated-reader design for the next bounded evaluation.
 Do not add another verifier, repair loop, or architecture layer on this sample.
 Keep the missed partial clue visible as a recall limitation. Full-controller
 quality, later waves, and stopping remain unvalidated with this reader revision;
-the ten-query live trial still requires a working retrieval service.
+the ten-query live trial still requires a retrieval service that passes search,
+not only readiness.

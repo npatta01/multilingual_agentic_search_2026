@@ -47,8 +47,11 @@ estimate. The final holdout remains unopened.
   (seven new source texts and one cache control) and three focused-researcher
   trials for $0.03284470. Review found all 35 reader findings supported, with
   one omitted partial clue. Startup accounting and empty-evidence fallback
-  wording defects were fixed. The ten-query live trial was blocked before
-  any model dispatch; the endpoint was verified at zero workers. See the
+  wording defects were fixed. The serverless startup attempt made no model
+  calls. A subsequent canary on an already-running shared Pod failed at its
+  first search (HTTP 503); its finalizer added $0.00340120, for a session total
+  of $0.03624590. The remaining nine cases were not launched. The serverless
+  endpoint was verified at zero workers. See the
   [validation record](reports/experiments/simple-reader-validation-20260925.md).
 - The branch's isolated reader now selects exact source excerpts, then privately
   writes findings from those excerpts without seeing the question. Every finding
