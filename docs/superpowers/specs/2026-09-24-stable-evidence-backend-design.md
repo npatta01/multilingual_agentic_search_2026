@@ -3,13 +3,14 @@
 Date: 2026-09-24  
 Status: proposed for implementation  
 Base revision: `425812446c48a9339d76baa1c32a2f3efa37c68f` (`origin/main`)
+Upstream reference: `texttron/BrowseComp-Plus@046949032b0328319cc9a02663a759ec601d9402`
 
 ## Objective
 
-Let several research implementations run in parallel while sharing one verified
-search and document-access module. Experiments may replace their controller,
-agent framework, prompts, memory, compaction, delegation, stopping policy, and
-answer writer without copying or modifying retrieval infrastructure.
+Run the search agents and evaluation harness from BrowseComp-Plus while using
+our verified retrieval and document service. Several agent implementations may
+run in parallel without copying or modifying dense retrieval, lexical
+retrieval, passage deduplication, reranking, or document access.
 
 This design packages behaviour already represented by the serving contracts:
 
@@ -25,78 +26,84 @@ remains an experimental adapter.
 
 ## Decision
 
-Keep one Python distribution, `mast-retrieval`, and add a small public evidence
-interface inside it. Do not create another repository, copy the retrieval
-pipeline into each experiment, or introduce an agent framework into the stable
-module.
+Keep one Python distribution, `mast-retrieval`, and add a small
+BrowseComp-Plus compatibility adapter. Do not copy BrowseComp-Plus's agents
+into the retrieval package, copy our retrieval pipeline into the benchmark
+repository, or introduce an agent framework into the stable module.
 
-The module is deep: callers learn three operations while the implementation
-hides retrieval lanes, candidate depths, deduplication, reranking, grouping,
-HTTP transport, retries, pagination, hashes, offsets, and release validation.
+BrowseComp-Plus already defines the experiment boundary as two model tools:
+`search(query)` and `get_document(docid)`. Its OpenAI, Anthropic, Gemini, Qwen,
+and other agent implementations access those tools through MCP. The adapter
+must implement that existing boundary and hide our retrieval lanes, candidate
+depths, deduplication, reranking, grouping, HTTP transport, hashes, and release
+validation.
 
 ```text
-stable evidence backend
-    search(native query) -> ranked documents and passages
-    read(document reference) -> complete immutable document
-    resolve(document, locations) -> exact citable source windows
-                         |
-          +--------------+----------------+
-          |              |                |
-    multi-agent      compacting       other research
-    controller       single agent     implementations
+BrowseComp-Plus agents and evaluation (unchanged)
+    search(query) / get_document(docid)
+                    |
+        BrowseComp-Plus MCP adapter
+                    |
+       POST /search / POST /read
+                    |
+     MAST retrieval service (unchanged)
+ dense + BM25 -> dedupe -> Qwen rerank -> group
 ```
 
 ## Stable interface
 
-The public interface consists of one protocol and immutable data contracts.
-Names below are illustrative; the implementation plan may adjust names without
-changing their meaning.
+The public experiment interface matches BrowseComp-Plus's model-visible MCP
+tools. Names, arguments, and result fields are fixed by the upstream benchmark.
 
 ```python
-class EvidenceBackend(Protocol):
-    def search(self, query: str, options: SearchOptions) -> SearchResults: ...
-    def read(self, document: DocumentRef) -> FullDocument: ...
-    def resolve(
-        self,
-        document: FullDocument,
-        locations: Sequence[SourceLocation],
-    ) -> tuple[EvidenceWindow, ...]: ...
+def search(query: str) -> list[dict[str, object]]: ...
+def get_document(docid: str) -> dict[str, object] | None: ...
 ```
 
-`SearchResults` preserves the current server response information needed by an
-experiment: corpus release, configuration fingerprint, effective options,
-underfill status, timings, ranked documents, and ranked passages. Each result
-contains immutable document and passage identity, hashes, and offsets.
+`search` calls our `/search` endpoint with the untouched query and
+`result_documents=k`. It returns one BrowseComp-Plus result per reranked
+document:
 
-`DocumentRef` is constructed from a search result. It contains the corpus
-release, document ID, and document hash. A caller cannot request a document by
-an unbound ID alone.
+```python
+{"docid": document_id, "snippet": joined_reranked_passages}
+```
 
-`FullDocument` contains the verified complete text and its immutable identity.
-The backend follows pagination internally when required. Cursors are a
-transport detail and never enter the public interface.
+Our service retrieves and reranks passages first, then groups them by document.
+The adapter joins the returned passages for each document in reranker order
+and applies the configured benchmark snippet-token limit. It does not rerank
+documents again. Our response does not expose a comparable public score, so
+the optional BrowseComp-Plus `score` field is omitted rather than fabricated.
 
-`SourceLocation` is an offset range bound to a `FullDocument` identity.
-`EvidenceWindow` contains the exact original source text, start and end
-offsets, and document identity. Resolution is deterministic and makes no model
-call.
+The adapter returns the original corpus `document_id` as `docid`. This is
+required because BrowseComp-Plus records retrieved document IDs for its
+retrieval metrics. Internally, the adapter records the corpus release and
+document hash returned with every result.
+
+`get_document` accepts only a `docid` previously returned by `search`, looks up
+its recorded immutable identity, and calls `/read` in full-document mode. It
+returns `{"docid": document_id, "text": complete_text}`. A missing identity,
+release change, or hash mismatch fails explicitly rather than reading an
+unbound document.
 
 The caller supplies the untouched original query to `search`. The backend does
 not translate, paraphrase, or generate follow-up queries.
 
-## Adapters
+## Adapter placement
 
-Two adapters make the seam real:
+The adapter lives in this repository because it knows our HTTP identity and
+failure contracts. It exposes an MCP server with BrowseComp-Plus's exact tool
+names and schemas. An unchanged BrowseComp-Plus agent points at that MCP URL.
+The MCP process may be local and inexpensive while `/search` and `/read` point
+at RunPod serverless or a persistent Pod.
 
-1. An in-process adapter around `RetrievalService`, used by offline tests and
-   local experiments.
-2. An HTTP adapter around the existing `/search` and `/read` contracts, used by
-   RunPod serverless or a persistent Pod.
+The adapter supports the benchmark's two normal modes:
 
-Both adapters return the same public contracts and pass the same contract test
-suite. The existing serving request and response models remain the wire
-protocol; the new interface is a caller-facing projection rather than a second
-HTTP protocol.
+- search only, with the benchmark's fixed top-5 and 512-token snippet limit;
+- search plus `get_document`, for agents that choose to read complete sources.
+
+The fixed result count and snippet limit belong to the benchmark run config,
+not the retrieval profile. Other experiments may launch a separate adapter
+with a different fixed `k` without changing retrieval code.
 
 ## What remains experimental
 
@@ -111,23 +118,23 @@ class DocumentReader(Protocol):
     ) -> EvidencePacket: ...
 ```
 
-Alternative readers may use location selection, an extractive prompt, a
-private source-only writer, a stronger model, or a document agent. Their output
-must cite `EvidenceWindow` identities from the stable backend. Reader prompts,
-model names, semantic claims, unresolved-topic logic, and claim verification
-are versioned by each experiment, not by the evidence backend.
+Alternative readers may use the raw `get_document` result, location selection,
+an extractive prompt, a private source-only writer, a stronger model, or a
+document agent. Reader prompts, model names, semantic claims,
+unresolved-topic logic, and claim verification are versioned by each
+experiment, not by the retrieval service or compatibility adapter.
 
-Lead and focused-researcher implementations consume `EvidencePacket` and may
-change independently. They cannot access transport cursors, retrieval model
-objects, or unverified document text through the stable interface.
+BrowseComp-Plus's existing single-agent implementations and our focused
+researcher implementations may change independently. Neither accesses
+retrieval model objects or `/read` transport details.
 
 ## Configuration and reproducibility
 
-Search profiles remain server-owned and versioned. An experiment selects a
-named profile and may set only the bounded options already supported by
-`SearchOptionsRequest`. Every result records the effective options and config
-fingerprint so two experimental controllers can prove they used identical
-retrieval.
+Search profiles remain server-owned and versioned. The compatibility adapter
+selects a named profile and overrides only `result_documents` with the fixed
+BrowseComp-Plus `k`. Every trace records the upstream BrowseComp-Plus revision,
+profile, effective options, config fingerprint, adapter revision, fixed `k`,
+snippet limit, whether `get_document` was enabled, and tool-call counts.
 
 The package records, but does not own, experiment budgets and model costs.
 Network retries and request deadlines belong to the HTTP adapter. Agent search
@@ -138,7 +145,7 @@ enter Git. Cache identity continues to include every result-affecting input.
 
 ## Failure contract
 
-The interface exposes typed failures in four categories:
+The adapter maps typed service failures without hiding their category:
 
 - invalid caller input;
 - immutable identity or provenance mismatch;
@@ -146,8 +153,9 @@ The interface exposes typed failures in four categories:
 - non-retryable service or response validation failure.
 
 The backend never returns a partially verified document as complete. Search
-may return a typed underfilled result because underfill is already explicit in
-the serving contract. A failed `resolve` returns no windows.
+may return an underfilled result because underfill is already explicit in the
+serving contract. `get_document` returns no document if immutable identity
+validation fails.
 
 Reader failure is not converted into a retrieval failure. Experiments decide
 whether to try another reader, continue with earlier evidence, or finalize best
@@ -157,18 +165,19 @@ effort.
 
 The stable module is accepted when:
 
-1. A frozen native query produces identical ordered document and passage
-   identities through the in-process and HTTP adapters.
+1. A frozen native query sent through the compatibility adapter produces the
+   same ordered document and passage identities as a direct `/search` call.
 2. Candidate retrieval, passage deduplication, reranking, and grouping remain
    covered by existing service tests.
-3. `read` reconstructs the complete document and verifies corpus release,
-   document ID, document hash, and byte-for-byte content identity.
-4. `resolve` returns exact substrings at the declared offsets and rejects stale,
-   cross-document, overlapping-invalid, or out-of-range locations.
-5. The wheel exposes only the intended evidence interface; importing it does
-   not import OpenRouter, reader prompts, controllers, or agent frameworks.
-6. A small fake backend can drive two different experimental controllers in
-   tests without either importing serving implementation details.
+3. `get_document` returns the complete text for a preceding result and rejects
+   an unknown ID, stale release, conflicting hash, and malformed service reply.
+4. The MCP tools have the names, arguments, result keys, and descriptions
+   expected by BrowseComp-Plus.
+5. A saved BrowseComp-Plus client request can exercise search-only and
+   search-plus-document flows against a fake retrieval service with no model,
+   GPU, or network call.
+6. One bounded live query records document IDs that the unmodified
+   BrowseComp-Plus trajectory parser and evaluator can consume.
 
 No paid provider or GPU run is required for interface acceptance. One existing
 serverless search/read smoke may be replayed afterward to validate deployment
@@ -179,10 +188,11 @@ compatibility, under its existing authorization and cost gate.
 Implementation starts from clean `origin/main`. It reuses the existing serving
 contracts and service rather than moving the whole retrieval codebase.
 
-Existing experiments continue to work during migration. New experimental
-branches depend only on the stable evidence interface and their own
-`DocumentReader` and controller adapters. Historical scripts remain historical;
-they are not rewritten unless an active experiment needs them.
+Existing experiments continue to work. New BrowseComp-Plus experiments reuse
+the upstream agents and point them at the compatibility MCP URL. Our agentic
+branches call the same retrieval HTTP contracts through their own tools.
+Historical scripts remain historical; they are not rewritten unless an active
+experiment needs them.
 
 The initial implementation does not package lead coordination, focused
 research, finalization, ledgers, compaction, or prompt templates. Those are the
