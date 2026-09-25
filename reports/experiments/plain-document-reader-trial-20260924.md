@@ -3,11 +3,13 @@
 ## Decision
 
 Retain the one-shot question-plus-complete-document reader as the simpler
-candidate. Do not yet replace the production packet reader: two statements in
-the best trial still used a stronger qualifier than their own quoted text
-established, and relevance filtering varied on indirect candidate documents.
-The next bounded change should preserve the simple reader contract and make
-the finding text follow only its cited source sentences.
+candidate, but do not yet replace the production packet reader. A revised
+paraphrasing prompt still strengthened one marriage claim. Returning selected
+source excerpts without a second paraphrased claim retained useful evidence
+on five saved pairs, although one copied excerpt was not exact. The live packet
+reader now passes host-resolved source text as its observation instead of the
+model's paraphrase; this boundary has local tests but no new end-to-end query
+trial.
 
 ## Hypothesis and setup
 
@@ -73,3 +75,37 @@ RunPod GPU or endpoint was started.
   to the focused researcher.
 
 Nine reused pairs are a diagnostic, not a general accuracy estimate.
+
+## Follow-up: source assertion versus paraphrase
+
+Three bounded treatments used the same five saved pairs: the two residual
+Hindi-question failures, two German funding positives, and one long indirect
+candidate document. The new runs used an ignored local validated cache and
+sent requests only to OpenRouter; no Hugging Face cache write or GPU run was
+made. Model, reasoning, and output ceiling stayed as above. Raw outputs remain
+ignored under `traces/plain-document-reader-20260924-v3/` through `-v5/`.
+
+| Treatment | Cases | Findings | Exact source excerpts | Model cost |
+| --- | ---: | ---: | ---: | ---: |
+| Quote-first paraphrased finding | 5 | 12 | 16/17 | $0.0215138 |
+| Source excerpts only | 5 | 15 | 14/15 | $0.0205479 |
+| Source excerpts; partial clue relevance and line breaks clarified | 5 | 16 | 19/20 | $0.02077665 |
+
+The quote-first paraphrased treatment stopped calling a supporting film role
+the start of a career but still called a dated marriage the *first* marriage.
+That input was only 2,237 prompt tokens. The source-excerpts-only treatment
+removed that generated overstatement, but initially rejected the long indirect
+candidate document and collapsed a wrapped funding line. The final prompt
+recovered those partial findings and preserved the funding line break. It
+still inserted one extra word into another copied excerpt; exact-copy claims
+therefore require host-resolved source text or validation.
+
+The production packet prompt now says the question guides selection but does
+not supply missing order, beginning, cause, identity, exclusivity, or
+certainty. At the live handoff, `QuoteRecord.observation` is constructed from
+the exact source span resolved by the host, not the model-written fact text.
+Grouped support remains available through the fact ID. This prevents a
+reader paraphrase from adding a stronger proposition to the observation, but
+does not prove that the selected span is relevant or that a later researcher
+interprets it correctly. The affected reader/controller suites passed 100
+local tests. A live end-to-end result is still unknown.

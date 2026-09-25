@@ -1120,7 +1120,10 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
         (),
         {
             "evidence_id": "fact-1",
-            "text": "The founding date and later move describe the same candidate.",
+            "text": (
+                "Candidate Alpha was the first company founded in 1949 "
+                "before its headquarters moved."
+            ),
             "spans": (first_span, second_span),
         },
     )()
@@ -1135,8 +1138,11 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     assert payload[0]["passage_id"] == "p-1"
     assert payload[0]["fact_id"] == "fact-1"
     assert payload[0]["exact_quote"] == "Candidate Alpha was founded in 1949."
-    assert payload[0]["observation"] == (
-        "The founding date and later move describe the same candidate."
+    assert payload[0]["observation"] == "Candidate Alpha was founded in 1949."
+    assert "first" not in payload[0]["observation"]
+    assert _expand_fact_quote_ids((quotes[0].quote_id,), quotes) == (
+        quotes[0].quote_id,
+        quotes[1].quote_id,
     )
 
 
@@ -1189,10 +1195,15 @@ def test_repeated_quote_keeps_its_validated_occurrence_context() -> None:
         for index, start in enumerate((first, second), 1)
     )
 
-    quotes = _quote_records(case, bundle, facts)
+    same_span_new_fact = ReaderFact(
+        "fact-3", "A second interpretation of the first occurrence.", facts[0].spans
+    )
+    quotes = _quote_records(case, bundle, (*facts, same_span_new_fact))
 
-    assert len(quotes) == 2
+    assert len(quotes) == 3
     assert quotes[0].quote_id != quotes[1].quote_id
+    assert quotes[0].quote_id != quotes[2].quote_id
+    assert quotes[0].observation == quotes[2].observation == exact
     assert "Subject A" in quotes[0].section_context
     assert "Subject B" in quotes[1].section_context
     assert "Subject A" not in quotes[1].section_context

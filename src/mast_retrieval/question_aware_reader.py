@@ -86,6 +86,13 @@ location. Write concise findings relevant to the question. For each finding,
 select the source-location IDs containing its support. You do not need to copy
 source sentences: the caller retrieves their exact text from those IDs.
 
+The question and focused need guide which source text to select; they are not
+evidence. A source can contribute a useful fact about one clue without proving
+the entire answer. Do not strengthen a selected source statement with an order,
+beginning, cause, identity, exclusivity, or certainty it does not establish.
+When the source supports only a weaker related fact, select that text and leave
+the stronger requested property unresolved.
+
 Use multiple IDs when support appears in separated parts of the same document.
 Each finding must stay within one document. State uncertainty in its own field;
 do not invent a connection between people, dates, events, or documents. Keep

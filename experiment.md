@@ -47,8 +47,13 @@ estimate. The final holdout remains unopened.
   inserted source-location labels and returned direct findings with copied
   support. Separating unresolved topics from findings removed unsupported
   absence claims in this sample; all 31 copied excerpts were exact source
-  substrings. Manual review still found two wording overreaches, so this is a
-  promising candidate rather than a promoted reader. See the
+  substrings. Manual review found two wording overreaches. A five-pair follow-up
+  showed that a stronger paraphrasing prompt still overstated one claim;
+  source-excerpt findings retained useful partial evidence but had one copy
+  error. The live reader now hands off host-resolved source text as the
+  observation, while end-to-end answer quality remains untested under this
+  change. The plain reader remains a candidate, not a promoted replacement. See
+  the
   [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
 
 - The source-location reader returned structurally valid outputs for nine

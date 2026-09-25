@@ -445,12 +445,12 @@ def _quote_records(
                 or passage.text[start_char:end_char] != exact
             ):
                 continue
-            if case.question in text or case.question in exact:
+            if case.question in exact:
                 continue
             quote_id = (
                 "quote-"
                 + _sha256(
-                    f"{case.qid}\0{passage.docid}\0{passage.passage_id}\0{text}\0{exact}\0{start_char}"
+                    f"{case.qid}\0{passage.docid}\0{passage.passage_id}\0{fact_id}\0{exact}\0{start_char}"
                 )[:32]
             )
             quotes.append(
@@ -459,7 +459,7 @@ def _quote_records(
                     document_id=passage.docid,
                     passage_id=passage.passage_id,
                     exact_quote=exact,
-                    observation=text[:1000] or "Reader extracted a supported fact.",
+                    observation=exact.strip(),
                     uncertainty=uncertainty[:1000],
                     fact_id=fact_id or f"fact-{_sha256(text)[:24]}",
                     section_context=_local_section_context(
@@ -858,11 +858,10 @@ def _expand_fact_quote_ids(
 
     by_id = {quote.quote_id: quote for quote in quotes}
 
-    def group(quote: QuoteRecord) -> tuple[str, str, str]:
+    def group(quote: QuoteRecord) -> tuple[str, str]:
         return (
             quote.document_id,
             quote.fact_id or quote.quote_id,
-            quote.observation,
         )
 
     selected_groups = {
