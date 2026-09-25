@@ -423,7 +423,8 @@ def test_environment_loader_loads_each_component_once_and_warms(
         model_registry="models.toml",
         embedding_model="embed",
         reranker_model="rerank",
-        embedding_device="cpu",
+        embedding_device="cuda",
+        semantic_device="cpu",
         reranker_device="cpu",
         reranker_batch_size=1,
         retrievers={
@@ -496,9 +497,11 @@ def test_environment_loader_loads_each_component_once_and_warms(
         return release
 
     retriever_validation_options: list[bool] = []
+    retriever_devices: list[str] = []
 
     def resident_retriever(*_args, validate_vectors=True, **_kwargs):  # type: ignore[no-untyped-def]
         retriever_validation_options.append(validate_vectors)
+        retriever_devices.append(_kwargs["device"])
         calls.append("semantic")
         return WarmRetriever("warm-semantic")
 
@@ -548,6 +551,7 @@ def test_environment_loader_loads_each_component_once_and_warms(
     assert isinstance(loaded, FakeService)
     assert release_load_options == [False]
     assert retriever_validation_options == [False]
+    assert retriever_devices == ["cpu"]
     assert calls == [
         "embedding",
         "reranker",
