@@ -232,7 +232,13 @@ class ResearchToolset:
         except ToolError:
             raise
         except Exception as exc:
-            raise ToolError("search failed") from exc
+            category = getattr(exc, "code", type(exc).__name__)
+            if self._event_sink is not None:
+                self._event_sink(
+                    "search_failure",
+                    {"query": query, "error_category": str(category)},
+                )
+            raise ToolError(f"search failed: {category}") from exc
 
         for row in results:
             document_id = row.get("docid")
@@ -261,9 +267,13 @@ class ResearchToolset:
 
         self._reserve("document read")
         try:
-            result = await _call_in_worker(
-                self.reader.read, document_id, focused_question
-            )
+            async_read = getattr(self.reader, "read_async", None)
+            if callable(async_read):
+                result = await async_read(document_id, focused_question)
+            else:
+                result = await _call_in_worker(
+                    self.reader.read, document_id, focused_question
+                )
             payload = _compact_reader_result(result)
             if self._event_sink is not None:
                 self._event_sink(
@@ -278,7 +288,13 @@ class ResearchToolset:
         except ToolError:
             raise
         except Exception as exc:
-            raise ToolError("document read failed") from exc
+            category = getattr(exc, "code", type(exc).__name__)
+            if self._event_sink is not None:
+                self._event_sink(
+                    "document_read_failure",
+                    {"document_id": document_id, "error_category": str(category)},
+                )
+            raise ToolError(f"document read failed: {category}") from exc
 
     def _validate_search_results(self, raw_results: object) -> list[dict[str, object]]:
         if not isinstance(raw_results, Sequence) or isinstance(

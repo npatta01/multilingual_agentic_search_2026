@@ -12,16 +12,10 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from langchain_core.globals import set_llm_cache
-
 from mast_retrieval.deep_research.config import (
     DeepResearchConfig,
     load_deep_research_config,
     load_prompt,
-)
-from mast_retrieval.deep_research.langchain_cache import (
-    ArtifactLangChainCache,
-    LocalCacheStore,
 )
 from mast_retrieval.deep_research.provider import (
     StructuredReaderProvider,
@@ -163,18 +157,6 @@ def _runtime_for_case(
 
 async def _run(args: argparse.Namespace) -> int:
     config = load_deep_research_config(args.config)
-    local_cache_root = Path(
-        os.environ.get(
-            "MAST_ARTIFACT_CACHE_DIR",
-            str(Path.home() / ".cache" / "mast-retrieval" / "artifacts"),
-        )
-    )
-    set_llm_cache(
-        ArtifactLangChainCache(
-            LocalCacheStore(local_cache_root / "deep-agent-llm"),
-            namespace=os.environ.get("MAST_CACHE_NAMESPACE", "mast-2026-v1"),
-        )
-    )
     openrouter_key = os.environ.get("OPENROUTER_API_KEY", "")
     if not openrouter_key:
         raise ValueError("OPENROUTER_API_KEY is required")

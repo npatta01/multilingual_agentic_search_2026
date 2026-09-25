@@ -209,23 +209,30 @@ class IsolatedDocumentReader:
                 provider_calls=selection_calls + 1,
             )
 
+        evidence_partial = partial or rejected > 0
         if not findings:
-            status = "partial" if partial else "no_relevant_evidence"
+            status = "partial" if evidence_partial else "no_relevant_evidence"
         else:
-            status = "partial" if partial else "complete"
+            status = "partial" if evidence_partial else "complete"
         result = DocumentReadResult(
             document_id=document_id,
             status=status,
             findings=findings,
             coverage=ReadCoverage(
-                is_partial=partial,
+                is_partial=evidence_partial,
                 covered_ranges=covered,
-                reason="reader_budget_exhausted" if partial else None,
+                reason=(
+                    "reader_budget_exhausted"
+                    if partial
+                    else "invalid_selector_output"
+                    if rejected > 0
+                    else None
+                ),
             ),
             rejected_excerpt_count=rejected,
             provider_calls=selection_calls + 1,
         )
-        if not partial:
+        if not evidence_partial:
             self._cache[cache_key] = result
         return result
 

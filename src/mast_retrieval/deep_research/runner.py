@@ -106,6 +106,7 @@ async def _finalize(
             if (
                 answer.exact_answer.strip()
                 and citations_valid
+                and _answer_is_english(answer.exact_answer)
                 and _looks_english(answer.explanation)
             ):
                 return answer, False
@@ -114,6 +115,8 @@ async def _finalize(
     fallback = (
         packet.proposed_answer.strip() or "Unable to determine from the evidence."
     )
+    if not _answer_is_english(fallback):
+        fallback = "Unable to provide an English answer from the available evidence."
     return (
         FinalAnswer(
             exact_answer=fallback,
@@ -132,6 +135,14 @@ def _looks_english(text: str) -> bool:
     letters = [character for character in text if character.isalpha()]
     if not letters:
         return False
+    latin = sum("LATIN" in unicodedata.name(character, "") for character in letters)
+    return latin / len(letters) >= 0.7
+
+
+def _answer_is_english(text: str) -> bool:
+    letters = [character for character in text if character.isalpha()]
+    if not letters:
+        return bool(text.strip())
     latin = sum("LATIN" in unicodedata.name(character, "") for character in letters)
     return latin / len(letters) >= 0.7
 

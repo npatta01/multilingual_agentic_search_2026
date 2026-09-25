@@ -101,10 +101,11 @@ def test_invalid_exact_excerpt_is_discarded_without_losing_valid_sibling() -> No
 
     result = reader.read("doc-7", "Which year was the catalog published?")
 
-    assert result.status == "complete"
+    assert result.status == "partial"
     assert result.findings
     assert result.findings[0].excerpts[0].text == "The catalog appeared in 1847."
     assert result.rejected_excerpt_count == 1
+    assert result.coverage.reason == "invalid_selector_output"
 
 
 def test_all_invalid_excerpts_report_partial_instead_of_no_evidence() -> None:
