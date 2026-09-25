@@ -43,6 +43,14 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- Serving startup fix: runtime image reduced from 19.6 GB to 7.3 GB locally
+  (compressed registry layers 10.8 GB to 4.4 GB); added sanitized startup-stage
+  timing logs. Seventy-four focused tests and an offline HTTP container smoke
+  passed. Deployed and synchronized the Pod template. The ten-minute live check
+  exposed no allocated worker, so live GPU behavior remains unverified. Endpoint
+  restored to min=0/max=1 with zero workers. See the
+  [startup runtime record](reports/experiments/serverless-startup-runtime-20260925.md).
+
 - Refreshed the canonical serving image from current branch code, synchronized
   the Pod template, broadened GPU choices and added a third verified cache region.
   Local container validation passed; live validation still stopped at allocation.

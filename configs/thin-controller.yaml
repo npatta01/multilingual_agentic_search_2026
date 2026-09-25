@@ -37,4 +37,4 @@ runtime:
   request_deadline_seconds: 420
   max_attempts: 4
   endpoint_url: https://0qwhxnc618yehd.api.runpod.ai
-  deployed_image: gcr.io/np-public-training/mast-retrieval-serverless@sha256:651d254d7f4738515fe162dffaa4b92b71e4731a692da945fec17508563b8980
+  deployed_image: gcr.io/np-public-training/mast-retrieval-serverless@sha256:4f16544d2e98721a0c1497f2b1e1c3c288908a2dc6beb5f91c770ddd49794d9c
