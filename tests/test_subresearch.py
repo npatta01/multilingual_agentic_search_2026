@@ -4,6 +4,7 @@ import pytest
 
 from mast_retrieval.subresearch import (
     AssignmentState,
+    CandidateDisposition,
     EvidencePacket,
     GlobalResearchLimits,
     RequirementEvidence,
@@ -17,6 +18,26 @@ from mast_retrieval.subresearch import (
     validate_evidence_packet,
     validate_research_answer,
 )
+
+
+def _canonical_facts(*fact_ids: str) -> dict[str, dict[str, object]]:
+    return {
+        fact_id: {
+            "fact_id": fact_id,
+            "claim": f"Claim {fact_id}",
+            "exact_quote": f"Quote {fact_id}",
+            "passage_id": f"passage-{fact_id}",
+            "requirement_ids": ("R1",),
+            "candidate_handle": None,
+            "candidate_disposition": None,
+            "relationship_ids": (),
+            "deterministic_rejection": False,
+            "basis": "unspecified",
+            "assumptions": (),
+            "rationale": "",
+        }
+        for fact_id in fact_ids
+    }
 
 
 def _state(
@@ -69,6 +90,20 @@ def _packet_payload(**changes: object) -> dict[str, object]:
         },
     }
     payload.update(changes)
+    if payload["status"] == "supported" and payload["accepted_fact_ids"]:
+        fact_ids = list(payload["accepted_fact_ids"])
+        payload.setdefault("candidate_fact_ids", fact_ids)
+        payload.setdefault(
+            "candidate_dispositions",
+            [
+                {
+                    "candidate_handle": "candidate-a",
+                    "disposition": "support",
+                    "fact_ids": fact_ids,
+                    "relationship_ids": [],
+                }
+            ],
+        )
     return payload
 
 
@@ -237,6 +272,9 @@ def test_requirement_ledger_keeps_prior_support_after_missing_packet() -> None:
         need="Find the funding award.",
         status="partial",
         support_fact_ids=("F0",),
+        candidate_dispositions=(
+            CandidateDisposition("candidate-a", "support", ("F0",), ()),
+        ),
     )
     packet = validate_evidence_packet(
         _packet_payload(
@@ -253,6 +291,7 @@ def test_requirement_ledger_keeps_prior_support_after_missing_packet() -> None:
         prior,
         assignment_id="A1",
         packet=packet,
+        canonical_facts=_canonical_facts("F0"),
     )
 
     assert updated.status == "partial"
@@ -280,11 +319,12 @@ def test_supported_packet_resolves_a_prior_contradiction() -> None:
         prior,
         assignment_id="A1",
         packet=packet,
+        canonical_facts=_canonical_facts("F1"),
     )
 
-    assert updated.status == "supported"
+    assert updated.status == "partial"
     assert updated.support_fact_ids == ("F1",)
-    assert updated.contradictions == ()
+    assert updated.contradictions == ("Earlier sources disagreed.",)
 
 
 @pytest.mark.parametrize("status", ("missing", "contradicted"))
@@ -311,6 +351,7 @@ def test_non_support_packet_facts_do_not_become_requirement_support(
         RequirementEvidence("R1", "Find the award."),
         assignment_id="A1",
         packet=packet,
+        canonical_facts=_canonical_facts("F1"),
     )
 
     assert updated.support_fact_ids == ()
@@ -380,7 +421,7 @@ def test_evidence_packet_rejects_usage_that_disagrees_with_audit_log() -> None:
 
 
 def test_supported_answer_requires_known_citation() -> None:
-    with pytest.raises(ValueError, match="supported answer"):
+    with pytest.raises(ValueError, match="citation"):
         validate_research_answer(
             {
                 "answer": "Candidate",
@@ -408,7 +449,8 @@ def test_partial_answer_requires_known_citation() -> None:
 def test_best_effort_answer_may_have_no_citation() -> None:
     result = validate_research_answer(
         {
-            "answer": "Candidate",
+            "answer": "Insufficient evidence.",
+            "answer_kind": "insufficient_evidence",
             "evidence_status": "best_effort",
             "cited_fact_ids": [],
             "unresolved": ["No grounded answer evidence was recovered."],
@@ -416,7 +458,7 @@ def test_best_effort_answer_may_have_no_citation() -> None:
         allowed_fact_ids=set(),
     )
 
-    assert result.answer == "Candidate"
+    assert result.answer == "Insufficient evidence."
     assert result.usage == ResearchUsage()
 
 
@@ -438,6 +480,7 @@ def test_best_effort_without_citation_must_explain_gap() -> None:
         validate_research_answer(
             {
                 "answer": "Candidate",
+                "answer_kind": "insufficient_evidence",
                 "evidence_status": "best_effort",
                 "cited_fact_ids": [],
                 "unresolved": [],

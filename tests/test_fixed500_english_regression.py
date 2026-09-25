@@ -760,8 +760,8 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
     assert manifest["ceilings"]["searches"] == 131
     assert manifest["ceilings"]["reranker_pairs"] == 65_500
     assert manifest["ceilings"]["document_extractions"] == 655
-    assert manifest["ceilings"]["logical_llm_calls"] == 1_203
-    assert manifest["ceilings"]["provider_attempts"] == 2_406
+    assert manifest["ceilings"]["logical_llm_calls"] == 1_221
+    assert manifest["ceilings"]["provider_attempts"] == 2_442
     assert manifest["structured_response_repair"] == {
         "maximum_attempts": 2,
         "retry_output_token_multiplier": 2,
@@ -793,7 +793,10 @@ def test_preflight_freezes_incremental_all_english_exposure_without_plaintext(
         "uv_lock",
         "mast_retrieval_tree",
     } <= set(manifest["code_sha256"])
-    assert set(manifest["response_schema_sha256"]) == {"coordinated_final_answer_v2"}
+    assert set(manifest["response_schema_sha256"]) == {
+        "coordinated_final_answer_v3",
+        "answer_grounding_audit_v1",
+    }
     encoded = json.dumps(manifest)
     assert "private question" not in encoded
     assert manifest["scope"] == "incremental_recovery_from_verified_original_search"
@@ -817,8 +820,8 @@ def test_preflight_can_freeze_one_treatment_case_for_gate(tmp_path: Path) -> Non
     assert manifest["ceilings"]["searches"] == 7
     assert manifest["ceilings"]["reranker_pairs"] == 3_500
     assert manifest["ceilings"]["document_extractions"] == 35
-    assert manifest["ceilings"]["logical_llm_calls"] == 65
-    assert manifest["ceilings"]["provider_attempts"] == 130
+    assert manifest["ceilings"]["logical_llm_calls"] == 66
+    assert manifest["ceilings"]["provider_attempts"] == 132
 
 
 def test_incremental_pool_carries_all_prior_documents_and_facts() -> None:

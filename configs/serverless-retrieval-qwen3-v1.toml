@@ -1,0 +1,11 @@
+schema = "mast-retrieval-serverless-v1"
+model = "qwen3_8b"
+device = "cuda"
+index_inputs_path = "/runpod-volume/mast-retrieval/index-inputs.json"
+bm25_artifact_dir = "/runpod-volume/mast-retrieval/bm25"
+dense_candidates = 64
+bm25_candidates = 64
+top_k = 8
+rrf_rank_constant = 60.0
+max_query_chars = 4096
+max_snippet_chars = 1600

@@ -1,0 +1,134 @@
+<div id="architecture-comparison">
+  <style>
+    #architecture-comparison { color: var(--foreground); background: transparent; width: 100%; }
+    #architecture-comparison .intro { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+    #architecture-comparison .intro p, #architecture-comparison .lane-note, #architecture-comparison .micro { color:var(--muted-foreground); margin:0; }
+    #architecture-comparison .compare-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start; }
+    #architecture-comparison .lane { min-width:0; }
+    #architecture-comparison .lane-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+    #architecture-comparison .lane-head h2 { margin:0; }
+    #architecture-comparison .tag { display:inline-flex; align-items:center; min-height:26px; padding:2px 9px; border-radius:999px; background:color-mix(in srgb,var(--viz-series-1) 14%,transparent); color:var(--foreground); white-space:nowrap; }
+    #architecture-comparison .lane.new .tag { background:color-mix(in srgb,var(--viz-series-2) 16%,transparent); }
+    #architecture-comparison .flow { display:flex; flex-direction:column; align-items:stretch; gap:8px; }
+    #architecture-comparison .node { padding:11px 13px; border:1px solid var(--border); border-radius:10px; background:color-mix(in srgb,var(--card) 88%,transparent); color:var(--card-foreground); }
+    #architecture-comparison .node strong { display:block; font-weight:500; margin-bottom:3px; }
+    #architecture-comparison .node.source { background:color-mix(in srgb,var(--viz-series-3) 16%,var(--card)); }
+    #architecture-comparison .node.retrieve { background:color-mix(in srgb,var(--viz-series-1) 14%,var(--card)); }
+    #architecture-comparison .node.lead { background:color-mix(in srgb,var(--viz-series-2) 17%,var(--card)); }
+    #architecture-comparison .node.reader { background:color-mix(in srgb,var(--viz-series-4) 16%,var(--card)); }
+    #architecture-comparison .node.state { background:color-mix(in srgb,var(--viz-series-5) 15%,var(--card)); }
+    #architecture-comparison .node.answer { background:color-mix(in srgb,var(--viz-series-6) 17%,var(--card)); }
+    #architecture-comparison .node.warning { background:color-mix(in srgb,var(--red) 13%,var(--card)); border-color:color-mix(in srgb,var(--red) 35%,var(--border)); }
+    #architecture-comparison .arrow { color:var(--muted-foreground); text-align:center; line-height:1; }
+    #architecture-comparison .parallel { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+    #architecture-comparison .parallel .node { padding:10px; }
+    #architecture-comparison .worker-loop { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:8px; align-items:stretch; }
+    #architecture-comparison .worker-loop .left { display:flex; flex-direction:column; gap:8px; }
+    #architecture-comparison .reader-boundary { display:flex; flex-direction:column; justify-content:center; gap:8px; padding-left:10px; border-left:2px dashed color-mix(in srgb,var(--viz-series-4) 55%,var(--border)); }
+    #architecture-comparison .reader-boundary .micro { text-align:center; }
+    #architecture-comparison .state-chain { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; padding:10px; border-radius:10px; background:color-mix(in srgb,var(--red) 9%,transparent); }
+    #architecture-comparison .state-chain span { padding:4px 7px; border-radius:999px; background:color-mix(in srgb,var(--card) 90%,transparent); border:1px solid var(--border); }
+    #architecture-comparison .boundary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
+    #architecture-comparison .boundary-item { min-width:0; }
+    #architecture-comparison .boundary-item strong { display:block; font-weight:500; margin-bottom:3px; }
+    #architecture-comparison .legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; color:var(--muted-foreground); }
+    #architecture-comparison .legend span { display:inline-flex; align-items:center; gap:6px; }
+    #architecture-comparison .swatch { width:10px; height:10px; border-radius:3px; background:var(--viz-series-2); }
+    #architecture-comparison .swatch.reader { background:var(--viz-series-4); }
+    #architecture-comparison .swatch.state { background:var(--viz-series-5); }
+    @media (max-width:760px) {
+      #architecture-comparison .compare-grid { grid-template-columns:1fr; }
+      #architecture-comparison .parallel, #architecture-comparison .boundary { grid-template-columns:1fr; }
+      #architecture-comparison .worker-loop { grid-template-columns:1fr; }
+      #architecture-comparison .reader-boundary { padding-left:0; padding-top:10px; border-left:0; border-top:2px dashed color-mix(in srgb,var(--viz-series-4) 55%,var(--border)); }
+    }
+  </style>
+
+  <div class="intro">
+    <div>
+      <h1>Current V21 → simplified multi-agent research</h1>
+      <p>Same agentic goal; fewer semantic transformations and a clearer long-document boundary.</p>
+    </div>
+  </div>
+
+  <div class="compare-grid">
+    <section class="lane current" aria-labelledby="current-title">
+      <div class="lane-head"><h2 id="current-title">What we have</h2><span class="tag">V21</span></div>
+      <div class="flow">
+        <div class="node source"><strong>Original source-language question</strong>First search remains byte-identical.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node retrieve"><strong>Dense retrieval + reranking</strong>Deep candidate pool and top passages.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node reader"><strong>Initial isolated reading</strong>Documents become validated facts and quotations.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node lead"><strong>Lead coordinator</strong>Builds requirements, candidates, gaps, and assignments.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="parallel" aria-label="Focused workers">
+          <div class="node"><strong>Worker A</strong>Search · extract · reflect</div>
+          <div class="node"><strong>Worker B</strong>Search · extract · reflect</div>
+          <div class="node"><strong>Worker C</strong>Search · extract · reflect</div>
+        </div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="state-chain" aria-label="Current semantic transformation chain">
+          <span>packets</span><span>→</span><span>candidate dispositions</span><span>→</span><span>requirement reducer</span><span>→</span><span>normalized plan</span><span>→</span><span>assessed ledger</span><span>→</span><span>final evidence</span><span>→</span><span>proposal</span><span>→</span><span>audit</span>
+        </div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node warning"><strong>Typed answer or abstention</strong>Many representations can disagree even when each local validator passes.</div>
+      </div>
+    </section>
+
+    <section class="lane new" aria-labelledby="new-title">
+      <div class="lane-head"><h2 id="new-title">New architecture</h2><span class="tag">Focused research waves</span></div>
+      <div class="flow">
+        <div class="node source"><strong>Original source-language question</strong>Mandatory exact-query first search.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node retrieve"><strong>Hybrid retrieval backend</strong>Dense + passage BM25 → fusion → reranking. Keep a deep pool; expose short snippets.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node lead"><strong>Lead researcher</strong>Interprets the question, tracks hypotheses and gaps, and dispatches focused work.</div>
+        <div class="arrow" aria-hidden="true">↓ lead creates query-specific assignments</div>
+        <div class="parallel" aria-label="Focused discovery researchers">
+          <div class="node"><strong>Focused researcher A</strong>One answer-critical gap chosen for this question</div>
+          <div class="node"><strong>Focused researcher B</strong>Another independent gap chosen for this question</div>
+          <div class="node"><strong>Focused researcher N</strong>Any additional high-value investigation</div>
+        </div>
+        <p class="micro">These are generic workers. The lead generates every assignment dynamically; there are no fixed entity, date, location, or hypothesis roles.</p>
+        <div class="arrow" aria-hidden="true">↓ private loop inside each assignment</div>
+        <div class="worker-loop">
+          <div class="left">
+            <div class="node retrieve"><strong>Focused researcher</strong>Search → shortlist snippets → choose promising documents → reflect → search again.</div>
+            <div class="node state"><strong>Append-only research note</strong>Candidate, quotations, document IDs, contradictions, uncertainty, and queries tried.</div>
+          </div>
+          <div class="reader-boundary">
+            <p class="micro">requests</p>
+            <div class="node reader"><strong>read_document(docid, focused question)</strong>The researcher requests a targeted read.</div>
+            <div class="arrow" aria-hidden="true">↓</div>
+            <div class="node reader"><strong>Isolated document reader</strong>Sees the long document or window; returns only compact quotations and observations.</div>
+            <p class="micro">raw document never leaves this boundary</p>
+          </div>
+        </div>
+        <div class="arrow" aria-hidden="true">↓ compact reports only</div>
+        <div class="node lead"><strong>Lead compares reports</strong>Opens verification and gap-closing waves when they can change the answer.</div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="parallel" aria-label="Verification wave">
+          <div class="node"><strong>Verifier</strong>Try to disprove the leading candidate</div>
+          <div class="node"><strong>Gap closer</strong>Find the decisive missing link</div>
+          <div class="node"><strong>Independent check</strong>Confirm answer value and identity</div>
+        </div>
+        <div class="arrow" aria-hidden="true">↓</div>
+        <div class="node answer"><strong>Best-effort English answer</strong>Citations and uncertainty preserved; an answer is produced at the turn ceiling.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="boundary" aria-label="New context boundaries">
+    <div class="boundary-item"><strong>Lead sees</strong><span class="lane-note">Question, plan, hypotheses, gaps, compact researcher reports.</span></div>
+    <div class="boundary-item"><strong>Focused researcher sees</strong><span class="lane-note">Assignment, short snippets, compact reader evidence, local history.</span></div>
+    <div class="boundary-item"><strong>Isolated reader sees</strong><span class="lane-note">One long document/window and one focused extraction question.</span></div>
+  </div>
+
+  <div class="legend" aria-label="Color legend">
+    <span><i class="swatch" aria-hidden="true"></i> coordination</span>
+    <span><i class="swatch reader" aria-hidden="true"></i> long-document isolation</span>
+    <span><i class="swatch state" aria-hidden="true"></i> compact evidence</span>
+  </div>
+</div>

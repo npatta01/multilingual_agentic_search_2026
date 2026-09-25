@@ -96,3 +96,29 @@ def test_provenance_mismatch_is_rejected() -> None:
     ]
 
     assert cache.read(second, Plan) is None
+
+
+def test_deferred_write_serializes_typed_envelope() -> None:
+    class DeferredStore:
+        def __init__(self) -> None:
+            self.item: tuple[str, bytes] | None = None
+
+        def write_deferred(self, key: str, payload: bytes) -> None:
+            self.item = (key, payload)
+
+        def read_validated(self, _key: str, _decoder: object) -> None:
+            return None
+
+        def evict_local(self, _key: str) -> None:
+            return None
+
+    store = DeferredStore()
+    cache = LLMResponseCache(store, namespace="test")  # type: ignore[arg-type]
+    identity = _identity({"messages": []})
+
+    cache.write_deferred(identity, Plan(("one",)), Plan)
+
+    assert store.item is not None
+    key, payload = store.item
+    assert key == identity.object_key("test")
+    assert LLMResponseCache._decode(payload, identity, Plan) == Plan(("one",))

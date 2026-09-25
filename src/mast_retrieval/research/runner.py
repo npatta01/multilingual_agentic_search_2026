@@ -6,18 +6,20 @@ import hashlib
 import json
 import os
 import subprocess
-import time
+import time  # noqa: F401 - retained as a compatibility patch seam for tests
 import uuid
 from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-import httpx
+import httpx  # noqa: F401 - retained as a compatibility patch seam for tests
 import msgspec
 
+from mast_retrieval import rag as _rag
 from mast_retrieval.artifact_store import ArtifactStore
 from mast_retrieval.llm_cache import LLMResponseCache
+from mast_retrieval.openrouter import OpenRouterCallFailure, call_openrouter
 from mast_retrieval.question_aware_reader import (
     ReaderGenerationResult,
     ReaderOutputInvalid,
@@ -34,7 +36,7 @@ from mast_retrieval.rag import (
     MODEL_INPUT_PRICE_USD_PER_MILLION,
     MODEL_OUTPUT_PRICE_USD_PER_MILLION,
     MODEL_PRICING_REVISION,
-    OPENROUTER_URL,
+    OPENROUTER_URL,  # noqa: F401 - retained as a compatibility API
     REQUEST_FIXED_INPUT_TOKEN_OVERHEAD,
     SYSTEM_PROMPT,
     CostBudget,
@@ -447,32 +449,19 @@ def _sum_usage(values: tuple[ResearchUsage, ...]) -> ResearchUsage:
 
 
 def _openrouter(body: Mapping[str, Any]) -> tuple[dict[str, Any], float]:
-    api_key = os.environ.get("OPENROUTER_API_KEY", "")
-    if not api_key:
-        raise RuntimeError("OPENROUTER_API_KEY is required for an uncached call")
-    started = time.monotonic()
+    """Keep the historical runner failure type over the public transport."""
+
     try:
-        response = httpx.post(
-            OPENROUTER_URL,
-            json=body,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "HTTP-Referer": "https://mast-benchmark.github.io/",
-                "X-Title": "MAST 2026 private research runner",
-            },
-            timeout=120,
-        )
-        response.raise_for_status()
-        value = response.json()
-    except httpx.HTTPStatusError as exc:
-        raise RuntimeError(
-            f"OpenRouter answer request failed with HTTP {exc.response.status_code}"
+        return call_openrouter(body)
+    except OpenRouterCallFailure as exc:
+        failure_type = getattr(_rag, "ProviderCallFailure", OpenRouterCallFailure)
+        raise failure_type(
+            reason_code=exc.reason_code,
+            http_status=exc.http_status,
+            elapsed_ms=exc.elapsed_ms,
+            dispatched=exc.dispatched,
+            retryable=exc.retryable,
         ) from None
-    except (httpx.HTTPError, json.JSONDecodeError):
-        raise RuntimeError("OpenRouter answer request failed") from None
-    if not isinstance(value, dict):
-        raise ValueError("OpenRouter answer response was not a JSON object")
-    return value, time.monotonic() - started
 
 
 class ResearchRunner:

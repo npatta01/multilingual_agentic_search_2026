@@ -1,0 +1,6 @@
+type: volume
+name: mast-project-cache-eu-nl1
+backend: runpod
+region: EU-NL-1
+volume_id: m7xng1qssj
+size: 30GB

@@ -9,14 +9,13 @@ second, subtly different fairness or tie-breaking path.
 from __future__ import annotations
 
 import hashlib
+import importlib.metadata
 import json
 import math
 import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
-
-import bm25s  # type: ignore[import-untyped]
 
 from mast_retrieval.types import Passage, QueryRecord, RankedDocument, ScoredPassage
 
@@ -41,6 +40,8 @@ class BM25Index:
         k1: float = 1.5,
         b: float = 0.75,
     ) -> None:
+        import bm25s  # type: ignore[import-untyped]
+
         if not math.isfinite(k1) or k1 <= 0:
             raise ValueError("k1 must be positive and finite")
         if not math.isfinite(b) or not 0 <= b <= 1:
@@ -107,7 +108,7 @@ class BM25Index:
         self._retriever.save(root, show_progress=False)
         metadata = {
             "schema": "mast-bm25-v1",
-            "bm25s_version": bm25s.__version__,
+            "bm25s_version": importlib.metadata.version("bm25s"),
             "k1": self.k1,
             "b": self.b,
             "passage_count": len(self.passages),
@@ -127,6 +128,8 @@ class BM25Index:
         mmap: bool = True,
     ) -> BM25Index:
         """Load a saved index only when the canonical passage order matches."""
+
+        import bm25s  # type: ignore[import-untyped]
 
         root = Path(path)
         try:
@@ -148,7 +151,7 @@ class BM25Index:
             not isinstance(metadata, dict)
             or set(metadata) != expected_keys
             or metadata.get("schema") != "mast-bm25-v1"
-            or metadata.get("bm25s_version") != bm25s.__version__
+            or metadata.get("bm25s_version") != importlib.metadata.version("bm25s")
             or metadata.get("passage_count") != len(values)
             or metadata.get("passage_ids_sha256") != _passage_ids_sha256(values)
         ):

@@ -1,0 +1,71 @@
+type: task
+name: mast-thin-controller-canary-v8
+nodes: 1
+image: ghcr.io/npatta01/mast-retrieval-gpu@sha256:b30be2bb284c88e5ca6e679bde509842f1e43b620cef21a37dbc3e7063176804
+registry_auth:
+  username: npatta01
+  password: ${{ secrets.ghcr_read_token }}
+entrypoint: /bin/bash -c
+shell: bash
+working_dir: /dstack/run/mast
+files:
+  - ../../src:/dstack/run/mast/src
+  - ../../scripts/__init__.py:/dstack/run/mast/scripts/__init__.py
+  - ../../scripts/run_thin_controller_canary.py:/dstack/run/mast/scripts/run_thin_controller_canary.py
+  - ../../scripts/run_thin_controller_canary_dstack.sh:/dstack/run/mast/scripts/run_thin_controller_canary_dstack.sh
+  - ../../configs/models.toml:/dstack/run/mast/configs/models.toml
+  - ../../configs/research/luna-baseline-canary.toml:/dstack/run/mast/configs/research/luna-baseline-canary.toml
+  - ../../pyproject.toml:/dstack/run/mast/pyproject.toml
+  - ../../uv.lock:/dstack/run/mast/uv.lock
+  - ../../README.md:/dstack/run/mast/README.md
+
+env:
+  HF_TOKEN: ${{ secrets.hf_token }}
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  HF_CLI_MODE: direct
+  PYTHONPATH: /dstack/run/mast/src:/dstack/run/mast
+  MAST_RESEARCH_RUN_ID: mast-thin-controller-canary-v8
+  MAST_RESEARCH_INPUT_ID: mast-luna-native-baseline-input-v1
+  MAST_TEAM_WORKER_MODE: serial
+  MAST_TEAM_PARALLEL_WORKERS: "false"
+  MAST_CANARY_QIDS: ar-684
+  MAST_CANARY_MAX_COST_USD: "6.0"
+  MAST_HF_BUCKET_ID: Npatta01/mast-2026-artifacts
+  MAST_HF_BUCKET_VISIBILITY: public
+  MAST_ARTIFACT_PREFIX: multilingual_agentic_search_2026
+  MAST_ARTIFACT_CACHE_DIR: /tmp/mast-thin-controller-canary-v8-cache
+  MAST_RETRIEVAL_CACHE_ROOT: /mast-cache
+  MAST_CACHE_NAMESPACE: mast-2026-v1
+  MAST_QUERY_SOURCE_SHA256: ebf92d888f6ab1dfa21fd4f56a42f4590b62f4611ed8730f388f1cfca38b6625
+  MAST_INDEX_INPUTS_SHA256: 2d9663d5908b8fcd77280cf5fd12c2dfa86821295b1b4f6bc5097b518fd5978f
+  MAST_RETRIEVAL_BUNDLE_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/retrieval-bundles/mast-retrieval-bundle-v1-index-2d9663d5908b8fcd
+  MAST_BM25_ARTIFACT_URI: hf://buckets/Npatta01/mast-2026-artifacts/multilingual_agentic_search_2026/artifacts/bm25/mast-bm25-321d98bb2eb345ed07e9
+  MAST_BM25_ARTIFACT_ID: mast-bm25-321d98bb2eb345ed07e9
+
+volumes:
+  - name: mast-project-cache
+    path: /mast-cache
+
+commands:
+  - |
+    set -euo pipefail
+    bash scripts/run_thin_controller_canary_dstack.sh --preflight
+    bash scripts/run_thin_controller_canary_dstack.sh
+
+resources:
+  cpu: 8..
+  gpu:
+    vendor: nvidia
+    name: [A40, A6000, L40, L40S, RTX6000Ada, A100]
+    count: 1
+    memory: 48GB..
+  memory: 48GB..
+  disk: 100GB
+backends: [runpod]
+spot_policy: on-demand
+max_price: 1.60
+max_duration: 60m
+
+retry:
+  on_events: [no-capacity]
+  duration: 10m

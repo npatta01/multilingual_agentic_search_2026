@@ -1919,7 +1919,7 @@ def build_freeze_manifest(
         maximum_searches += remaining_searches
         maximum_documents += remaining_documents
         maximum_logical_calls += (
-            remaining_documents + remaining_searches + 3 * maximum_assignments + 2
+            remaining_documents + remaining_searches + 3 * maximum_assignments + 3
         )
     development_reuse = len(set(treatment_qids).difference(all_treatment_qids))
     carried_forward = len(qids) - len(all_treatment_qids) - development_reuse
@@ -2013,12 +2013,18 @@ def build_freeze_manifest(
             "reflection": _sha256_text(BUDGET._REFLECTION_SYSTEM),
             "packet": _sha256_text(BUDGET._PACKET_SYSTEM),
             "final": _sha256_text(BUDGET._COORDINATED_FINAL_SYSTEM),
+            "answer_audit": _sha256_text(BUDGET.AUDIT_SYSTEM),
         },
         "response_schema_sha256": {
-            "coordinated_final_answer_v2": _sha256_bytes(
+            "answer_grounding_audit_v1": _sha256_bytes(
+                _canonical_json(BUDGET._response_format(
+                    "answer_grounding_audit_v1", BUDGET.AnswerGroundingAudit,
+                )["json_schema"]["schema"])
+            ),
+            "coordinated_final_answer_v3": _sha256_bytes(
                 _canonical_json(
                     BUDGET._response_format(
-                        "coordinated_final_answer_v2",
+                        "coordinated_final_answer_v3",
                         BUDGET.CoordinatedAnswerPayload,
                     )["json_schema"]["schema"]
                 )
