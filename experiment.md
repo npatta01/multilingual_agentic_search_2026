@@ -43,6 +43,14 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- A plain one-shot document-reader trial on the same nine saved pairs avoided
+  inserted source-location labels and returned direct findings with copied
+  support. Separating unresolved topics from findings removed unsupported
+  absence claims in this sample; all 31 copied excerpts were exact source
+  substrings. Manual review still found two wording overreaches, so this is a
+  promising candidate rather than a promoted reader. See the
+  [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
+
 - The source-location reader returned structurally valid outputs for nine
   saved question–document pairs, but manual review found unsupported location
   selections or absence claims in seven. A generic prompt correction improved
