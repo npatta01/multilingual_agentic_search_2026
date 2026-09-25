@@ -5,7 +5,11 @@ import json
 import time
 from typing import Any
 
-from mast_retrieval.integrations.browsecomp_mcp import create_mcp
+from mast_retrieval.integrations.browsecomp_mcp import (
+    _backend_api_key,
+    _parser,
+    create_mcp,
+)
 
 
 class _FakeAdapter:
@@ -133,3 +137,20 @@ def test_http_mcp_can_require_a_separate_bearer_token() -> None:
     assert mcp.auth is not None
     assert asyncio.run(mcp.auth.verify_token("adapter-secret")) is not None
     assert asyncio.run(mcp.auth.verify_token("wrong")) is None
+
+
+def test_pod_proxy_backend_can_explicitly_disable_bearer_auth() -> None:
+    args = _parser().parse_args(["--backend-auth", "none"])
+
+    assert args.backend_auth == "none"
+    assert args.tokenizer_revision == "c1899de289a04d12100db370d81485cdf75e47ca"
+    assert _backend_api_key(args.backend_auth, {}) is None
+
+
+def test_runpod_backend_auth_requires_api_key() -> None:
+    try:
+        _backend_api_key("runpod", {})
+    except ValueError as error:
+        assert str(error) == "RUNPOD_API_KEY is required for runpod backend auth"
+    else:
+        raise AssertionError("missing RunPod key must be rejected")

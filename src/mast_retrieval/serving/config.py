@@ -160,6 +160,7 @@ class ServingConfig:
     reranker_model: str
     embedding_device: str
     reranker_device: str
+    reranker_batch_size: int
     retrievers: Mapping[str, RetrieverConfig]
     profiles: Mapping[str, SearchProfile]
     limits: ServingLimits
@@ -187,6 +188,7 @@ def load_serving_config(path: Path) -> ServingConfig:
                 "reranker_model",
                 "embedding_device",
                 "reranker_device",
+                "reranker_batch_size",
                 "retrievers",
                 "profiles",
                 "limits",
@@ -213,6 +215,9 @@ def load_serving_config(path: Path) -> ServingConfig:
             reranker_model=_string(top, "reranker_model", "config"),
             embedding_device=_string(top, "embedding_device", "config"),
             reranker_device=_string(top, "reranker_device", "config"),
+            reranker_batch_size=_positive_int(
+                top.get("reranker_batch_size"), "config.reranker_batch_size"
+            ),
             retrievers=MappingProxyType(retrievers),
             profiles=MappingProxyType(profiles),
             limits=limits,

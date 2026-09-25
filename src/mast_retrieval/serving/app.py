@@ -407,6 +407,7 @@ def load_service_from_env() -> RetrievalService:
         config.reranker_model,
         registry_path=Path(config.model_registry),
         device=config.reranker_device,
+        batch_size=config.reranker_batch_size,
     )
     if (
         embedding.model_id != release.manifest.embedding_model_id

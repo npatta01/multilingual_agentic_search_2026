@@ -7,6 +7,7 @@ embedding_model = "qwen3_8b"
 reranker_model = "qwen3_0_6b"
 embedding_device = "cuda"
 reranker_device = "cuda"
+reranker_batch_size = 1
 
 [retrievers.semantic_primary]
 kind = "semantic"

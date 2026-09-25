@@ -136,6 +136,14 @@ estimate. The final holdout remains unopened.
 
 ## Tried, learned, rejected, retained
 
+- The pinned BrowseComp-Plus search/read interface is live-validated against
+  three multilingual cases. All used the untouched native question first and
+  recovered the expected exact answer; one hard case required 16 searches and
+  two reads. Retain the backend boundary and full-document tool. The agent loop
+  remains experimental because search efficiency varied sharply and one final
+  explanation ignored the English-output rule. See
+  [`reports/experiments/mast-browsecomp-plus-agent-canary-v1/notes.md`](reports/experiments/mast-browsecomp-plus-agent-canary-v1/notes.md).
+
 - **Tried:** Qwen 8B at 1,024, 2,048, and 4,096 tokens; KaLM 12B and Harrier
   27B challengers; native-to-English alignment diagnostics; always-on English
   planning; raw top-100 RAG; package-backed and custom nuggetization; deeper

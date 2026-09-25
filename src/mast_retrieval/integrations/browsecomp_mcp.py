@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol, cast
 
 from fastmcp import FastMCP
@@ -17,6 +17,7 @@ from mast_retrieval.integrations.browsecomp_plus import (
 )
 
 _TOKENIZER_MODEL = "Qwen/Qwen3-0.6B"
+_TOKENIZER_REVISION = "c1899de289a04d12100db370d81485cdf75e47ca"
 
 
 class _Adapter(Protocol):
@@ -112,7 +113,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--profile", default="interactive")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--snippet-max-tokens", type=int, default=512)
+    parser.add_argument("--tokenizer-model", default=_TOKENIZER_MODEL)
+    parser.add_argument("--tokenizer-revision", default=_TOKENIZER_REVISION)
     parser.add_argument("--get-document", action="store_true")
+    parser.add_argument(
+        "--backend-auth",
+        choices=("runpod", "none"),
+        default=os.environ.get("MAST_RETRIEVAL_BACKEND_AUTH", "runpod"),
+    )
     parser.add_argument(
         "--transport",
         choices=("stdio", "http", "streamable-http", "sse"),
@@ -122,22 +130,38 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _backend_api_key(mode: str, environ: Mapping[str, str]) -> str | None:
+    if mode == "none":
+        return None
+    api_key = environ.get("RUNPOD_API_KEY", "")
+    if not api_key:
+        raise ValueError("RUNPOD_API_KEY is required for runpod backend auth")
+    return api_key
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     if not args.endpoint_base:
         raise SystemExit(
             "--endpoint-base or MAST_RETRIEVAL_ENDPOINT_BASE is required"
         )
-    api_key = os.environ.get("RUNPOD_API_KEY", "")
-    if not api_key:
-        raise SystemExit("RUNPOD_API_KEY is required")
+    try:
+        api_key = _backend_api_key(args.backend_auth, os.environ)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     auth_token = os.environ.get("MAST_BROWSECOMP_MCP_TOKEN", "")
     if args.transport != "stdio" and not auth_token:
         raise SystemExit("MAST_BROWSECOMP_MCP_TOKEN is required for HTTP transports")
 
     from transformers import AutoTokenizer
 
-    tokenizer = cast(_Tokenizer, AutoTokenizer.from_pretrained(_TOKENIZER_MODEL))
+    tokenizer = cast(
+        _Tokenizer,
+        AutoTokenizer.from_pretrained(
+            args.tokenizer_model,
+            revision=args.tokenizer_revision,
+        ),
+    )
     adapter = BrowseCompRetrievalAdapter(
         BrowseCompConfig(
             endpoint_base=args.endpoint_base,

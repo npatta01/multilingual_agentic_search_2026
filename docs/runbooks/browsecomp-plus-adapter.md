@@ -63,6 +63,23 @@ client requires a reachable HTTPS URL, so expose this inexpensive authenticated
 adapter through the approved HTTPS gateway or tunnel. Local clients may use
 `--transport stdio`, which does not need MCP bearer authentication.
 
+For a temporary direct Pod proxy, disable backend bearer authentication
+explicitly; the separate MCP client token is still required for HTTP transport:
+
+```bash
+export MAST_RETRIEVAL_ENDPOINT_BASE=https://POD_ID-8000.proxy.runpod.net
+export MAST_RETRIEVAL_BACKEND_AUTH=none
+
+uv run --frozen --extra browsecomp-plus mast-browsecomp-plus \
+  --endpoint-base "${MAST_RETRIEVAL_ENDPOINT_BASE}" \
+  --backend-auth none \
+  --get-document \
+  --transport streamable-http
+```
+
+The default `--backend-auth runpod` remains mandatory for the load-balanced
+serverless endpoint and reads `RUNPOD_API_KEY` at runtime.
+
 Point any unchanged BrowseComp-Plus client at that MCP URL. For example, its
 OpenAI client accepts `--mcp-url` and `--mcp-name`:
 

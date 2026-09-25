@@ -26,7 +26,7 @@ _TRANSIENT_STATUS_CODES = frozenset({429, 502, 503, 504})
 @dataclass(frozen=True, slots=True)
 class BrowseCompConfig:
     endpoint_base: str
-    api_key: str
+    api_key: str | None = None
     profile: str = "interactive"
     result_documents: int = 5
     timeout_seconds: float = 180.0
@@ -38,8 +38,8 @@ class BrowseCompConfig:
     def __post_init__(self) -> None:
         if not self.endpoint_base.strip():
             raise ValueError("endpoint_base is required")
-        if not self.api_key:
-            raise ValueError("api_key is required")
+        if self.api_key is not None and not self.api_key:
+            raise ValueError("api_key cannot be empty")
         if not self.profile.strip():
             raise ValueError("profile is required")
         if type(self.result_documents) is not int or self.result_documents <= 0:
@@ -210,7 +210,7 @@ class BrowseCompRetrievalAdapter:
                 response = self._client.post(
                     url,
                     json=body,
-                    headers={"Authorization": f"Bearer {self.config.api_key}"},
+                    headers=self._headers(),
                     timeout=self.config.timeout_seconds,
                 )
             except httpx.RequestError:
@@ -252,9 +252,7 @@ class BrowseCompRetrievalAdapter:
                 try:
                     response = self._client.get(
                         url,
-                        headers={
-                            "Authorization": f"Bearer {self.config.api_key}",
-                        },
+                        headers=self._headers(),
                         timeout=min(self.config.timeout_seconds, 30.0),
                     )
                 except httpx.RequestError:
@@ -276,6 +274,12 @@ class BrowseCompRetrievalAdapter:
                         retryable=True,
                     )
                 self._sleep(min(self.config.readiness_poll_seconds, remaining))
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"User-Agent": "curl/8.10.1"}
+        if self.config.api_key is not None:
+            headers["Authorization"] = f"Bearer {self.config.api_key}"
+        return headers
 
 
 def _service_error(response: httpx.Response) -> BrowseCompServiceError:

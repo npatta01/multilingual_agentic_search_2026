@@ -139,6 +139,29 @@ def test_search_preserves_query_and_converts_ranked_documents() -> None:
     ]
 
 
+def test_pod_proxy_mode_omits_authorization_header() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "authorization" not in request.headers
+        assert request.headers["user-agent"] == "curl/8.10.1"
+        if request.url.path == "/ping":
+            return httpx.Response(200)
+        assert request.url.path == "/search"
+        return httpx.Response(200, json=_search_response())
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url="https://pod.proxy.runpod.net",
+    )
+    adapter = BrowseCompRetrievalAdapter(
+        BrowseCompConfig(
+            endpoint_base="https://pod.proxy.runpod.net",
+            api_key=None,
+        ),
+        client=client,
+    )
+    assert len(adapter.search("question")) == 2
+
+
 def test_unknown_document_does_not_call_service() -> None:
     calls = 0
 

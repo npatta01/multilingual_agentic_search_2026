@@ -98,6 +98,7 @@ def _config() -> ServingConfig:
         reranker_model="fake",
         embedding_device="cpu",
         reranker_device="cpu",
+        reranker_batch_size=1,
         retrievers=MappingProxyType(
             {
                 "semantic_primary": RetrieverConfig("semantic"),
@@ -317,7 +318,7 @@ def test_reranker_token_budget_fails_before_model_scoring() -> None:
     assert reranker.score_calls == 0
 
 
-def test_retriever_failure_is_sanitized_and_has_no_fallback() -> None:
+def test_retriever_failure_is_sanitized_and_has_no_fallback(caplog) -> None:
     failing = FailingRetriever(())
     service, _semantic, lexical, _reranker = _service(semantic=failing)
 
@@ -328,6 +329,9 @@ def test_retriever_failure_is_sanitized_and_has_no_fallback() -> None:
     assert caught.value.code == "SEARCH_DEPENDENCY_FAILED"
     assert "private secret" not in str(caught.value)
     assert len(lexical.calls) <= 1
+    assert '"stage": "retrieval"' in caplog.text
+    assert '"exception_type": "RuntimeError"' in caplog.text
+    assert "private secret" not in caplog.text
 
 
 def test_unicode_read_continues_across_service_instances() -> None:
