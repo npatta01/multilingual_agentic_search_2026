@@ -67,6 +67,29 @@ ToolsetFactory = Callable[[], Toolset]
 EventSink = Callable[[str, dict[str, Any]], None]
 
 
+async def _safe_tool_call(
+    tool_name: str,
+    call: Callable[..., Any],
+    *args: Any,
+) -> object:
+    """Turn a tool failure into a model-visible observation.
+
+    A transient retrieval failure belongs inside the focused research loop.  It
+    must not escape through LangGraph and terminate the lead's whole case.
+    """
+
+    try:
+        return await call(*args)
+    except Exception as exc:
+        category = getattr(exc, "code", type(exc).__name__)
+        return {
+            "ok": False,
+            "tool": tool_name,
+            "error_category": str(category),
+            "message": str(exc),
+        }
+
+
 def _last_text(messages: list[BaseMessage]) -> str:
     for message in reversed(messages):
         text = getattr(message, "text", None)
@@ -93,6 +116,24 @@ def _researcher_runnable(
     async def invoke(state: dict[str, Any]) -> dict[str, Any]:
         objective = _last_text(state.get("messages", []))
         toolset = toolset_factory()
+
+        async def search(query: str) -> object:
+            """Search the corpus and return ranked document snippets."""
+
+            return await _safe_tool_call("search", toolset.search, query)
+
+        async def read_document(
+            document_id: str, focused_question: str
+        ) -> object:
+            """Read one returned document for a focused evidence question."""
+
+            return await _safe_tool_call(
+                "read_document",
+                toolset.read_document,
+                document_id,
+                focused_question,
+            )
+
         system_prompt = (
             f"{prompt}\n\nOriginal source-language question (the tool preserves it "
             "for the case's first search):\n"
@@ -100,7 +141,7 @@ def _researcher_runnable(
         )
         agent = create_agent(
             model=model,
-            tools=[toolset.search, toolset.read_document],
+            tools=[search, read_document],
             system_prompt=system_prompt,
             response_format=FocusedResearchReport,
             middleware=cast(

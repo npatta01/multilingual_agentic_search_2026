@@ -35,7 +35,7 @@ tracing:
   enabled: true
   artifact_directory: artifacts/private/deep-research
 runtime:
-  retrieval_base_url: https://0qwhxnc618yehd.api.runpod.ai
+  retrieval_base_url: https://dna8elgxndzu6n.api.runpod.ai
   search_path: /search
   document_path: /documents/{document_id}
   openrouter_base_url: https://openrouter.ai/api/v1

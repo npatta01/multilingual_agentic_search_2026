@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from typing import Any
 
@@ -6,6 +7,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from mast_retrieval.deep_research.config import load_deep_research_config, load_prompt
 from mast_retrieval.deep_research.harness import (
     LeadResearchPacket,
+    _safe_tool_call,
     build_research_graph,
 )
 
@@ -52,3 +54,17 @@ def test_graph_builds_with_only_the_isolated_researcher(monkeypatch: Any) -> Non
     assert len(captured["subagents"]) == 1
     assert captured["subagents"][0]["mode"] == "isolated"
     assert "मूल प्रश्न" in captured["system_prompt"]
+
+
+def test_tool_failure_remains_inside_research_loop() -> None:
+    async def fail(_query: str) -> object:
+        raise RuntimeError("temporary backend failure")
+
+    observation = asyncio.run(_safe_tool_call("search", fail, "query"))
+
+    assert observation == {
+        "ok": False,
+        "tool": "search",
+        "error_category": "RuntimeError",
+        "message": "temporary backend failure",
+    }
