@@ -21,6 +21,7 @@ class ModelRole(StrictModel):
     provider: str
     model: str
     reasoning: str
+    max_output_tokens: PositiveInt = 65_536
 
 
 class ModelsConfig(StrictModel):
@@ -85,6 +86,7 @@ class RuntimeConfig(StrictModel):
     openrouter_base_url: str
     retrieval_timeout_seconds: PositiveFloat
     provider_timeout_seconds: PositiveFloat
+    result_documents: PositiveInt = 10
 
 
 class DeepResearchConfig(StrictModel):

@@ -1,0 +1,322 @@
+"""Budgeted search and isolated document-reading tools.
+
+The retrieval adapter is synchronous because it owns the HTTP client and its
+retry/readiness policy.  The Deep Agents tools are asynchronous, so adapter
+and reader calls run in worker threads and never block the model event loop.
+Each toolset owns the document IDs returned to one researcher; a shared
+``BudgetState`` accounts for hard case-wide search and read ceilings.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from threading import Lock
+from typing import Any, cast
+
+
+class ToolError(RuntimeError):
+    """A researcher tool call was rejected or could not produce a result."""
+
+
+@dataclass(slots=True)
+class BudgetState:
+    """Mutable case-wide search and document-read accounting.
+
+    Pass the same instance to every researcher's ``ResearchToolset``.  The
+    lock makes reservations atomic when isolated researchers issue calls
+    concurrently.  A reservation is consumed once a call is admitted, even
+    if the downstream adapter later reports a transport or validation error.
+    """
+
+    max_searches: int
+    max_document_reads: int
+    searches: int = 0
+    document_reads: int = 0
+    _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        for name in ("max_searches", "max_document_reads"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        for name in ("searches", "document_reads"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.searches > self.max_searches:
+            raise ValueError("searches exceed max_searches")
+        if self.document_reads > self.max_document_reads:
+            raise ValueError("document_reads exceed max_document_reads")
+
+
+@dataclass(slots=True)
+class ToolUsage:
+    """Per-researcher search and document-read counts."""
+
+    searches: int = 0
+    document_reads: int = 0
+
+
+@dataclass(slots=True)
+class CaseSearchState:
+    """Shared first-search state for every researcher in one benchmark case."""
+
+    original_question: str
+    first_search_succeeded: bool = False
+    _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        _positive_text(self.original_question, "original_question")
+
+    def validate_query(self, query: str) -> None:
+        with self._lock:
+            if not self.first_search_succeeded and query != self.original_question:
+                raise ToolError("first search must equal the original question exactly")
+
+    def mark_success(self) -> None:
+        with self._lock:
+            self.first_search_succeeded = True
+
+
+def _positive_text(value: object, field_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be non-empty text")
+    return value
+
+
+def _budget_value(budget: object, name: str) -> int:
+    value = getattr(budget, name, None)
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return value
+
+
+def _coerce_global_budget(
+    budget: object | None,
+    *,
+    max_searches: int,
+    max_document_reads: int,
+) -> BudgetState:
+    if budget is None:
+        return BudgetState(
+            max_searches=max_searches,
+            max_document_reads=max_document_reads,
+        )
+    if isinstance(budget, BudgetState):
+        return budget
+    return BudgetState(
+        max_searches=_budget_value(budget, "max_searches"),
+        max_document_reads=_budget_value(budget, "max_document_reads"),
+    )
+
+
+async def _call_in_worker(function: Any, *args: Any) -> Any:
+    """Call a synchronous adapter method without blocking the event loop."""
+
+    result = await asyncio.to_thread(function, *args)
+    if inspect.isawaitable(result):
+        return await result
+    return result
+
+
+def _compact_reader_result(result: object) -> object:
+    """Return the reader's model-visible compact representation.
+
+    ``IsolatedDocumentReader`` deliberately keeps the complete document
+    private and exposes ``model_visible_payload``.  The fallback supports
+    small test doubles while removing obvious top-level raw-document fields;
+    excerpts nested inside findings remain intact.
+    """
+
+    payload_method = getattr(result, "model_visible_payload", None)
+    if callable(payload_method):
+        return payload_method()
+    if not isinstance(result, Mapping):
+        return result
+    payload = dict(result)
+    if "document" in payload:
+        payload.pop("document")
+    if "text" in payload and ("docid" in payload or "document_id" in payload):
+        payload.pop("text")
+    return payload
+
+
+class ResearchToolset:
+    """Search and privately read documents for one isolated researcher.
+
+    ``global_budget`` may be a shared :class:`BudgetState` or a compatible
+    configuration object exposing ``max_searches`` and ``max_document_reads``.
+    ``researcher_budget`` is accepted as the corresponding local configuration
+    object.  Passing a shared ``BudgetState`` is the recommended way to make
+    hard ceilings span parallel isolated researchers.
+    """
+
+    def __init__(
+        self,
+        backend: Any,
+        reader: Any,
+        original_question: str,
+        *,
+        max_searches: int | None = None,
+        max_document_reads: int | None = None,
+        researcher_budget: object | None = None,
+        local_budget: object | None = None,
+        global_budget: object | None = None,
+        budget: object | None = None,
+        case_search_state: CaseSearchState | None = None,
+        event_sink: Callable[[str, dict[str, object]], None] | None = None,
+    ) -> None:
+        self.backend = backend
+        self.reader = reader
+        self.original_question = _positive_text(original_question, "original_question")
+        self._case_search_state = case_search_state or CaseSearchState(
+            self.original_question
+        )
+        self._event_sink = event_sink
+        if self._case_search_state.original_question != self.original_question:
+            raise ValueError("case search state has a different original question")
+        if global_budget is not None and budget is not None:
+            raise ValueError("pass only one of global_budget or budget")
+        if researcher_budget is not None and local_budget is not None:
+            raise ValueError("pass only one of researcher_budget or local_budget")
+        configured_local_budget = (
+            researcher_budget if researcher_budget is not None else local_budget
+        )
+        if configured_local_budget is not None:
+            configured_searches = _budget_value(configured_local_budget, "max_searches")
+            configured_reads = _budget_value(
+                configured_local_budget, "max_document_reads"
+            )
+            if max_searches is not None and max_searches != configured_searches:
+                raise ValueError("max_searches disagrees with researcher_budget")
+            if (
+                max_document_reads is not None
+                and max_document_reads != configured_reads
+            ):
+                raise ValueError("max_document_reads disagrees with researcher_budget")
+            max_searches = configured_searches
+            max_document_reads = configured_reads
+        local_searches = 12 if max_searches is None else max_searches
+        local_reads = 30 if max_document_reads is None else max_document_reads
+        for name, value in (
+            ("max_searches", local_searches),
+            ("max_document_reads", local_reads),
+        ):
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        self.max_searches = local_searches
+        self.max_document_reads = local_reads
+        self._global_budget = _coerce_global_budget(
+            global_budget if global_budget is not None else budget,
+            max_searches=local_searches,
+            max_document_reads=local_reads,
+        )
+        self.usage = ToolUsage()
+        self._usage_lock = Lock()
+        self._authorized_document_ids: set[str] = set()
+
+    async def search(self, query: str) -> list[dict[str, object]]:
+        """Run one search and authorize every returned document ID for reads."""
+
+        if not isinstance(query, str) or not query.strip():
+            raise ToolError("search query must be non-empty text")
+        self._case_search_state.validate_query(query)
+
+        self._reserve("search")
+        try:
+            raw_results = await _call_in_worker(self.backend.search, query)
+            results = self._validate_search_results(raw_results)
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise ToolError("search failed") from exc
+
+        for row in results:
+            document_id = row.get("docid")
+            if isinstance(document_id, str) and document_id.strip():
+                self._authorized_document_ids.add(document_id)
+        self._case_search_state.mark_success()
+        if self._event_sink is not None:
+            self._event_sink(
+                "search_result",
+                {
+                    "query": query,
+                    "document_ids": [row.get("docid") for row in results],
+                },
+            )
+        return results
+
+    async def read_document(self, document_id: str, focused_question: str) -> object:
+        """Return compact findings for an ID returned by this researcher."""
+
+        if not isinstance(document_id, str) or not document_id.strip():
+            raise ToolError("document_id must be non-empty text")
+        if document_id not in self._authorized_document_ids:
+            raise ToolError("document was not returned by search")
+        if not isinstance(focused_question, str) or not focused_question.strip():
+            raise ToolError("focused_question must be non-empty text")
+
+        self._reserve("document read")
+        try:
+            result = await _call_in_worker(
+                self.reader.read, document_id, focused_question
+            )
+            payload = _compact_reader_result(result)
+            if self._event_sink is not None:
+                self._event_sink(
+                    "document_read",
+                    {
+                        "document_id": document_id,
+                        "focused_question": focused_question,
+                        "result": payload,
+                    },
+                )
+            return payload
+        except ToolError:
+            raise
+        except Exception as exc:
+            raise ToolError("document read failed") from exc
+
+    def _validate_search_results(self, raw_results: object) -> list[dict[str, object]]:
+        if not isinstance(raw_results, Sequence) or isinstance(
+            raw_results, (str, bytes, bytearray)
+        ):
+            raise ToolError("search returned an invalid result set")
+        results: list[dict[str, object]] = []
+        for row in raw_results:
+            if not isinstance(row, Mapping):
+                raise ToolError("search returned an invalid result row")
+            results.append(cast(dict[str, object], dict(row)))
+        return results
+
+    def _reserve(self, operation: str) -> None:
+        if operation == "search":
+            local_limit = self.max_searches
+            global_name = "searches"
+            global_limit = self._global_budget.max_searches
+        else:
+            local_limit = self.max_document_reads
+            global_name = "document_reads"
+            global_limit = self._global_budget.max_document_reads
+        with self._usage_lock:
+            local_count = getattr(self.usage, global_name)
+            if local_count >= local_limit:
+                raise ToolError(f"{operation} budget exhausted for researcher")
+            with self._global_budget._lock:
+                global_count = getattr(self._global_budget, global_name)
+                if global_count >= global_limit:
+                    raise ToolError(f"global {operation} budget exhausted")
+                setattr(self.usage, global_name, local_count + 1)
+                setattr(self._global_budget, global_name, global_count + 1)
+
+
+__all__ = [
+    "BudgetState",
+    "CaseSearchState",
+    "ResearchToolset",
+    "ToolError",
+    "ToolUsage",
+]

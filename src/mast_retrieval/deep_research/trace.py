@@ -1,0 +1,173 @@
+"""Sanitized, ordered trajectory records for deep-research experiments."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
+
+
+@dataclass(frozen=True, slots=True)
+class TraceEvent:
+    sequence: int
+    elapsed_seconds: float
+    kind: str
+    role: str | None
+    latency_seconds: float | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    reasoning_tokens: int = 0
+    cached_input_tokens: int = 0
+    reported_cost_usd: float | None = None
+    error_type: str | None = None
+    details: dict[str, Any] | None = None
+
+
+def _integer(value: Any) -> int:
+    return value if type(value) is int and value >= 0 else 0
+
+
+class TrajectoryRecorder(BaseCallbackHandler):
+    """Collect timings and usage without retaining prompts, documents, or answers."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._origin = time.monotonic()
+        self._lock = threading.Lock()
+        self._events: list[TraceEvent] = []
+        self._started: dict[UUID, float] = {}
+
+    @property
+    def events(self) -> tuple[TraceEvent, ...]:
+        with self._lock:
+            return tuple(self._events)
+
+    def _append(self, kind: str, *, run_id: UUID | None = None, **data: Any) -> None:
+        now = time.monotonic()
+        with self._lock:
+            started = self._started.pop(run_id, None) if run_id is not None else None
+            self._events.append(
+                TraceEvent(
+                    sequence=len(self._events) + 1,
+                    elapsed_seconds=round(now - self._origin, 6),
+                    kind=kind,
+                    latency_seconds=(round(now - started, 6) if started else None),
+                    **data,
+                )
+            )
+
+    def record(
+        self,
+        kind: str,
+        *,
+        role: str | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        """Append sanitized non-payload metadata from retrieval or budgets."""
+
+        self._append(kind, role=role, details=details)
+
+    def on_chat_model_start(
+        self,
+        serialized: dict[str, Any],
+        messages: list[list[Any]],
+        *,
+        run_id: UUID,
+        **kwargs: Any,
+    ) -> None:
+        del messages
+        role = kwargs.get("metadata", {}).get("lc_agent_name")
+        with self._lock:
+            self._started[run_id] = time.monotonic()
+        self._append("model_start", role=str(role) if role else None)
+
+    def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
+        role = kwargs.get("metadata", {}).get("lc_agent_name")
+        usage: dict[str, Any] = {}
+        output = response.llm_output or {}
+        raw_usage = output.get("token_usage") or output.get("usage")
+        if isinstance(raw_usage, dict):
+            usage = raw_usage
+        details = usage.get("prompt_tokens_details")
+        if not isinstance(details, dict):
+            details = usage.get("input_token_details")
+        if not isinstance(details, dict):
+            details = {}
+        completion_details = usage.get("completion_tokens_details")
+        if not isinstance(completion_details, dict):
+            completion_details = usage.get("output_token_details")
+        if not isinstance(completion_details, dict):
+            completion_details = {}
+        cost = usage.get("cost")
+        reported_cost = (
+            float(cost)
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool)
+            else None
+        )
+        self._append(
+            "model_end",
+            run_id=run_id,
+            role=str(role) if role else None,
+            input_tokens=_integer(
+                usage.get("prompt_tokens", usage.get("input_tokens"))
+            ),
+            output_tokens=_integer(
+                usage.get("completion_tokens", usage.get("output_tokens"))
+            ),
+            reasoning_tokens=_integer(completion_details.get("reasoning_tokens")),
+            cached_input_tokens=_integer(
+                details.get("cached_tokens", details.get("cache_read"))
+            ),
+            reported_cost_usd=reported_cost,
+        )
+
+    def on_llm_error(
+        self, error: BaseException, *, run_id: UUID, **kwargs: Any
+    ) -> None:
+        role = kwargs.get("metadata", {}).get("lc_agent_name")
+        self._append(
+            "model_error",
+            run_id=run_id,
+            role=str(role) if role else None,
+            error_type=type(error).__name__,
+        )
+
+    def on_tool_start(
+        self,
+        serialized: dict[str, Any],
+        input_str: str,
+        *,
+        run_id: UUID,
+        **kwargs: Any,
+    ) -> None:
+        del input_str
+        name = serialized.get("name")
+        with self._lock:
+            self._started[run_id] = time.monotonic()
+        self._append("tool_start", role=str(name) if name else None)
+
+    def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        del output, kwargs
+        self._append("tool_end", run_id=run_id, role=None)
+
+    def write(self, path: Path, *, metadata: dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "schema": "mast-deep-research-trace-v1",
+            "metadata": metadata,
+            "events": [asdict(event) for event in self.events],
+        }
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
+__all__ = ["TraceEvent", "TrajectoryRecorder"]

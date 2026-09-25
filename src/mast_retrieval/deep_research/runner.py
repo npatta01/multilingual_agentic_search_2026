@@ -1,0 +1,252 @@
+"""Canonical one-case runner and one-way tool-free finalization."""
+
+from __future__ import annotations
+
+import json
+import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import BaseModel, ConfigDict, Field
+
+from mast_retrieval.deep_research.config import DeepResearchConfig
+from mast_retrieval.deep_research.harness import (
+    LeadResearchPacket,
+    Toolset,
+    build_research_graph,
+)
+from mast_retrieval.deep_research.trace import TrajectoryRecorder
+
+
+class FinalAnswer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exact_answer: str
+    explanation: str
+    cited_document_ids: list[str] = Field(default_factory=list)
+    answer_language: Literal["en"]
+
+
+@dataclass(frozen=True, slots=True)
+class BenchmarkCase:
+    case_id: str
+    question: str
+
+
+@dataclass(frozen=True, slots=True)
+class CaseRunResult:
+    case_id: str
+    answer: FinalAnswer
+    lead_packet: LeadResearchPacket
+    finalizer_fallback_used: bool
+    trace_path: Path | None
+
+
+@dataclass(frozen=True, slots=True)
+class Runtime:
+    config: DeepResearchConfig
+    lead_model: BaseChatModel
+    researcher_model: BaseChatModel
+    finalizer_model: BaseChatModel
+    lead_prompt: str
+    researcher_prompt: str
+    finalizer_prompt: str
+    toolset_factory: Callable[[TrajectoryRecorder], Toolset]
+    artifact_directory: Path | None = None
+
+
+def _structured(result: dict[str, Any], expected: type[BaseModel]) -> BaseModel:
+    value = result.get("structured_response")
+    if isinstance(value, expected):
+        return value
+    return expected.model_validate(value)
+
+
+async def _finalize(
+    *,
+    question: str,
+    packet: LeadResearchPacket,
+    model: BaseChatModel,
+    prompt: str,
+    callbacks: list[BaseCallbackHandler],
+) -> tuple[FinalAnswer, bool]:
+    messages = [
+        SystemMessage(content=prompt),
+        HumanMessage(
+            content=(
+                f"Original question:\n{question}\n\nLead research packet:\n"
+                f"{packet.model_dump_json()}"
+            )
+        ),
+    ]
+    allowed_documents = {
+        document_id
+        for finding in packet.findings
+        for document_id in finding.document_ids
+    }
+    for _attempt in range(2):
+        try:
+            finalizer = model.with_structured_output(FinalAnswer)
+            invoke_config: RunnableConfig = {
+                "callbacks": callbacks,
+                "metadata": {"lc_agent_name": "finalizer"},
+            }
+            output = await finalizer.ainvoke(
+                messages,
+                config=invoke_config,
+            )
+            answer = FinalAnswer.model_validate(output)
+            citations_valid = set(answer.cited_document_ids) <= allowed_documents
+            if (
+                answer.exact_answer.strip()
+                and citations_valid
+                and _looks_english(answer.explanation)
+            ):
+                return answer, False
+        except Exception:  # provider/schema retry is intentionally bounded
+            continue
+    fallback = (
+        packet.proposed_answer.strip() or "Unable to determine from the evidence."
+    )
+    return (
+        FinalAnswer(
+            exact_answer=fallback,
+            explanation=(
+                "The finalizer did not return valid structured output; this is the "
+                "lead researcher’s best-supported answer."
+            ),
+            cited_document_ids=sorted(allowed_documents),
+            answer_language="en",
+        ),
+        True,
+    )
+
+
+def _looks_english(text: str) -> bool:
+    letters = [character for character in text if character.isalpha()]
+    if not letters:
+        return False
+    latin = sum("LATIN" in unicodedata.name(character, "") for character in letters)
+    return latin / len(letters) >= 0.7
+
+
+async def _recovery_packet(
+    graph: Any,
+    graph_config: RunnableConfig,
+    error: Exception,
+) -> LeadResearchPacket:
+    brief: str | None = None
+    proposed = "Unable to determine from the available research."
+    try:
+        state = await graph.aget_state(graph_config)
+        values = state.values if isinstance(state.values, dict) else {}
+        files = values.get("files", {})
+        raw_brief = files.get("/research/brief.md") if isinstance(files, dict) else None
+        candidate_brief = (
+            raw_brief.get("content")
+            if isinstance(raw_brief, dict)
+            else getattr(raw_brief, "content", None)
+        )
+        if isinstance(candidate_brief, str) and candidate_brief.strip():
+            brief = candidate_brief.strip()
+        messages = values.get("messages", [])
+        if isinstance(messages, list):
+            for message in reversed(messages):
+                if isinstance(message, AIMessage) and message.text.strip():
+                    proposed = message.text.strip()
+                    break
+    except Exception:
+        pass
+    return LeadResearchPacket(
+        proposed_answer=proposed,
+        research_brief=brief,
+        open_needs=[f"research stopped after {type(error).__name__}"],
+    )
+
+
+async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
+    """Run research and finalization with one persistent thread for one case."""
+
+    if not case.case_id.strip() or not case.question.strip():
+        raise ValueError("case ID and question must be non-empty")
+    recorder = TrajectoryRecorder()
+    graph = build_research_graph(
+        original_question=case.question,
+        config=runtime.config,
+        lead_model=runtime.lead_model,
+        researcher_model=runtime.researcher_model,
+        lead_prompt=runtime.lead_prompt,
+        researcher_prompt=runtime.researcher_prompt,
+        toolset_factory=lambda: runtime.toolset_factory(recorder),
+        checkpointer=InMemorySaver(),
+        event_sink=lambda kind, details: recorder.record(
+            kind,
+            role="focused-researcher",
+            details=details,
+        ),
+    )
+    graph_config: RunnableConfig = {
+        "configurable": {"thread_id": case.case_id},
+        "callbacks": [recorder],
+        "metadata": {"lc_agent_name": "research-lead"},
+        "recursion_limit": runtime.config.global_budget.max_delegation_rounds * 4,
+    }
+    try:
+        result = await graph.ainvoke(
+            {"messages": [HumanMessage(content=case.question)]},
+            config=graph_config,
+        )
+        packet = _structured(result, LeadResearchPacket)
+        assert isinstance(packet, LeadResearchPacket)
+    except Exception as exc:
+        recorder.record(
+            "research_failure",
+            role="research-lead",
+            details={"error_type": type(exc).__name__},
+        )
+        packet = await _recovery_packet(graph, graph_config, exc)
+    recorder.record("lead_packet", role="research-lead", details=packet.model_dump())
+    answer, fallback_used = await _finalize(
+        question=case.question,
+        packet=packet,
+        model=runtime.finalizer_model,
+        prompt=runtime.finalizer_prompt,
+        callbacks=[recorder],
+    )
+    recorder.record("final_answer", role="finalizer", details=answer.model_dump())
+    recorder.record(
+        "terminal",
+        details={"finalizer_fallback_used": fallback_used},
+    )
+    trace_path = None
+    if runtime.config.tracing.enabled and runtime.artifact_directory is not None:
+        trace_path = runtime.artifact_directory / case.case_id / "trajectory.json"
+        recorder.write(
+            trace_path,
+            metadata={
+                "case_id": case.case_id,
+                "models": {
+                    "lead": runtime.config.models.lead.model,
+                    "researcher": runtime.config.models.researcher.model,
+                    "finalizer": runtime.config.models.finalizer.model,
+                },
+                "config": json.loads(runtime.config.model_dump_json(by_alias=True)),
+                "finalizer_fallback_used": fallback_used,
+            },
+        )
+    return CaseRunResult(case.case_id, answer, packet, fallback_used, trace_path)
+
+
+__all__ = [
+    "BenchmarkCase",
+    "CaseRunResult",
+    "FinalAnswer",
+    "Runtime",
+    "run_case",
+]

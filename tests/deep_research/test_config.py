@@ -86,9 +86,7 @@ runtime:
 def test_default_config_has_generous_reader_budget_and_finalizer_reserve(
     tmp_path: Path,
 ) -> None:
-    config = load_deep_research_config(
-        Path("configs/browsecomp-deep-agent.yaml")
-    )
+    config = load_deep_research_config(Path("configs/browsecomp-deep-agent.yaml"))
 
     assert config.researcher.max_document_reads == 30
     assert config.reader.max_parallel_reads == 4
