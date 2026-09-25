@@ -767,6 +767,9 @@ def test_startup_failure_still_leaves_terminal_trace(
             max_cost_usd=2.0,
         )
 
+    failure = json.loads((tmp_path / "run" / "failure.json").read_text())
+    assert failure["metrics"]["provider_calls"] == 0
+    assert failure["metrics"]["cost_usd"] == 0.0
     summary = json.loads((tmp_path / "run" / "trace-summary.json").read_text())
     events = (tmp_path / "run" / "events.jsonl").read_text()
     assert summary["terminal_outcome"] == "failed"

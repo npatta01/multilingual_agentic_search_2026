@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -2611,6 +2612,52 @@ def test_zero_query_assignment_still_synthesizes_accepted_context() -> None:
     assert len(calls) == 2
     assert "accepted context fact" in str(calls[1]["messages"])
     assert report.candidates == ("resolved from context",)
+
+
+def test_no_quotes_reports_no_evidence_without_synthesis_call() -> None:
+    case = CaseIdentity.from_text(qid="de-empty", language="de", question="Frage")
+    assignment = ResearchAssignment("a", 1, "Find the fact", ())
+    result = SearchResult(
+        SearchEvent("de-empty", "a" * 64, "b" * 64, "focused", "a", 1, False),
+        (SourcePassage("doc-1", "p-1", "a possible clue"),),
+    )
+    tools = SimpleNamespace(
+        searches_remaining=1,
+        quotes=(),
+        queries_tried=(),
+        search=lambda *_args: result,
+        read=lambda *_args, **_kwargs: pytest.fail("no documents were selected"),
+    )
+    provider, calls = _lead_provider(
+        [
+            {"queries": ["focused"], "focused_question": "Find the fact"},
+            {
+                "document_ids": [],
+                "focused_question": "",
+                "search_observation": "No relevant evidence in the snippets.",
+            },
+        ]
+    )
+    researcher = LunaResearcherBackend(
+        case=case,
+        cache=_lead_empty_cache(),
+        budget=CostBudget(1.0),
+        provider_call=provider,
+        max_searches_per_assignment=1,
+    )
+
+    report = researcher.research(
+        (case.qid, case.question_sha256), assignment, tools
+    )
+
+    assert [
+        call["response_format"]["json_schema"]["name"] for call in calls
+    ] == ["mast_thin_research_next_action", "mast_thin_read_selection"]
+    assert report.candidates == ()
+    assert report.uncertainty == (
+        "No validated source evidence was collected for this assignment.",
+    )
+    assert report.remaining_gap == assignment.objective
 
 
 def test_finalizer_failure_never_copies_multilingual_candidate_to_fallback() -> None:

@@ -812,7 +812,14 @@ def run_live(
     except BaseException as exc:
         events.write("run", "failed", error_type=type(exc).__name__)
         metric_function = getattr(live, "metrics", None)
-        failure_metrics = metric_function(budget) if callable(metric_function) else {}
+        failure_metrics = (
+            metric_function(budget)
+            if callable(metric_function)
+            else {
+                "provider_calls": budget.provider_calls,
+                "cost_usd": round(budget.spent_usd, 8),
+            }
+        )
         _write_json(
             run_dir / "failure.json",
             {"error_type": type(exc).__name__, "metrics": failure_metrics},

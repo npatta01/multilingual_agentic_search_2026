@@ -55,6 +55,28 @@ def test_cache_settings_are_checked_before_endpoint_allocation(
         BATCH._require_cache_environment()
 
 
+def test_spent_accepts_zero_cost_and_keeps_cap_for_unusable_metrics(
+    tmp_path: Path,
+) -> None:
+    zero_cost = tmp_path / "zero-cost"
+    zero_cost.mkdir()
+    (zero_cost / "failure.json").write_text(
+        json.dumps({"metrics": {"provider_calls": 0, "cost_usd": 0.0}}),
+        encoding="utf-8",
+    )
+    assert BATCH._spent(zero_cost, 6.0) == 0.0
+
+    missing = tmp_path / "missing"
+    assert BATCH._spent(missing, 6.0) == 6.0
+
+    unreported = tmp_path / "unreported"
+    unreported.mkdir()
+    (unreported / "failure.json").write_text(
+        json.dumps({"metrics": {"provider_calls": 0}}), encoding="utf-8"
+    )
+    assert BATCH._spent(unreported, 6.0) == 6.0
+
+
 def test_stop_process_group_escalates_after_child_grace(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

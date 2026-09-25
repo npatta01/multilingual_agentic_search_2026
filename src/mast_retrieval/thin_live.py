@@ -2063,17 +2063,24 @@ class OpenRouterResearcherBackend(ResearcherBackend):
                 )
             if plan.validation_failed:
                 break
-        synthesis_fallback = _ResearchSynthesisPayload(
-            uncertainty=(
-                "Post-read synthesis unavailable; validated quotes were retained.",
-            ),
-            remaining_gap=assignment.objective[:1000],
-        )
         synthesis_quotes = tuple(
             {
                 quote.quote_id: quote
                 for quote in (*assignment.context_quotes, *tools.quotes)
             }.values()
+        )
+        synthesis_fallback = _ResearchSynthesisPayload(
+            uncertainty=(
+                (
+                    "Post-read synthesis unavailable; validated quotes were retained."
+                    if synthesis_quotes
+                    else (
+                        "No validated source evidence was collected "
+                        "for this assignment."
+                    )
+                ),
+            ),
+            remaining_gap=assignment.objective[:1000],
         )
         synthesis_body = {
             "model": PINNED_MODEL,
