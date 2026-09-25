@@ -19,3 +19,13 @@ Published image: `gcr.io/np-public-training/mast-retrieval-serverless@sha256:4f1
 The bounded ten-minute warm-worker check requested min=1/max=1 and verified that setting by API readback. All 28 sampled worker inventories were empty (first sample at 1 second, last at 589 seconds), and HTTP readiness probes timed out. No container logs, retrieval result, or model calls were produced. Account balance was sufficient; that does not establish the provider-side cause. The new image therefore remains unverified on a live GPU. This attempt must not be described as an application crash or proven marketplace shortage.
 
 Cleanup set min=0/max=0, verified every health worker counter was zero, then restored min=0/max=1. A final independent readback confirmed the configuration. No OpenRouter calls were made ($0 model cost); GPU billing was not independently reconciled. Keep the prior image for rollback. Ignored evidence lives in `traces/startup-slim-20260925/`.
+
+## Explicitly requested retry
+
+The same image and endpoint were retried with min=1/max=1 and a ten-minute startup bound. A worker record first appeared at the 240-second sample. System logs showed image download, then `image ready, initializing model files` at 12:19:20 UTC and `model ready` at 12:19:34 UTC. These are platform preparation events, not proof that the application or GPU execution started. No `entrypoint_started` event was observed.
+
+A live `/health` snapshot after preparation showed `throttled=1` and `initializing=ready=running=0`. RunPod's [cold-start measurement guidance](https://www.runpod.io/blog/cut-vllm-cold-starts-runpod-serverless) explicitly identifies throttled time as waiting for GPU capacity rather than booting. This supports a placement/capacity wait for this attempt, unlike the earlier ambiguous transport timeout. The available GPU pool is still constrained by the three attached cache regions and CUDA requirement; this is not a claim that RunPod has no GPUs globally. A direct POST search also timed out. No model-provider calls were made.
+
+Ignored retry evidence: `traces/startup-retry-20260925/`, including sanitized worker inventories, platform logs, and `throttled-health.json`.
+
+Retry teardown independently verified min=0/max=1 and all worker counters zero. Retrieval and live GPU validation remain incomplete.
