@@ -19,6 +19,10 @@ researcher:
   max_searches: 12
   max_document_reads: 30
   max_agent_cost_usd: 1.5
+  compaction_trigger_tokens: 40000
+  compaction_keep_messages: 8
+  tool_context_trigger_tokens: 48000
+  tool_context_keep_results: 2
 reader:
   max_parallel_reads: 4
   max_output_tokens: 65536

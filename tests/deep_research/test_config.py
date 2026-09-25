@@ -50,6 +50,10 @@ researcher:
   max_searches: 12
   max_document_reads: {researcher_reads}
   max_agent_cost_usd: 1.5
+  compaction_trigger_tokens: 40000
+  compaction_keep_messages: 8
+  tool_context_trigger_tokens: 48000
+  tool_context_keep_results: 2
 
 reader:
   reasoning: medium
@@ -95,6 +99,10 @@ def test_default_config_has_generous_reader_budget_and_finalizer_reserve(
     assert config.global_budget.reserve_finalizer_cost_usd == 1.0
     assert config.models.lead.provider == "openrouter"
     assert config.models.lead.reasoning == "high"
+    assert config.researcher.compaction_trigger_tokens == 40_000
+    assert config.researcher.compaction_keep_messages == 8
+    assert config.researcher.tool_context_trigger_tokens == 48_000
+    assert config.researcher.tool_context_keep_results == 2
 
 
 def test_luna_spike_config_pins_requested_models_and_reasoning() -> None:

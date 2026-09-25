@@ -49,6 +49,10 @@ class ResearcherBudget(StrictModel):
     max_searches: PositiveInt
     max_document_reads: PositiveInt
     max_agent_cost_usd: PositiveFloat
+    compaction_trigger_tokens: PositiveInt
+    compaction_keep_messages: PositiveInt
+    tool_context_trigger_tokens: PositiveInt
+    tool_context_keep_results: PositiveInt
 
 
 class ReaderConfig(StrictModel):

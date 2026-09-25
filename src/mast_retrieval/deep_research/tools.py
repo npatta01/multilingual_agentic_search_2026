@@ -82,10 +82,19 @@ class CaseSearchState:
     def __post_init__(self) -> None:
         _positive_text(self.original_question, "original_question")
 
-    def validate_query(self, query: str) -> None:
+    def query_for_dispatch(self, query: str) -> str:
+        """Return the query the backend must execute.
+
+        Before any search succeeds, the host—not the model—guarantees that the
+        original source-language question is sent unchanged.  This avoids
+        rejecting visually identical Unicode text and remains safe when two
+        researchers begin concurrently.
+        """
+
         with self._lock:
-            if not self.first_search_succeeded and query != self.original_question:
-                raise ToolError("first search must equal the original question exactly")
+            if not self.first_search_succeeded:
+                return self.original_question
+            return query
 
     def mark_success(self) -> None:
         with self._lock:
@@ -234,7 +243,8 @@ class ResearchToolset:
 
         if not isinstance(query, str) or not query.strip():
             raise ToolError("search query must be non-empty text")
-        self._case_search_state.validate_query(query)
+        requested_query = query
+        query = self._case_search_state.query_for_dispatch(query)
 
         self._reserve("search")
         try:
@@ -265,6 +275,7 @@ class ResearchToolset:
                 "search_result",
                 {
                     "query": query,
+                    "requested_query": requested_query,
                     "document_ids": [row.get("docid") for row in results],
                 },
             )

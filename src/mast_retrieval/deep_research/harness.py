@@ -11,10 +11,12 @@ from deepagents.backends import StateBackend
 from deepagents.middleware.subagents import CompiledSubAgent
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
+    ContextEditingMiddleware,
     ModelCallLimitMiddleware,
     SummarizationMiddleware,
     ToolCallLimitMiddleware,
 )
+from langchain.agents.middleware.context_editing import ClearToolUsesEdit
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.runnables import Runnable, RunnableLambda
@@ -151,8 +153,24 @@ def _researcher_runnable(
                 [
                     SummarizationMiddleware(
                         model=model,
-                        trigger=("tokens", 60_000),
-                        keep=("messages", 12),
+                        trigger=(
+                            "tokens",
+                            config.researcher.compaction_trigger_tokens,
+                        ),
+                        keep=(
+                            "messages",
+                            config.researcher.compaction_keep_messages,
+                        ),
+                    ),
+                    ContextEditingMiddleware(
+                        edits=[
+                            ClearToolUsesEdit(
+                                trigger=(
+                                    config.researcher.tool_context_trigger_tokens
+                                ),
+                                keep=config.researcher.tool_context_keep_results,
+                            )
+                        ]
                     ),
                     ModelCallLimitMiddleware(
                         run_limit=config.researcher.max_model_turns,

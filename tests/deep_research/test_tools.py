@@ -80,18 +80,18 @@ def make_toolset(
     return toolset, backend, reader
 
 
-def test_first_search_must_preserve_original_question_before_dispatch() -> None:
-    asyncio.run(_test_first_search_must_preserve_original_question_before_dispatch())
+def test_first_search_is_canonicalized_to_original_question_before_dispatch() -> None:
+    asyncio.run(_test_first_search_is_canonicalized())
 
 
-async def _test_first_search_must_preserve_original_question_before_dispatch() -> None:
+async def _test_first_search_is_canonicalized() -> None:
     toolset, backend, _reader = make_toolset()
 
-    with pytest.raises(ToolError, match="first search must equal the original"):
-        await toolset.search("rewritten question")
+    results = await toolset.search("rewritten question")
 
-    assert backend.search_calls == []
-    assert toolset.usage.searches == 0
+    assert len(results) == 10
+    assert backend.search_calls == [ORIGINAL_QUESTION]
+    assert toolset.usage.searches == 1
 
 
 def test_one_search_can_read_any_of_all_ten_returned_documents() -> None:
