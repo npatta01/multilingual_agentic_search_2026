@@ -29,3 +29,15 @@ Private, ignored aggregate evidence: `traces/deployment-parity-20260925/canary-m
 Retain the broader GPU pool, both verified cache regions, 180-second idle timeout, and the reusable Pod-template sync helper. This is one successful current-branch end-to-end Serverless check, not evidence that all reader behavior or Pod startup is fixed. Before relying on the Pod fallback, isolate its slow corpus-load behavior and require a real search plus full-document read.
 
 The sync helper passed ten targeted tests, Ruff checks, and a live read-only parity check returning `matches=true`. It mirrors the effective endpoint environment, including endpoint overrides, and prevents changing a Serverless template through the Pod update path. The current template is `u0pspei2v1`. Raw traces and final teardown evidence remain ignored under `traces/deployment-parity-20260925/`.
+
+## Subsequent four-case validation attempt
+
+At the user's request, a bounded batch selected previously consumed cases de-58, ru-10, hi-354, and hi-1182, with a $2 model ceiling, one worker, and a 20-minute stage deadline. Preflight removed run-output metadata from the de-58 replay input to satisfy the strict three-field case contract; no provider call occurred during that correction.
+
+The first case failed the existing 300-second readiness check before any search or model call. RunPod health initially showed zero workers, then one throttled allocation and no ready worker. The batch stopped without dispatching the remaining three cases. Model cost was $0 with zero provider calls. This is an infrastructure startup failure, not additional answer-quality evidence; the earlier successful canary does not establish reliable cold-start availability. The batch teardown completed. Final control-plane state and traces are in ignored `traces/serverless-four-validation-20260925/`, including `cleanup.json`.
+
+## Authorized warm-worker attempt
+
+The user next approved keeping one Serverless worker warm for testing. The endpoint was restricted to A40/A6000 (published compute rate about $1.22/hour), with min=1/max=1 during the bounded batch; both verified cache volumes remained attached. The same four consumed cases, image, retrieval settings, $2 model cap, and 20-minute batch deadline were retained. Live readback confirmed the warm-worker settings.
+
+No worker became ready during the 300-second startup deadline, and no search or model call was made. The first case failed readiness; the remaining cases were not dispatched. Recorded model charge was $0. The supervisor scaled down, and final independent verification confirmed min=0/max=1 and every worker counter zero. The endpoint retains the cheaper A40/A6000 selection. Evidence is ignored under `traces/serverless-warm-four-20260925/`. Keeping a worker warm remains unvalidated because allocation never completed in this attempt.
