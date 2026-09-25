@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
@@ -188,6 +189,19 @@ class FailingRetriever(FakeRetriever):
         raise RuntimeError("private query: " + query)
 
 
+class ThreadBoundRetriever(FakeRetriever):
+    def __init__(self, result: tuple[ScoredPassage, ...]) -> None:
+        super().__init__(result)
+        self.owner_thread = threading.get_ident()
+
+    def search_passages(
+        self, query: str, *, passages: int
+    ) -> tuple[ScoredPassage, ...]:
+        if threading.get_ident() != self.owner_thread:
+            raise RuntimeError("retriever moved to another thread")
+        return super().search_passages(query, passages=passages)
+
+
 class FakeReranker:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[str, ...]]] = []
@@ -286,6 +300,22 @@ def test_dense_baseline_does_not_call_lexical_retrieval() -> None:
 
     assert semantic.calls == [("dense", 3)]
     assert lexical.calls == []
+    assert [item.document_id for item in response.results] == ["a", "b"]
+
+
+def test_search_keeps_warmed_retrievers_on_the_calling_thread() -> None:
+    semantic = ThreadBoundRetriever(
+        (
+            _passage("a-1", "a", "complete alpha passage", 0.9),
+            _passage("b-1", "b", "complete beta passage", 0.8),
+        )
+    )
+    service, *_ = _service(semantic=semantic)
+
+    response = service.search(
+        SearchRequest(query="thread-bound", profile="dense_baseline")
+    )
+
     assert [item.document_id for item in response.results] == ["a", "b"]
 
 

@@ -9,7 +9,6 @@ import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 import msgspec
@@ -168,13 +167,8 @@ class RetrievalService:
         self.reranker = reranker
         self.tokenizer = tokenizer
         self.cursor_codec = CursorCodec(cursor_secret)
-        self._executor = ThreadPoolExecutor(
-            max_workers=max(1, len(config.retrievers)),
-            thread_name_prefix="mast-retrieval",
-        )
-
     def close(self) -> None:
-        self._executor.shutdown(wait=True, cancel_futures=True)
+        """Release service-owned resources."""
 
     def search(self, request: SearchRequest) -> SearchResponse:
         started = time.perf_counter()
@@ -184,19 +178,20 @@ class RetrievalService:
             raise ServiceError(exc.status, exc.code, str(exc)) from None
 
         retrieval_started = time.perf_counter()
-        futures = {
-            name: self._executor.submit(
-                self.retrievers[name].search_passages,
-                request.query,
-                passages=depth,
-            )
-            for name, depth in options.candidate_passages.items()
-        }
         try:
-            rankings = {name: futures[name].result() for name in futures}
+            # The FastAPI adapter already runs this complete search in a worker
+            # thread behind a GPU gate.  A second executor moved loaded CUDA and
+            # mmap-backed retrievers onto different threads after their warmup,
+            # which fails on the deployed worker.  Keep one deterministic
+            # execution context for the resident retrieval stack.
+            rankings = {
+                name: self.retrievers[name].search_passages(
+                    request.query,
+                    passages=depth,
+                )
+                for name, depth in options.candidate_passages.items()
+            }
         except Exception as exc:
-            for future in futures.values():
-                future.cancel()
             _log_dependency_failure("retrieval", exc)
             raise ServiceError(
                 503,
