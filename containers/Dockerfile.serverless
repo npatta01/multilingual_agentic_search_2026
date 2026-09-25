@@ -27,6 +27,7 @@ COPY pyproject.toml uv.lock ./
 COPY README.md ./
 COPY src ./src
 COPY configs/models.toml ./configs/models.toml
+COPY configs/thin-controller.yaml ./configs/thin-controller.yaml
 COPY configs/serverless ./configs/serverless
 COPY scripts/runpod_serverless.sh ./scripts/runpod_serverless.sh
 
