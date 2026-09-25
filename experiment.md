@@ -43,6 +43,14 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- Refreshed the canonical serving image from current branch code, synchronized
+  the Pod template, broadened GPU choices and added a third verified cache region.
+  Local container validation passed; live validation still stopped at allocation.
+  Six unreferenced GCR image versions were removed; two referenced versions remain
+  pending legacy-deployment approval. See the
+  [image refresh record](reports/experiments/serverless-image-refresh-20260925.md).
+
+
 - Serverless placement and cache-region fixes enabled one completed current-branch
   canary: two searches, one follow-up wave, full-document reading, 12 provider
   calls, and $0.03853211 model cost. A reusable private Pod template now matches
