@@ -20,8 +20,12 @@ dependencies = [
     "uvicorn>=0.52,<0.53",
 ]
 
+[project.optional-dependencies]
+browsecomp-plus = ["fastmcp==2.14.7"]
+
 [project.scripts]
 mast-retrieval = "mast_retrieval.cli:app"
+mast-browsecomp-plus = "mast_retrieval.integrations.browsecomp_mcp:main"
 
 [dependency-groups]
 dev = [
