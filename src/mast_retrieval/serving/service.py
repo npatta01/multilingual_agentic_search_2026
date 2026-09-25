@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import hmac
+import json
+import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
@@ -33,6 +35,32 @@ from mast_retrieval.serving.release import LoadedServingRelease, StoredDocument
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
 _CURSOR_SCHEMA = "mast-read-cursor-v1"
+logger = logging.getLogger(__name__)
+
+
+def _log_dependency_failure(stage: str, exc: Exception) -> None:
+    """Log enough sanitized structure to diagnose a failed model dependency."""
+
+    traceback = exc.__traceback__
+    location = "unknown"
+    if traceback is not None:
+        while traceback.tb_next is not None:
+            traceback = traceback.tb_next
+        location = (
+            f"{traceback.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:"
+            f"{traceback.tb_frame.f_code.co_name}"
+        )
+    logger.error(
+        json.dumps(
+            {
+                "event": "search_dependency_failed",
+                "stage": stage,
+                "exception_type": type(exc).__name__,
+                "failure_location": location,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 class SearchRetriever(Protocol):
@@ -166,9 +194,10 @@ class RetrievalService:
         }
         try:
             rankings = {name: futures[name].result() for name in futures}
-        except Exception:
+        except Exception as exc:
             for future in futures.values():
                 future.cancel()
+            _log_dependency_failure("retrieval", exc)
             raise ServiceError(
                 503,
                 "SEARCH_DEPENDENCY_FAILED",
@@ -206,7 +235,8 @@ class RetrievalService:
             )
         except ServiceError:
             raise
-        except Exception:
+        except Exception as exc:
+            _log_dependency_failure("reranker", exc)
             raise ServiceError(
                 503,
                 "SEARCH_DEPENDENCY_FAILED",

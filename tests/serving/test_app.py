@@ -425,6 +425,7 @@ def test_environment_loader_loads_each_component_once_and_warms(
         reranker_model="rerank",
         embedding_device="cpu",
         reranker_device="cpu",
+        reranker_batch_size=1,
         retrievers={
             "semantic_primary": SimpleNamespace(kind="semantic"),
             "lexical_primary": SimpleNamespace(
