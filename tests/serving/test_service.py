@@ -378,6 +378,29 @@ def test_full_read_returns_complete_document_without_cursor() -> None:
     assert response.next_cursor is None
 
 
+def test_full_read_rejects_document_above_response_budget() -> None:
+    config = _config()
+    config = replace(
+        config,
+        limits=replace(config.limits, max_response_bytes=500),
+    )
+    service, *_ = _service(config=config, release=_release("x" * 1_000))
+    document = service.release.documents["unicode"]
+
+    with pytest.raises(ServiceError) as caught:
+        service.read(
+            ReadRequest(
+                corpus_release=service.release.manifest.release_sha256,
+                document_id="unicode",
+                document_hash="sha256:" + document.text_sha256,
+                mode="full",
+            )
+        )
+
+    assert caught.value.status == 413
+    assert caught.value.code == "RESPONSE_TOO_LARGE"
+
+
 def test_full_read_rejects_cursor() -> None:
     service, *_ = _service()
     document = service.release.documents["unicode"]

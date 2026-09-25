@@ -339,7 +339,7 @@ class RetrievalService:
                     "INVALID_REQUEST",
                     "full-document reads do not accept a cursor",
                 )
-            return ReadResponse(
+            response = ReadResponse(
                 corpus_release=release_id,
                 document_id=request.document_id,
                 document_hash=document_hash,
@@ -348,6 +348,16 @@ class RetrievalService:
                 end_char=len(document.text),
                 next_cursor=None,
             )
+            if (
+                len(response.model_dump_json().encode())
+                > self.config.limits.max_response_bytes
+            ):
+                raise ServiceError(
+                    413,
+                    "RESPONSE_TOO_LARGE",
+                    "complete document exceeds the response budget",
+                )
+            return response
         if (
             type(request.max_tokens) is not int
             or request.max_tokens <= 0
