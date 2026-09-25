@@ -146,3 +146,51 @@ Keep the missed partial clue visible as a recall limitation. Full-controller
 quality, later waves, and stopping remain unvalidated with this reader revision;
 the ten-query live trial still requires a retrieval service that passes search,
 not only readiness.
+
+
+## Bounded retrieval retry and Pod fallback
+
+A subsequent retry at revision `195af716d1f11ba0af66932594eec2fa88336364`
+again failed before retrieval or model dispatch. The serverless startup check
+ran for 300.128 seconds (300.135 seconds overall), with zero workers and zero
+provider calls. The corrected failure artifact reports model cost $0.
+
+Read-only endpoint inspection exposed a placement restriction not displayed
+by the CLI endpoint summary: GPU pool `HOPPER_141` only, minimum CUDA 12.8,
+and network volume `3x6eequvgw` in CA-MTL-3. This was not a broad GPU-capacity
+attempt. These settings were not changed during the retry.
+
+The existing stopped A40 could not restart because its host had no free GPU.
+Two fresh Pod allocation requests also failed without returning a Pod ID:
+
+- A100 80GB PCIe, Secure Cloud, existing CA-MTL-3 network volume, advertised
+  $1.59/hour. The catalog reported low stock, but allocation rejected the
+  requested specifications.
+- A40, Secure Cloud, no network-volume or data-center restriction, 50 GB
+  persistent Pod disk, advertised $0.49/hour. Allocation likewise rejected
+  the specifications.
+
+Both fresh requests used the serverless image's pinned RunPod PyTorch base,
+CUDA 12.8 minimum, one GPU, and SSH port 22. Neither reached provisioning.
+No model calls or successfully allocated GPU runtime resulted from these
+attempts; existing storage charges are separate and were not measured.
+
+Final live verification returned an empty Pod list and zero endpoint workers,
+with minimum zero and maximum one. No new volume or Pod was created.
+Sanitized local evidence is under `traces/retrieval-retry-20260925-v2/`,
+`traces/pod-retrieval-retry-20260925-v1/`, and its `-v2` counterpart.
+
+Deployment parity: Pods can run the same HTTP serving application, model
+registry, corpus release, retrieval configuration, and controller adapter as
+serverless. The serving source, configuration, and entrypoint show no changes
+between the earlier Pod source revision `ffba61b` and this retry's revision.
+The earlier manually prepared A40 runtime was nevertheless a different
+Python/container environment; it is not proof of identical runtime behavior.
+The legacy batch-only Dockerfile is not the HTTP service path.
+
+Pod stop/start preserves persistent disk files but releases the GPU and does
+not preserve process or GPU-memory state. Restart still depends on capacity;
+it is not guaranteed by retaining the disk. Full end-to-end validation remains
+blocked on obtaining a service that passes a real search request.
+
+The subsequent Serverless placement fix and completed current-branch canary are recorded in [Serverless–Pod parity](serverless-pod-parity-20260925.md). The failed retry above remains historical evidence.

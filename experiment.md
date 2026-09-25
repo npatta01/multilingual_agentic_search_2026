@@ -43,6 +43,15 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- Serverless placement and cache-region fixes enabled one completed current-branch
+  canary: two searches, one follow-up wave, full-document reading, 12 provider
+  calls, and $0.03853211 model cost. A reusable private Pod template now matches
+  the deployed image and effective environment. Its live Pod startup remained
+  slow and was terminated; environment parity is verified, Pod serving is not.
+  The endpoint was returned to zero workers. See the
+  [deployment parity record](reports/experiments/serverless-pod-parity-20260925.md).
+
+
 - Additional reader validation on 2026-09-25 UTC completed eight saved pairs
   (seven new source texts and one cache control) and three focused-researcher
   trials for $0.03284470. Review found all 35 reader findings supported, with
