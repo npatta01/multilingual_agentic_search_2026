@@ -22,7 +22,7 @@ A40 was separately advertised in CA-MTL-1, but creating a cache volume there ret
 
 The bounded four-case batch selected previously consumed de-58, ru-10, hi-354, and hi-1182. It used a $2 model cap, a 20-minute batch deadline, one worker, and the existing 300-second startup deadline. No worker became ready during the first case's startup check. The supervisor stopped before retrieval and before any provider call, recording $0 model cost; the remaining cases were not dispatched. This does not validate live inference on the new image.
 
-Final independent readback confirmed the canonical endpoint at min=0/max=1 with all worker counters zero, and no running Pods in the account. Other legacy endpoints were not changed.
+Final independent readback confirmed the canonical endpoint at min=0/max=1 with all worker counters zero, and no running Pods in the account. After the separately approved retirement below, all three legacy target endpoints also have zero workers.
 
 ## Image cleanup
 
@@ -35,6 +35,10 @@ Deleted six GCR versions after checking endpoint, user-template, Pod, and transi
 - `git-a64503a`
 - `git-9707bed`
 
-GCR now contains the new version and two older referenced versions: `thin-read-bounds-20260921` (`e99196…`) and `ghcr-0816368` (`c6dded…`). The earlier proposed bulk allocation shutdown was rejected by automatic approval review because it could disrupt other endpoints. No rejected mutation occurred. A narrower approval request is pending to disable the legacy H200 endpoint `8wjizblesr35or` and EU trial endpoints `dna8elgxndzu6n` / `3sa4mbdd7lafjz`, update saved references, and remove the remaining old GCR versions. Until approved, preserve their images. Legacy GHCR images are outside this GCR cleanup.
+The user subsequently approved retiring the exact legacy H200 endpoint `8wjizblesr35or` and EU trial endpoints `dna8elgxndzu6n` / `3sa4mbdd7lafjz`. All three now have min=0/max=0 and reference the new template. Saved templates `ph254jptn4` and `5d2gexjc4t` were updated to the new image. Independent readback confirmed zero workers on all three and the canonical endpoint, and no running Pods.
+
+After checking every current endpoint template, user template, Pod image reference, and the recorded manifest dependency graph, deleted the final old versions `thin-read-bounds-20260921` (`e99196…`) and `ghcr-0816368` (`c6dded…`). GCR now contains only `git-8b57cf4` at the new digest. Eight old GCR versions were deleted in total. The canonical endpoint remains min=0/max=1. No paid workload was launched for this cleanup. Legacy GHCR images are outside this GCR cleanup.
+
+The earlier broad shutdown attempt was rejected by automatic approval review and made no changes; the completed retirement used the three explicitly approved IDs.
 
 Ignored audit evidence: `traces/image-refresh-20260925/` and `traces/image-refresh-four-20260925/`. No raw questions, documents, model payloads, or credentials are committed.

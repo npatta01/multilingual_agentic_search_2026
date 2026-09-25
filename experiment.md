@@ -46,8 +46,8 @@ estimate. The final holdout remains unopened.
 - Refreshed the canonical serving image from current branch code, synchronized
   the Pod template, broadened GPU choices and added a third verified cache region.
   Local container validation passed; live validation still stopped at allocation.
-  Six unreferenced GCR image versions were removed; two referenced versions remain
-  pending legacy-deployment approval. See the
+  Eight old GCR image versions were removed after approved retirement of three
+  legacy endpoints. Only the new version remains; all checked workers are zero. See the
   [image refresh record](reports/experiments/serverless-image-refresh-20260925.md).
 
 
