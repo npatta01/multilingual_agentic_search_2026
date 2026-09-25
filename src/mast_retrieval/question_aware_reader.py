@@ -106,6 +106,14 @@ does not mention a clue, do not turn that absence into a sourced finding.
 Report only positive assertions or explicit denials in the document, without
 repeating the same finding in different words.
 
+For each distinct clue in the question and focused need, inspect all source
+locations for direct partial support or contradiction. Select the concrete
+sentences that state the person, relationship, event, date, qualification, or
+attribution; when one paragraph contains several relevant assertions, select
+each of them. Do not substitute a nearby heading or illustrative sentence for
+a concrete assertion. A fact about one clue is useful even if other clues are
+unresolved. Do not turn an unmentioned clue into an absence claim.
+
 Prioritize decisive, question-relevant findings; you need not restate every
 sentence in a long document. Return no_relevant_facts only when no supplied
 text contributes to the question. If no supported finding can fit the response

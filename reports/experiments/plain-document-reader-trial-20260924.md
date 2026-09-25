@@ -167,3 +167,91 @@ from the full document and from the private writer transcript. Do not promote
 the candidate to the live backend until its evidence selection, writer,
 provenance, budget accounting, and final report are exercised together on a
 fresh reader replay.
+
+
+## Source-window writer and researcher replay
+
+A bounded follow-up tested the handoff proposed by Astra and Opus on two
+already-consumed cases. The starting point was the **saved output of the live
+one-pass location-ID reader**, not a new full-document read. The host resolved
+each selected ID against the original document, expanded it by 240 characters
+on either side, merged overlapping windows within each finding, and recorded
+document hashes and exact offsets. A private Luna writer saw only these citable
+source windows, not the question or the selector's prose. One Luna researcher
+synthesis per case then saw the writer statements and windows. This was a
+throwaway probe; no tracked runtime code, retrieval service, or GPU changed.
+
+- Input revisions: code `24bba83`; saved `de-58` and `hi-354` reader responses
+  from `traces/reader-focused-replay-20260924-v1/` and
+  `traces/reader-focused-replay-hi354-20260924-v1/`.
+- Four new OpenRouter Luna calls, medium reasoning, local validated cache only,
+  with a $0.50 per-case model stop. Exact requests, responses, and summaries
+  are ignored under `traces/private-window-writer-replay-20260924-v1/`.
+- Observed total reported model cost: **$0.00439385**. The German case used one
+  570-character window and cost $0.0011474; the Hindi case used seven windows
+  totaling 3,938 characters and cost $0.00324645. Each case made one writer
+  and one researcher call. No RunPod workload was started.
+
+The Hindi writer returned three concise statements, but omitted the MA and
+husband relationship even though they appeared in contextual windows. The
+researcher extracted those from the windows itself. It still distinguished
+mother from spouse and left the birth date and identity links unresolved, but
+the reader-to-researcher boundary failed in this case too.
+
+The German writer **missed the decisive funding fact**. Its single source
+group contained both a treatment-detail sentence and the Funding line, but the
+probe required only one statement per group; it chose the treatment detail.
+Researcher synthesis recovered the funding name from the citable window. That
+means this treatment still made the researcher perform basic document
+extraction, contrary to the intended boundary. The German funding answer
+survived in synthesis, but **the reader-tool success criterion failed**.
+
+**Decision:** Do not integrate this exact one-statement-per-group writer. Its
+selection and handoff both lost useful facts. The current branch remains
+unmerged and no answer-quality improvement is claimed.
+
+## Follow-up: anchors, selection recall, and complexity review
+
+An anchored, multi-statement writer replay exposed the first reader's poor
+selection: it recovered the German funding and the Hindi MA but omitted the
+book, spouse, and other clues that appeared only in the surrounding windows.
+The writer's output was structurally valid, but anchor coverage did not imply
+question-clue coverage. Two writer calls cost $0.00171415.
+
+A small, generic change to the packet reader's selection prompt then asked it
+to select concrete assertions for each partial clue, including relationships
+and qualifications, instead of substituting headings or illustrative prose.
+Fresh reads of the same German and Hindi documents selected the exact funding,
+MA, spouse-illness, and book spans. An offline required-span check found all
+five previously missed decisive spans. These two selector calls cost
+$0.03298065. They do not establish general recall or answer accuracy.
+
+The multi-statement writer on those fresh selections returned six German and
+12 Hindi statements in two calls costing $0.00371450. Two researcher syntheses
+using only those statements and their selected anchors cost $0.00338360. The
+German researcher identified the award but correctly left its exact link to
+financing the article unresolved. The Hindi researcher kept three separate
+people as partial candidates and did not invent the requested birth date.
+
+Both Astra and Opus challenged the live integration attempted during this
+follow-up. One writer statement used detail from a contextual window while the
+researcher-facing citation contained only its shorter anchor. IDs, exact
+offsets, and full anchor coverage all passed; the statement still exceeded its
+exported support. The integration was removed before commit. The only retained
+runtime change is the packet-selection prompt. The private writer remains a
+candidate, **not** the live path.
+
+This detour happened because we replaced the earlier full-document excerpt
+selector with the older location-ID reader without testing useful recall,
+then built windows and anchors to compensate. Structural tests caught malformed
+IDs and copies but could not tell whether the selected sentences answered the
+question or whether a statement was supported by its exported excerpts. The
+researcher also masked reader omissions by extracting from surrounding context.
+
+**Next gate:** if revisiting the private writer, use one evidence representation:
+question plus document → self-contained exact excerpts → private writer →
+statements citing those same excerpts. Freeze it and check semantic support and
+recall on the five saved pairs before touching the live backend. Do not add
+another anchor/window contract. All new raw requests and responses remain in
+ignored local `traces/private-window-writer-replay-20260924-v2/` and `-v3-*`;
+no GPU ran in this follow-up.

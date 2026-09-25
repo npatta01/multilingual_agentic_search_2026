@@ -43,6 +43,15 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- Source-window writer/researcher trials on two consumed cases exposed
+  a handoff failure: the writer omitted decisive clues and the researcher
+  recovered them from surrounding text. A fresh first-pass reader with a
+  generic clue-selection prompt selected the known funding, degree, spouse,
+  and book spans, but the attempted two-pass live integration had a citation
+  mismatch and was removed. Only the small selection-prompt change remains
+  unmerged; no end-to-end accuracy claim follows. See the
+  [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
+
 - A plain one-shot document-reader trial on the same nine saved pairs avoided
   inserted source-location labels and returned direct findings with copied
   support. Separating unresolved topics from findings removed unsupported
