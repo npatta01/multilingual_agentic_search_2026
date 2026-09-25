@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Never print environment values: the template contains credentials.
+printf '{"event":"entrypoint_started"}\n' >&2
+trap 'printf "{\"event\":\"entrypoint_failed\",\"exit_code\":%s}\n" "$?" >&2' ERR
 
 : "${MAST_SERVING_CONFIG:?MAST_SERVING_CONFIG is required}"
 : "${MAST_SERVING_RELEASE_DIR:?MAST_SERVING_RELEASE_DIR is required}"
@@ -17,6 +20,7 @@ if [[ "${HEALTH_CHECK_PATH:-/ping}" != "/ping" ]]; then
     exit 64
 fi
 
+printf '{"event":"http_server_starting"}\n' >&2
 exec uvicorn mast_retrieval.serving.app:create_app_from_env \
     --factory \
     --host 0.0.0.0 \

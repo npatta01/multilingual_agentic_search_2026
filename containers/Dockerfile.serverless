@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM --platform=linux/amd64 docker.io/runpod/pytorch@sha256:4d1721e62b56d345c83b4fd6090664be6daf9312caab5b2e76f23d8231941851 AS base
+FROM --platform=linux/amd64 docker.io/library/python@sha256:1aaa65a85fda306ffb8b910824d4e93bdce61e212c7e87168123ea3073b41a1a AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -14,12 +14,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/tmp \
     PATH=/opt/mast-retrieval/.venv/bin:/usr/local/bin:/usr/bin:/bin
 
+# The Torch wheel supplies CUDA runtime libraries; no CUDA compiler/devel image.
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip install --no-cache-dir torch==2.8.0 \
+        --index-url https://download.pytorch.org/whl/cu128
+
+ENV NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
 FROM base AS builder
 WORKDIR /opt/mast-retrieval
 
 RUN python -m pip install --break-system-packages --root-user-action=ignore \
         --no-cache-dir "uv==0.8.17" \
-    && uv venv --python /usr/bin/python3 --no-managed-python \
+    && uv venv --python /usr/local/bin/python3 --no-managed-python \
         --no-python-downloads --system-site-packages \
         /opt/mast-retrieval/.venv
 
@@ -40,8 +48,8 @@ FROM base AS runtime
 ARG MAST_SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="mast-retrieval-serverless" \
-      org.opencontainers.image.base.name="runpod/pytorch" \
-      org.opencontainers.image.base.digest="sha256:4d1721e62b56d345c83b4fd6090664be6daf9312caab5b2e76f23d8231941851" \
+      org.opencontainers.image.base.name="python:3.12-slim-bookworm" \
+      org.opencontainers.image.base.digest="sha256:1aaa65a85fda306ffb8b910824d4e93bdce61e212c7e87168123ea3073b41a1a" \
       org.opencontainers.image.revision="${MAST_SOURCE_REVISION}"
 
 WORKDIR /opt/mast-retrieval
