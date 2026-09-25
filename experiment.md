@@ -43,6 +43,74 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
+- Serving startup fix: runtime image reduced from 19.6 GB to 7.3 GB locally
+  (compressed registry layers 10.8 GB to 4.4 GB); added sanitized startup-stage
+  timing logs. Seventy-four focused tests and an offline HTTP container smoke
+  passed. Deployed and synchronized the Pod template. The ten-minute live check
+  exposed no allocated worker, so live GPU behavior remains unverified. Endpoint
+  restored to min=0/max=1 with zero workers. See the
+  [startup runtime record](reports/experiments/serverless-startup-runtime-20260925.md).
+
+- Refreshed the canonical serving image from current branch code, synchronized
+  the Pod template, broadened GPU choices and added a third verified cache region.
+  Local container validation passed; live validation still stopped at allocation.
+  Eight old GCR image versions were removed after approved retirement of three
+  legacy endpoints. Only the new version remains; all checked workers are zero. See the
+  [image refresh record](reports/experiments/serverless-image-refresh-20260925.md).
+
+
+- Serverless placement and cache-region fixes enabled one completed current-branch
+  canary: two searches, one follow-up wave, full-document reading, 12 provider
+  calls, and $0.03853211 model cost. A reusable private Pod template now matches
+  the deployed image and effective environment. Its live Pod startup remained
+  slow and was terminated; environment parity is verified, Pod serving is not.
+  The endpoint was returned to zero workers. See the
+  [deployment parity record](reports/experiments/serverless-pod-parity-20260925.md).
+
+
+- Additional reader validation on 2026-09-25 UTC completed eight saved pairs
+  (seven new source texts and one cache control) and three focused-researcher
+  trials for $0.03284470. Review found all 35 reader findings supported, with
+  one omitted partial clue. Startup accounting and empty-evidence fallback
+  wording defects were fixed. The serverless startup attempt made no model
+  calls. A subsequent canary on an already-running shared Pod failed at its
+  first search (HTTP 503); its finalizer added $0.00340120, for a session total
+  of $0.03624590. The remaining nine cases were not launched. The serverless
+  endpoint was verified at zero workers. See the
+  [validation record](reports/experiments/simple-reader-validation-20260925.md).
+- The branch's isolated reader now selects exact source excerpts, then privately
+  writes findings from those excerpts without seeing the question. Every finding
+  carries its complete selected evidence group, preventing the writer from
+  dropping an identity or qualification excerpt from the exported citation.
+  The final five-pair replay returned 36 findings with no definite unsupported
+  overclaims found in manual review. Two real focused-researcher replays against
+  saved search results completed; full retrieval-to-final-answer quality remains
+  untested under this reader change. Cost across this change's bounded trials:
+  $0.05774530, with no GPU. See the
+  [current reader record](reports/experiments/simple-isolated-document-reader-20260924.md).
+  Earlier one-shot, location, and window/anchor failures are retained in the
+  [prior trial record](reports/experiments/plain-document-reader-trial-20260924.md).
+
+- The source-location reader returned structurally valid outputs for nine
+  saved question–document pairs, but manual review found unsupported location
+  selections or absence claims in seven. A generic prompt correction improved
+  four replayed pairs but left two attribution failures. Retain the reader
+  experiment; do not promote location validity as semantic grounding. See the
+  [pair validation](reports/experiments/reader-location-pair-validation-20260924.md).
+
+- The agentic lead-handoff correction is an offline-verified PR experiment.
+  Researcher synthesis now selects a small set of decisive validated quotes
+  for the lead, which can inspect a report's withheld validated quotes on
+  demand without another search or read. Full evidence remains available to
+  finalization. Saved
+  hard-case replay reduced lead packet characters by 59.6–69.5%; answer quality
+  under this change is not yet live-validated. A two-turn live lead replay now
+  confirms that a source-linked note survives to the next turn while uncovered
+  reports remain active; the exact repeat made zero provider calls. Two full
+  canaries could not start because RunPod allocated no GPU worker. See the
+  [handoff record](reports/experiments/2026-09-24-lead-evidence-handoff.md)
+  and [live replay](reports/experiments/2026-09-24-lead-handoff-live-replay.md).
+
 - The serverless interactive retrieval contract is now passage-first: retrieve
   128 dense passages and up to 32 positive-scoring BM25 passages, deduplicate
   exact passage IDs, rerank the complete remaining union with Qwen, then group

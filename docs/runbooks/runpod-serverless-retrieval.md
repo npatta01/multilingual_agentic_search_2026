@@ -171,6 +171,35 @@ canary used the intentionally public project bucket without `HF_TOKEN`. Set
 RunPod instead of attempting a second Hub lookup. Never place secrets in the
 image or release.
 
+### Keep a Pod template in parity with Serverless
+
+Preview the Pod-template settings copied from the endpoint and its template:
+
+```bash
+uv run python scripts/sync_runpod_pod_template.py ENDPOINT_ID
+```
+
+The preview is read-only. It prints template IDs, the pinned image, and parity
+booleans only; environment values and registry credentials are never printed.
+It reads endpoint settings through REST v1 and reads its endpoint-bound template
+with `runpodctl`, because the live REST v1 response omits that template. Template
+create and update requests use REST v1.
+With an existing Pod template, pass `--pod-template-id TEMPLATE_ID` to preview
+its match status. Add `--apply` to create a private Pod template or update that
+existing Pod template after confirming it is not a Serverless template:
+
+```bash
+uv run python scripts/sync_runpod_pod_template.py ENDPOINT_ID \
+  --pod-template-id POD_TEMPLATE_ID --apply
+```
+
+The helper carries the effective endpoint environment and registry-auth
+reference in memory for the authenticated RunPod API request, preserves the
+source image digest and container settings, and sets the Pod volume mount to
+`/runpod-volume`. `--apply` changes only the reusable template; it does not
+provision or start a Pod. The helper verifies the saved template before it
+reports success.
+
 ## External invocation and retries
 
 The load-balanced URL preserves the worker paths:

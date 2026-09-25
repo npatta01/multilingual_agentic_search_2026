@@ -56,14 +56,16 @@ def test_browsecomp_serverless_defaults_are_pinned() -> None:
     assert config.deployment.flashboot is True
 
 
-def test_serverless_image_uses_pinned_runpod_base_without_build_cache() -> None:
+def test_serverless_image_uses_pinned_runtime_without_build_cache() -> None:
     dockerfile = _read(DOCKERFILE)
     from_line = next(
         line for line in dockerfile.splitlines() if line.startswith("FROM ")
     )
 
     assert re.search(r"@sha256:[0-9a-f]{64}", from_line)
-    assert "docker.io/runpod/pytorch@sha256:" in from_line
+    assert "docker.io/library/python@sha256:" in from_line
+    assert "torch==2.8.0" in dockerfile
+    assert "https://download.pytorch.org/whl/cu128" in dockerfile
     assert "COPY pyproject.toml uv.lock" in dockerfile
     assert dockerfile.index("COPY pyproject.toml uv.lock") < dockerfile.index(
         "COPY src"

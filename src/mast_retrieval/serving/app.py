@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -50,7 +51,7 @@ from mast_retrieval.serving.retrievers import (
 from mast_retrieval.serving.service import RetrievalService, ServiceError
 from mast_retrieval.types import Passage
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 _PRE_READY_REQUEST_LIMIT = 1_048_576
 
 
@@ -90,6 +91,7 @@ class WorkerRuntime:
         self.gpu_gate = asyncio.Semaphore(deployment.gpu_execution_slots)
         self.read_gate = asyncio.Semaphore(deployment.max_http_concurrency)
         self.state = "ready"
+        logger.info(json.dumps({"event": "worker_ready"}))
 
     def track(self, task: asyncio.Task[Any]) -> None:
         self.background.add(task)
@@ -394,15 +396,32 @@ def load_service_from_env() -> RetrievalService:
     config_path = _required_env("MAST_SERVING_CONFIG")
     release_path = _required_env("MAST_SERVING_RELEASE_DIR")
     cursor_secret = _required_env("MAST_CURSOR_SECRET").encode()
+    started = time.monotonic()
+
+    def stage(name: str) -> None:
+        logger.info(
+            json.dumps(
+                {
+                    "event": "startup_stage",
+                    "stage": name,
+                    "elapsed_seconds": round(time.monotonic() - started, 3),
+                }
+            )
+        )
+
+    stage("config_loading")
     config = load_serving_config(Path(config_path))
+    stage("corpus_loading")
     release = load_serving_release(Path(release_path), verify_integrity=False)
     _validate_release_config(config, release, Path(release_path))
 
+    stage("embedding_loading")
     embedding = load_embedding_model(
         config.embedding_model,
         registry_path=Path(config.model_registry),
         device=config.embedding_device,
     )
+    stage("reranker_loading")
     reranker = QwenReranker.from_registry(
         config.reranker_model,
         registry_path=Path(config.model_registry),
@@ -428,6 +447,7 @@ def load_service_from_env() -> RetrievalService:
     ):
         raise RuntimeError("model and serving release identity mismatch")
 
+    stage("index_loading")
     store = ArtifactStore.from_env()
     cache = QueryEmbeddingCache(
         store,
@@ -449,6 +469,7 @@ def load_service_from_env() -> RetrievalService:
         else:
             retrievers[name] = LexicalPassageRetriever(release.bm25)
 
+    stage("warmup")
     warm_query = "retrieval service warmup"
     embedding.embed_queries((warm_query,))
     for retriever in retrievers.values():
@@ -464,6 +485,7 @@ def load_service_from_env() -> RetrievalService:
         text_sha256=hashlib.sha256(warm_text.encode()).hexdigest(),
     )
     reranker.score_pairs(warm_query, (warm_passage,))
+    stage("complete")
     return RetrievalService(
         config=config,
         release=release,

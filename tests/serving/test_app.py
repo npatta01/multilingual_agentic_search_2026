@@ -559,3 +559,25 @@ def test_environment_loader_loads_each_component_once_and_warms(
         "warm-rerank",
         "service",
     ]
+
+
+def test_startup_stage_identifies_failure_without_logging_secrets(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("MAST_SERVING_CONFIG", "unused")
+    monkeypatch.setenv("MAST_SERVING_RELEASE_DIR", "unused")
+    monkeypatch.setenv("MAST_CURSOR_SECRET", "must-not-appear")
+    monkeypatch.setattr(app_module, "load_serving_config", lambda _: object())
+
+    def fail_release(*args, **kwargs):
+        raise RuntimeError("must-not-appear")
+
+    monkeypatch.setattr(app_module, "load_serving_release", fail_release)
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with pytest.raises(RuntimeError):
+            load_service_from_env()
+    assert '"stage": "config_loading"' in caplog.text
+    assert '"stage": "corpus_loading"' in caplog.text
+    assert '"elapsed_seconds"' in caplog.text
+    assert "embedding_loading" not in caplog.text
+    assert "must-not-appear" not in caplog.text

@@ -127,6 +127,7 @@ def test_public_bucket_can_supply_remote_artifacts(tmp_path: Path) -> None:
         "owner/public-bucket",
         tmp_path / "cache",
         prefix="experiment",
+        bucket_visibility="public",
         api_factory=lambda **_kwargs: PublicFakeApi(),
         filesystem_factory=lambda *_args, **_kwargs: filesystem,
     )
