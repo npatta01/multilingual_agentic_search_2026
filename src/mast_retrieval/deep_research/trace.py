@@ -43,6 +43,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self._lock = threading.Lock()
         self._events: list[TraceEvent] = []
         self._started: dict[UUID, float] = {}
+        self._roles: dict[UUID, str | None] = {}
 
     @property
     def events(self) -> tuple[TraceEvent, ...]:
@@ -86,10 +87,14 @@ class TrajectoryRecorder(BaseCallbackHandler):
         role = kwargs.get("metadata", {}).get("lc_agent_name")
         with self._lock:
             self._started[run_id] = time.monotonic()
+            self._roles[run_id] = str(role) if role else None
         self._append("model_start", role=str(role) if role else None)
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")
+        with self._lock:
+            stored_role = self._roles.pop(run_id, None)
+        role = str(role) if role else stored_role
         usage: dict[str, Any] = {}
         output = response.llm_output or {}
         raw_usage = output.get("token_usage") or output.get("usage")
@@ -114,7 +119,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self._append(
             "model_end",
             run_id=run_id,
-            role=str(role) if role else None,
+            role=role,
             input_tokens=_integer(
                 usage.get("prompt_tokens", usage.get("input_tokens"))
             ),
@@ -132,10 +137,13 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self, error: BaseException, *, run_id: UUID, **kwargs: Any
     ) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")
+        with self._lock:
+            stored_role = self._roles.pop(run_id, None)
+        role = str(role) if role else stored_role
         self._append(
             "model_error",
             run_id=run_id,
-            role=str(role) if role else None,
+            role=role,
             error_type=type(error).__name__,
         )
 
@@ -151,11 +159,14 @@ class TrajectoryRecorder(BaseCallbackHandler):
         name = serialized.get("name")
         with self._lock:
             self._started[run_id] = time.monotonic()
+            self._roles[run_id] = str(name) if name else None
         self._append("tool_start", role=str(name) if name else None)
 
     def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
         del output, kwargs
-        self._append("tool_end", run_id=run_id, role=None)
+        with self._lock:
+            role = self._roles.pop(run_id, None)
+        self._append("tool_end", run_id=run_id, role=role)
 
     def write(self, path: Path, *, metadata: dict[str, Any]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

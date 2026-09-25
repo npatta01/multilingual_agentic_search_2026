@@ -2,8 +2,10 @@ import asyncio
 import json
 from pathlib import Path
 from typing import Any, cast
+from uuid import uuid4
 
 from langchain_core.language_models import BaseChatModel
+from langchain_core.outputs import LLMResult
 
 from mast_retrieval.deep_research.harness import LeadResearchPacket, ResearchFinding
 from mast_retrieval.deep_research.runner import FinalAnswer, _finalize
@@ -98,3 +100,19 @@ def test_trace_artifact_contains_metadata_but_not_payloads(tmp_path: Path) -> No
     assert payload["schema"] == "mast-deep-research-trace-v1"
     assert payload["metadata"] == {"case_id": "case-1"}
     assert "question" not in payload
+
+
+def test_trace_completion_keeps_role_from_start_event() -> None:
+    recorder = TrajectoryRecorder()
+    run_id = uuid4()
+    recorder.on_chat_model_start(
+        {},
+        [[]],
+        run_id=run_id,
+        metadata={"lc_agent_name": "focused-researcher"},
+    )
+
+    recorder.on_llm_end(LLMResult(generations=[], llm_output={}), run_id=run_id)
+
+    assert recorder.events[-1].kind == "model_end"
+    assert recorder.events[-1].role == "focused-researcher"
