@@ -54,8 +54,11 @@ estimate. The final holdout remains unopened.
   claim and missed a long-document partial clue. The live reader now hands off
   host-resolved source text as the observation, while end-to-end answer quality
   remains untested under this
-  change. The plain reader remains a candidate, not a promoted replacement. See
-  the
+  change. An advisor-directed five-pair comparison favored a private Luna
+  evidence-selection and statement-writing tool ($0.0222) over a Sol one-shot
+  reader ($0.2022), but the two-pass tool is not yet integrated or live-validated.
+  An Opus-identified cross-read fact-ID collision was fixed and locally tested.
+  The plain reader remains a candidate, not a promoted replacement. See the
   [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
 
 - The source-location reader returned structurally valid outputs for nine

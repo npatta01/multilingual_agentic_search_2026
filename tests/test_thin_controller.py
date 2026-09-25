@@ -1020,8 +1020,6 @@ def test_metadata_only_quote_variant_becomes_reference() -> None:
     original = harness.reader.report.quotes[0]
     metadata_variant = replace(
         original,
-        uncertainty="same evidence, differently phrased uncertainty",
-        fact_id="F999",
         section_context="a different bounded context rendering",
     )
     harness.reader.read_document = lambda *_args, **_kwargs: (metadata_variant,)  # type: ignore[method-assign]
@@ -1030,6 +1028,19 @@ def test_metadata_only_quote_variant_becomes_reference() -> None:
 
     assert result.reports[0].quotes == ()
     assert result.reports[0].quote_refs == (original.quote_id,)
+
+
+def test_duplicate_quote_id_rejects_changed_fact_or_uncertainty() -> None:
+    for change in ({"uncertainty": "different"}, {"fact_id": "different"}):
+        harness = make_harness()
+        original = harness.reader.report.quotes[0]
+        variant = replace(original, **change)
+        harness.reader.read_document = (  # type: ignore[method-assign]
+            lambda *_args, _variant=variant, **_kwargs: (_variant,)
+        )
+
+        with pytest.raises(ValueError, match="duplicate quote ID"):
+            harness.controller.run(harness.case)
 
 
 def test_context_boundary_normalizes_whitespace_but_round_zero_stays_exact() -> None:

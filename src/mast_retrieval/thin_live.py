@@ -423,13 +423,31 @@ def _quote_records(
     case: CaseIdentity,
     bundle: EvidenceBundle,
     facts: Sequence[Any],
+    *,
+    focused_question: str | None = None,
 ) -> tuple[QuoteRecord, ...]:
     source = {row.passage_id: row for row in bundle.passages}
+    read_identity = (
+        case.qid,
+        case.question_sha256,
+        focused_question,
+        tuple(
+            (row.docid, row.passage_id, row.text_sha256)
+            for row in bundle.passages
+        ),
+    )
     quotes: list[QuoteRecord] = []
-    for fact in facts:
+    for fact_index, fact in enumerate(facts, start=1):
         text = str(getattr(fact, "text", "")).strip()
         uncertainty = str(getattr(fact, "uncertainty", "")).strip()
-        fact_id = str(getattr(fact, "evidence_id", "")).strip()
+        local_fact_id = str(getattr(fact, "evidence_id", "")).strip()
+        local_fact_id = local_fact_id or f"F{fact_index:03d}"
+        fact_id = (
+            f"{local_fact_id}:"
+            + hashlib.sha256(
+                _json((read_identity, local_fact_id, text, uncertainty))
+            ).hexdigest()[:24]
+        )
         for span in tuple(getattr(fact, "spans", ())):
             passage = source.get(str(getattr(span, "source_passage_id", "")))
             exact = str(getattr(span, "exact_quote", ""))
@@ -461,7 +479,7 @@ def _quote_records(
                     exact_quote=exact,
                     observation=exact.strip(),
                     uncertainty=uncertainty[:1000],
-                    fact_id=fact_id or f"fact-{_sha256(text)[:24]}",
+                    fact_id=fact_id,
                     section_context=_local_section_context(
                         passage.text, start_char, end_char
                     ),
@@ -627,7 +645,12 @@ class OpenRouterReaderBackend(ReaderBackend):
             withheld_fact_count=generated.record.withheld_fact_count,
         )
         return (
-            _quote_records(case, bundle, generated.record.facts),
+            _quote_records(
+                case,
+                bundle,
+                generated.record.facts,
+                focused_question=focused_question,
+            ),
             tuple(generated.record.unresolved_needs),
             generated.record.status == "partial",
         )

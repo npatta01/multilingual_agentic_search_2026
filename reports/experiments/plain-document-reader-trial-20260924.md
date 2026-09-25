@@ -127,3 +127,43 @@ This is direct evidence that an explicit entailment self-check in a one-call
 prompt is not a sufficient guarantee. Retain the isolated reader tool and the
 host-resolved source observation; do not promote this prompt-only treatment.
 The focused researcher never received the complete document in these trials.
+
+## Advisor-directed comparison: stronger one-shot versus private writer
+
+After independent Astra and Opus reviews, five saved pairs were compared
+without changing the isolated reader-tool boundary. The stronger one-shot arm
+used Sol, medium reasoning, the v6 full-document prompt, and a local validated
+cache. The two-pass arm reused the five v5 Luna evidence-selection outputs,
+discarded one nonexact excerpt, and made one short Luna statement-writing call
+per document over the host-checked excerpts alone. The second pass did not
+receive the original question or the first pass's paraphrases. Raw responses
+remain ignored under the `sol-v1` and `writer-v2` trace directories.
+
+| Arm | Five-pair model cost | Sum of call latencies | Findings | Hard-case result |
+| --- | ---: | ---: | ---: | --- |
+| Sol one full-document call | $0.2022325 | 55.02 s | 10 | Avoided the known short-document overclaim; returned no partial finding on the long indirect candidate document. |
+| Luna evidence selection + private Luna writer | $0.02218885 | 37.34 s | 15 | No known overclaim in manual review; retained film-role, marriage-date, funding, and long-document near-miss evidence. |
+
+The first writer prompt assigned a gendered pronoun to an unnamed speaker in
+first-person excerpts. The revised writer used "the speaker" and retained the
+underlying evidence. This demonstrates that the second pass still depends on
+adequate identity context in the selected excerpts. Its long-document output
+kept three separate source groups rather than asserting that they described
+the same person; whether that near-miss evidence helps the full query remains
+untested. One stage-one quote was not an exact source substring and was
+withheld before writing. The five pairs are a diagnostic, not a reliability
+estimate or a fresh end-to-end production reader run.
+
+Opus also found that live reader fact IDs restarted at `F001` on each read,
+allowing separate focused reads of the same document to be grouped. The live
+handoff now derives each fact ID from its read scope, source hashes, finding,
+and uncertainty. Duplicate quote IDs with changed fact identity or uncertainty
+are rejected. A cross-read regression and the affected controller/reader
+tests pass locally; this does not validate answer quality.
+
+**Decision:** prefer the fixed two-pass reader-tool candidate over the tested
+Sol one-shot arm for the next integration trial. Keep the researcher isolated
+from the full document and from the private writer transcript. Do not promote
+the candidate to the live backend until its evidence selection, writer,
+provenance, budget accounting, and final report are exercised together on a
+fresh reader replay.

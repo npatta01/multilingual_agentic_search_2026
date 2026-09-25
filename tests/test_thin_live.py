@@ -1132,11 +1132,12 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     payload = _quote_payload(quotes)
 
     assert len(quotes) == 2
-    assert {quote.fact_id for quote in quotes} == {"fact-1"}
+    assert len({quote.fact_id for quote in quotes}) == 1
+    assert quotes[0].fact_id.startswith("fact-1:")
     assert all(quote.section_context.startswith("Section A.") for quote in quotes)
     assert payload[0]["document_id"] == "doc-1"
     assert payload[0]["passage_id"] == "p-1"
-    assert payload[0]["fact_id"] == "fact-1"
+    assert payload[0]["fact_id"] == quotes[0].fact_id
     assert payload[0]["exact_quote"] == "Candidate Alpha was founded in 1949."
     assert payload[0]["observation"] == "Candidate Alpha was founded in 1949."
     assert "first" not in payload[0]["observation"]
@@ -1144,6 +1145,29 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
         quotes[0].quote_id,
         quotes[1].quote_id,
     )
+
+    other_read = _quote_records(
+        case,
+        bundle,
+        (
+            type(
+                "Fact",
+                (),
+                {
+                    "evidence_id": "fact-1",
+                    "text": "A different finding about the move.",
+                    "uncertainty": "A separate focused read.",
+                    "spans": (second_span,),
+                },
+            )(),
+        ),
+        focused_question="What changed later?",
+    )
+    assert other_read[0].fact_id != quotes[0].fact_id
+    assert other_read[0].quote_id != quotes[1].quote_id
+    assert _expand_fact_quote_ids(
+        (quotes[0].quote_id,), (*quotes, *other_read)
+    ) == (quotes[0].quote_id, quotes[1].quote_id)
 
 
 def test_lead_selection_keeps_all_sources_for_one_finding() -> None:

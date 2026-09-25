@@ -1298,6 +1298,8 @@ def _same_quote_evidence(left: QuoteRecord, right: QuoteRecord) -> bool:
         left.passage_id,
         left.exact_quote,
         left.observation,
+        left.uncertainty,
+        left.fact_id,
         left.start_char,
         left.end_char,
     ) == (
@@ -1306,6 +1308,8 @@ def _same_quote_evidence(left: QuoteRecord, right: QuoteRecord) -> bool:
         right.passage_id,
         right.exact_quote,
         right.observation,
+        right.uncertainty,
+        right.fact_id,
         right.start_char,
         right.end_char,
     )
