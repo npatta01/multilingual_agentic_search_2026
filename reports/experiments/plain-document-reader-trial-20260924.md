@@ -109,3 +109,21 @@ reader paraphrase from adding a stronger proposition to the observation, but
 does not prove that the selected span is relevant or that a later researcher
 interprets it correctly. The affected reader/controller suites passed 100
 local tests. A live end-to-end result is still unknown.
+
+## Prompt-only entailment check
+
+A further five-pair, local-cache-only comparison kept the isolated reader as
+one model call per complete document and restored concise statements alongside
+source excerpts. Its prompt required the reader to ask whether all cited
+sentences could be true while its statement was false, and to weaken the
+statement if so. Model and medium reasoning stayed unchanged. It returned
+eight findings with 14/14 exact excerpts at $0.02069725 reported model cost.
+
+The prompt still called one film role the *start* of an acting career while
+the same finding's uncertainty said the document did not explicitly establish
+that start. It also returned no relevant evidence from the long indirect
+candidate document where the previous treatment had recovered partial clues.
+This is direct evidence that an explicit entailment self-check in a one-call
+prompt is not a sufficient guarantee. Retain the isolated reader tool and the
+host-resolved source observation; do not promote this prompt-only treatment.
+The focused researcher never received the complete document in these trials.

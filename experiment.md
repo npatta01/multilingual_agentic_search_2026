@@ -50,8 +50,10 @@ estimate. The final holdout remains unopened.
   substrings. Manual review found two wording overreaches. A five-pair follow-up
   showed that a stronger paraphrasing prompt still overstated one claim;
   source-excerpt findings retained useful partial evidence but had one copy
-  error. The live reader now hands off host-resolved source text as the
-  observation, while end-to-end answer quality remains untested under this
+  error. A further explicit entailment self-check prompt still overstated one
+  claim and missed a long-document partial clue. The live reader now hands off
+  host-resolved source text as the observation, while end-to-end answer quality
+  remains untested under this
   change. The plain reader remains a candidate, not a promoted replacement. See
   the
   [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
