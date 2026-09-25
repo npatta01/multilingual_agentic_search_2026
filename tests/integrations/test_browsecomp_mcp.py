@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 from mast_retrieval.integrations.browsecomp_mcp import create_mcp
@@ -92,3 +93,43 @@ def test_negative_snippet_limit_preserves_all_text() -> None:
     assert _call(search, {"query": "question"}) == [
         {"docid": "doc-1", "snippet": "one two three four"}
     ]
+
+
+def test_concurrent_search_tools_do_not_block_each_other() -> None:
+    class SlowAdapter(_FakeAdapter):
+        def search(self, query: str) -> list[dict[str, object]]:
+            time.sleep(0.2)
+            return super().search(query)
+
+    mcp = create_mcp(
+        SlowAdapter(),
+        snippet_max_tokens=512,
+        tokenizer=_WordTokenizer(),
+        include_get_document=False,
+    )
+    search = asyncio.run(mcp.get_tools())["search"]
+
+    async def run_both() -> None:
+        await asyncio.gather(
+            search.run({"query": "one"}),
+            search.run({"query": "two"}),
+        )
+
+    started = time.monotonic()
+    asyncio.run(run_both())
+
+    assert time.monotonic() - started < 0.35
+
+
+def test_http_mcp_can_require_a_separate_bearer_token() -> None:
+    mcp = create_mcp(
+        _FakeAdapter(),
+        snippet_max_tokens=512,
+        tokenizer=_WordTokenizer(),
+        include_get_document=False,
+        auth_token="adapter-secret",
+    )
+
+    assert mcp.auth is not None
+    assert asyncio.run(mcp.auth.verify_token("adapter-secret")) is not None
+    assert asyncio.run(mcp.auth.verify_token("wrong")) is None

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 from collections.abc import Sequence
 from typing import Any, Protocol, cast
 
 from fastmcp import FastMCP
+from fastmcp.server.auth import StaticTokenVerifier
 
 from mast_retrieval.integrations.browsecomp_plus import (
     BrowseCompConfig,
@@ -40,9 +42,20 @@ def create_mcp(
     snippet_max_tokens: int,
     tokenizer: _Tokenizer,
     include_get_document: bool,
+    auth_token: str | None = None,
 ) -> FastMCP:
     """Create an MCP server with the model-visible BrowseComp-Plus tools."""
-    mcp = FastMCP(name="search-server")
+    auth = None
+    if auth_token is not None:
+        auth = StaticTokenVerifier(
+            {
+                auth_token: {
+                    "client_id": "browsecomp-plus-agent",
+                    "scopes": [],
+                }
+            }
+        )
+    mcp = FastMCP(name="search-server", auth=auth)
 
     @mcp.tool(
         name="search",
@@ -51,9 +64,10 @@ def create_mcp(
             "docid and snippet."
         ),
     )
-    def search(query: str) -> list[dict[str, object]]:
+    async def search(query: str) -> list[dict[str, object]]:
         results: list[dict[str, object]] = []
-        for candidate in adapter.search(query):
+        candidates = await asyncio.to_thread(adapter.search, query)
+        for candidate in candidates:
             docid = candidate.get("docid")
             text = candidate.get("text")
             if not isinstance(docid, str) or not isinstance(text, str):
@@ -72,8 +86,8 @@ def create_mcp(
             name="get_document",
             description="Retrieve a full document by its docid.",
         )
-        def get_document(docid: str) -> dict[str, object] | None:
-            return adapter.get_document(docid)
+        async def get_document(docid: str) -> dict[str, object] | None:
+            return await asyncio.to_thread(adapter.get_document, docid)
 
     return mcp
 
@@ -117,6 +131,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     api_key = os.environ.get("RUNPOD_API_KEY", "")
     if not api_key:
         raise SystemExit("RUNPOD_API_KEY is required")
+    auth_token = os.environ.get("MAST_BROWSECOMP_MCP_TOKEN", "")
+    if args.transport != "stdio" and not auth_token:
+        raise SystemExit("MAST_BROWSECOMP_MCP_TOKEN is required for HTTP transports")
 
     from transformers import AutoTokenizer
 
@@ -134,6 +151,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         snippet_max_tokens=args.snippet_max_tokens,
         tokenizer=tokenizer,
         include_get_document=args.get_document,
+        auth_token=auth_token or None,
     )
     try:
         if args.transport == "stdio":

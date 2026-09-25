@@ -45,6 +45,7 @@ limit. Start the MCP adapter with the same controls:
 ```bash
 export MAST_RETRIEVAL_ENDPOINT_BASE=https://ENDPOINT_ID.api.runpod.ai
 export RUNPOD_API_KEY=replace-at-runtime
+export MAST_BROWSECOMP_MCP_TOKEN=generate-a-separate-long-random-token
 
 uv run --frozen --extra browsecomp-plus mast-browsecomp-plus \
   --endpoint-base "${MAST_RETRIEVAL_ENDPOINT_BASE}" \
@@ -55,10 +56,12 @@ uv run --frozen --extra browsecomp-plus mast-browsecomp-plus \
   --port 8000
 ```
 
-The MCP URL is `http://HOST:8000/mcp`. OpenAI's remote MCP client requires a
-reachable HTTPS URL; expose this inexpensive adapter through the approved HTTPS
-gateway or tunnel. Local and open-source clients may use a local HTTP URL or
-`--transport stdio`.
+The MCP URL is `http://HOST:8000/mcp`. HTTP transports require clients to send
+`Authorization: Bearer ${MAST_BROWSECOMP_MCP_TOKEN}`. Use a separate random
+adapter token; never expose or reuse `RUNPOD_API_KEY`. OpenAI's remote MCP
+client requires a reachable HTTPS URL, so expose this inexpensive authenticated
+adapter through the approved HTTPS gateway or tunnel. Local clients may use
+`--transport stdio`, which does not need MCP bearer authentication.
 
 Point any unchanged BrowseComp-Plus client at that MCP URL. For example, its
 OpenAI client accepts `--mcp-url` and `--mcp-name`:
@@ -71,6 +74,12 @@ python search_agent/openai_client_with_mcp.py \
   --query-template QUERY_TEMPLATE_NO_GET_DOCUMENT \
   --output-dir runs/mast-search-only
 ```
+
+The pinned upstream client does not add an authorization header to remote MCP
+requests. Use an authenticated gateway that injects the private adapter token,
+or use a client such as OpenAI Agents SDK or LangChain that supports MCP request
+headers. Do not publish an unauthenticated adapter to preserve the unchanged
+upstream command.
 
 ## Search plus complete-document reads
 

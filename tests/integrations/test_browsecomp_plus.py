@@ -10,6 +10,7 @@ from mast_retrieval.integrations.browsecomp_plus import (
     BrowseCompConfig,
     BrowseCompRetrievalAdapter,
     BrowseCompServiceError,
+    SearchTrace,
 )
 
 
@@ -97,9 +98,16 @@ def _adapter(
     handler: Callable[[httpx.Request], httpx.Response],
     *,
     delays: list[float] | None = None,
+    auto_ready: bool = True,
+    trace_sink: Callable[[SearchTrace], None] | None = None,
 ) -> BrowseCompRetrievalAdapter:
+    def transport(request: httpx.Request) -> httpx.Response:
+        if auto_ready and request.method == "GET" and request.url.path == "/ping":
+            return httpx.Response(200)
+        return handler(request)
+
     client = httpx.Client(
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(transport),
         base_url="https://endpoint.example",
     )
     return BrowseCompRetrievalAdapter(
@@ -110,6 +118,7 @@ def _adapter(
         ),
         client=client,
         sleep=(delays if delays is not None else []).append,
+        trace_sink=trace_sink,
     )
 
 
@@ -256,6 +265,42 @@ def test_malformed_success_is_not_retried_or_leaked() -> None:
     assert "test-key" not in str(caught.value)
     assert calls == 1
     assert delays == []
+
+
+def test_readiness_can_outlast_request_retry_schedule() -> None:
+    ping_calls = 0
+    delays: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal ping_calls
+        if request.method == "GET":
+            ping_calls += 1
+            return httpx.Response(204 if ping_calls <= 8 else 200)
+        return httpx.Response(200, json=_search_response())
+
+    results = _adapter(handler, delays=delays, auto_ready=False).search("question")
+
+    assert results[0]["docid"] == "doc-1"
+    assert ping_calls == 9
+    assert delays == [5.0] * 8
+
+
+def test_search_emits_sanitized_retrieval_trace() -> None:
+    traces: list[SearchTrace] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_search_response())
+
+    _adapter(handler, trace_sink=traces.append).search("private question")
+
+    assert len(traces) == 1
+    assert traces[0].request_id == "req-search"
+    assert traces[0].config_fingerprint == "config-1"
+    assert traces[0].effective_options["result_documents"] == 5
+    assert traces[0].underfilled is True
+    assert traces[0].attempts == 1
+    assert traces[0].client_latency_ms >= 0
+    assert "private question" not in repr(traces[0])
 
 
 def _error_response(code: str, *, retryable: bool, status: int) -> httpx.Response:
