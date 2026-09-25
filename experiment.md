@@ -43,32 +43,18 @@ estimate. The final holdout remains unopened.
 
 ## Active / unmerged
 
-- Source-window writer/researcher trials on two consumed cases exposed
-  a handoff failure: the writer omitted decisive clues and the researcher
-  recovered them from surrounding text. A fresh first-pass reader with a
-  generic clue-selection prompt selected the known funding, degree, spouse,
-  and book spans, but the attempted two-pass live integration had a citation
-  mismatch and was removed. Only the small selection-prompt change remains
-  unmerged; no end-to-end accuracy claim follows. See the
-  [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
-
-- A plain one-shot document-reader trial on the same nine saved pairs avoided
-  inserted source-location labels and returned direct findings with copied
-  support. Separating unresolved topics from findings removed unsupported
-  absence claims in this sample; all 31 copied excerpts were exact source
-  substrings. Manual review found two wording overreaches. A five-pair follow-up
-  showed that a stronger paraphrasing prompt still overstated one claim;
-  source-excerpt findings retained useful partial evidence but had one copy
-  error. A further explicit entailment self-check prompt still overstated one
-  claim and missed a long-document partial clue. The live reader now hands off
-  host-resolved source text as the observation, while end-to-end answer quality
-  remains untested under this
-  change. An advisor-directed five-pair comparison favored a private Luna
-  evidence-selection and statement-writing tool ($0.0222) over a Sol one-shot
-  reader ($0.2022), but the two-pass tool is not yet integrated or live-validated.
-  An Opus-identified cross-read fact-ID collision was fixed and locally tested.
-  The plain reader remains a candidate, not a promoted replacement. See the
-  [trial record](reports/experiments/plain-document-reader-trial-20260924.md).
+- The branch's isolated reader now selects exact source excerpts, then privately
+  writes findings from those excerpts without seeing the question. Every finding
+  carries its complete selected evidence group, preventing the writer from
+  dropping an identity or qualification excerpt from the exported citation.
+  The final five-pair replay returned 36 findings with no definite unsupported
+  overclaims found in manual review. Two real focused-researcher replays against
+  saved search results completed; full retrieval-to-final-answer quality remains
+  untested under this reader change. Cost across this change's bounded trials:
+  $0.05774530, with no GPU. See the
+  [current reader record](reports/experiments/simple-isolated-document-reader-20260924.md).
+  Earlier one-shot, location, and window/anchor failures are retained in the
+  [prior trial record](reports/experiments/plain-document-reader-trial-20260924.md).
 
 - The source-location reader returned structurally valid outputs for nine
   saved question–document pairs, but manual review found unsupported location

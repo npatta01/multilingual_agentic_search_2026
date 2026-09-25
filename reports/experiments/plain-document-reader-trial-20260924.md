@@ -255,3 +255,8 @@ recall on the five saved pairs before touching the live backend. Do not add
 another anchor/window contract. All new raw requests and responses remain in
 ignored local `traces/private-window-writer-replay-20260924-v2/` and `-v3-*`;
 no GPU ran in this follow-up.
+
+The subsequent integrated tool and its bounded live verification are recorded
+in [the isolated-reader follow-up](simple-isolated-document-reader-20260924.md).
+That record supersedes the candidate-only status above; the failed trials remain
+here as evidence for why the window/anchor and citation-subset paths were rejected.

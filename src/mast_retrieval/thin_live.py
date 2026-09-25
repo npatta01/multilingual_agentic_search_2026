@@ -19,13 +19,18 @@ from typing import Any, Literal
 import msgspec
 
 from mast_retrieval.artifact_store import ArtifactStoreError
+from mast_retrieval.document_reader import (
+    SELECT_PROMPT,
+    WRITE_PROMPT,
+    ExcerptSelection,
+    WrittenFindings,
+    materialize_findings,
+    resolve_excerpts,
+)
 from mast_retrieval.llm_cache import LLMCacheIdentity, LLMResponseCache
 from mast_retrieval.openrouter import call_openrouter
 from mast_retrieval.question_aware_reader import (
     ReaderNeed,
-    ReaderOutputInvalid,
-    ReaderTransportFailure,
-    generate_cached_reader,
 )
 from mast_retrieval.rag import (
     CostBudget,
@@ -155,6 +160,9 @@ class StructuredCallResult:
     cost_usd: float
     validation_failed: bool
     request: Mapping[str, Any]
+    unvalidated_payload: Any | None = None
+    usage: dict[str, Any] | None = None
+    latency_seconds: float = 0.0
 
 
 def _response_content(raw: Mapping[str, Any]) -> str:
@@ -210,8 +218,13 @@ def _structured_call(
     ),
     cache_schema: str = "mast-thin-controller-structured-v1",
     validate_payload: Callable[[Any], bool] | None = None,
+    retain_invalid_payload: bool = False,
 ) -> StructuredCallResult:
-    """Cache, budget, decode, and safely fall back for one compact call."""
+    """Cache one compact call, with opt-in retention of fresh invalid payloads.
+
+    Retained payloads are available only after typed decoding and pinned
+    provenance checks; they remain unvalidated and are never cached.
+    """
 
     request = dict(body)
     request.setdefault("model", PINNED_MODEL)
@@ -292,25 +305,51 @@ def _structured_call(
         raise StructuredCallFailure(
             "structured provider cost exceeded budget",
             reason_code="budget_exhausted",
+            provider_calls=1,
+            cost_usd=cost,
         ) from exc
+
+    raw_usage = raw.get("usage")
+    usage = dict(raw_usage) if isinstance(raw_usage, Mapping) else None
+
+    def fresh_result(
+        payload: Any,
+        *,
+        validation_failed: bool,
+        unvalidated_payload: Any | None = None,
+    ) -> StructuredCallResult:
+        return finish(
+            StructuredCallResult(
+                payload,
+                False,
+                1,
+                cost,
+                validation_failed,
+                request,
+                unvalidated_payload=unvalidated_payload,
+                usage=usage,
+                latency_seconds=float(latency),
+            )
+        )
+
     try:
         content = _response_content(raw)
         payload = msgspec.json.decode(content, type=response_type)
     except (msgspec.DecodeError, msgspec.ValidationError, ValueError, TypeError):
-        return finish(
-            StructuredCallResult(fallback, False, 1, cost, True, request)
-        )
+        return fresh_result(fallback, validation_failed=True)
     returned_model = raw.get("model")
     returned_provider = raw.get("provider")
     if (
         returned_model not in PINNED_MODEL_ALIASES
         or returned_provider != PINNED_PROVIDER
     ):
-        return finish(
-            StructuredCallResult(fallback, False, 1, cost, True, request)
-        )
+        return fresh_result(fallback, validation_failed=True)
     if validate_payload is not None and not validate_payload(payload):
-        return finish(StructuredCallResult(fallback, False, 1, cost, True, request))
+        return fresh_result(
+            fallback,
+            validation_failed=True,
+            unvalidated_payload=payload if retain_invalid_payload else None,
+        )
     record = _StructuredCacheRecord(
         schema=cache_schema,
         request_sha256=_sha256(_json(request).decode("utf-8")),
@@ -327,7 +366,7 @@ def _structured_call(
         cache.write_deferred(identity, record, _StructuredCacheRecord)
     except ArtifactStoreError:
         pass
-    return finish(StructuredCallResult(payload, False, 1, cost, False, request))
+    return fresh_result(payload, validation_failed=False)
 
 
 class HybridSearchBackend(SearchBackend):
@@ -463,8 +502,6 @@ def _quote_records(
                 or passage.text[start_char:end_char] != exact
             ):
                 continue
-            if case.question in exact:
-                continue
             quote_id = (
                 "quote-"
                 + _sha256(
@@ -477,12 +514,9 @@ def _quote_records(
                     document_id=passage.docid,
                     passage_id=passage.passage_id,
                     exact_quote=exact,
-                    observation=exact.strip(),
+                    observation=text,
                     uncertainty=uncertainty[:1000],
                     fact_id=fact_id,
-                    section_context=_local_section_context(
-                        passage.text, start_char, end_char
-                    ),
                     start_char=start_char,
                     end_char=end_char,
                 )
@@ -491,16 +525,6 @@ def _quote_records(
     for quote in quotes:
         unique.setdefault(quote.quote_id, quote)
     return tuple(unique.values())
-
-
-def _local_section_context(
-    source: str, start_char: int, end_char: int, *, radius: int = 240
-) -> str:
-    """Retain bounded local context without exposing a complete long document."""
-
-    start = max(0, start_char - radius)
-    end = min(len(source), end_char + radius)
-    return source[start:end]
 
 
 class OpenRouterReaderBackend(ReaderBackend):
@@ -532,128 +556,186 @@ class OpenRouterReaderBackend(ReaderBackend):
         focused_question: str | None,
     ) -> tuple[tuple[QuoteRecord, ...], tuple[ReaderNeed, ...], bool]:
         bundle = build_reader_bundle(case, result)
-        diagnostic_context: dict[str, object] = {
-            "document_ids": list(dict.fromkeys(p.document_id for p in result.passages)),
-            "source_bytes": sum(len(p.text.encode()) for p in result.passages),
-            "focused_question_sha256": (
-                _sha256(focused_question) if focused_question is not None else None
-            ),
-        }
         budget_before = self.budget.spent_usd
+        calls: list[StructuredCallResult] = []
+        stage = "selection"
+        outcome = "invalid_output"
+        rejected_count = 0
+        finding_count = 0
+        failed_calls = 0
+        failed_latency_seconds = 0.0
+        reported_failure_cost = 0.0
+        validation_categories: list[str] = []
 
-        def emit(outcome: str, **fields: object) -> None:
-            if self.diagnostic_sink is not None:
-                charged = max(0.0, self.budget.spent_usd - budget_before)
-                reported = fields.get("reported_cost_usd", 0.0)
-                reported_cost = (
-                    float(reported) if isinstance(reported, (int, float)) else 0.0
-                )
+        def body(
+            prompt: str, content: object, response_type: type[Any], name: str
+        ) -> dict[str, Any]:
+            return {
+                "model": PINNED_MODEL,
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps(
+                        content, ensure_ascii=False, sort_keys=True
+                    )},
+                ],
+                "response_format": _schema(response_type, name),
+                "reasoning": {"effort": THIN_CONFIG.model.worker_reasoning},
+                "max_tokens": READER_MAX_TOKENS,
+                "usage": {"include": True},
+                "seed": 42,
+            }
 
-                self.diagnostic_sink(
-                    {
-                        "outcome": outcome,
-                        **diagnostic_context,
-                        **fields,
-                        "budget_charge_usd": round(charged, 8),
-                        "unknown_reserve_usd": round(
-                            max(0.0, charged - reported_cost), 8
-                        ),
-                    }
-                )
+        def invoke(request: Mapping[str, Any], **kwargs: Any) -> StructuredCallResult:
+            generated = _structured_call(
+                request, cache=self.cache, budget=self.budget,
+                provider_call=self.provider_call, **kwargs,
+            )
+            calls.append(generated)
+            self.provider_calls += generated.provider_calls
+            self.cache_hits += int(generated.cache_hit)
+            self.cost_usd += generated.cost_usd
+            return generated
 
-        focused_need = None
-        if focused_question is not None:
-            focused_need = ReaderNeed(
-                need_id="focused-gap",
-                need=focused_question[:1000],
-                acceptance_condition="A source-backed fact resolves the focused gap.",
-                focused_query=focused_question,
-            )
-        try:
-            generated = generate_cached_reader(
-                bundle,
-                cache=self.cache,
-                provider_call=self.provider_call,
-                budget=self.budget,
-                focused_need=focused_need,
-                model=PINNED_MODEL,
-                model_revision=PINNED_MODEL_REVISION,
-                provider=PINNED_PROVIDER,
-                max_tokens=READER_MAX_TOKENS,
-                input_price_usd_per_million=(
-                    THIN_CONFIG.model.input_price_usd_per_million
-                ),
-                output_price_usd_per_million=(
-                    THIN_CONFIG.model.output_price_usd_per_million
-                ),
-                reading_scope="packet",
-                defer_l2_publication=True,
-            )
-        except ReaderTransportFailure as exc:
-            self.provider_calls += exc.provider_calls
-            self.cost_usd += exc.reported_cost_usd
-            emit(
-                "transport_failure",
-                provider_calls=exc.provider_calls,
-                reported_cost_usd=exc.reported_cost_usd,
-                reason_code=exc.reason_code,
-            )
-            raise ExpectedResearchInterruption(
-                "document reader transport failed",
-                reason_code=f"reader_{exc.reason_code}",
-            ) from exc
-        except ReaderOutputInvalid as exc:
-            self.provider_calls += exc.provider_calls
-            self.cost_usd += exc.reported_cost_usd
-            emit(
-                "invalid_output",
-                provider_calls=exc.provider_calls,
-                reported_cost_usd=exc.reported_cost_usd,
-                validation_categories=list(
-                    dict.fromkeys(
-                        error.partition(":")[0] for error in exc.validation_errors
-                    )
-                ),
-            )
-            raise ExpectedResearchInterruption(
+        def invalid(category: str) -> ExpectedResearchInterruption:
+            validation_categories.append(category)
+            return ExpectedResearchInterruption(
                 "document reader returned invalid evidence",
                 reason_code="reader_output_invalid",
-            ) from exc
-        except CostCapExceeded as exc:
-            emit(
-                "budget_exhausted",
-                provider_calls=getattr(exc, "provider_calls", 0),
-                reported_cost_usd=getattr(exc, "reported_cost_usd", 0.0),
+            )
+
+        try:
+            selected = invoke(
+                body(
+                    SELECT_PROMPT,
+                    {
+                        "original_question": case.question,
+                        "focused_task": focused_question,
+                        "sources": [
+                            {"source_handle": p.handle, "document_id": p.docid,
+                             "text": p.text}
+                            for p in bundle.passages
+                        ],
+                    },
+                    ExcerptSelection, "mast_document_excerpt_selection",
+                ),
+                response_type=ExcerptSelection, fallback=ExcerptSelection(()),
+                cache_schema="mast-document-excerpt-selection-v1",
+                validate_payload=lambda payload: (
+                    resolve_excerpts(bundle, payload).rejected_count == 0
+                ),
+                retain_invalid_payload=True,
+            )
+            selection = (
+                selected.unvalidated_payload
+                if selected.validation_failed else selected.payload
+            )
+            if not isinstance(selection, ExcerptSelection):
+                raise invalid("schema_validation_failed")
+            resolved = resolve_excerpts(bundle, selection)
+            rejected_count = resolved.rejected_count
+            if not resolved.sources:
+                if rejected_count:
+                    raise invalid("exact_quote_not_found")
+                outcome = "completed"
+                return (), (), False
+
+            def valid_findings(payload: WrittenFindings) -> bool:
+                try:
+                    materialize_findings(resolved, payload)
+                except ValueError:
+                    return False
+                return True
+
+            stage = "writing"
+            written = invoke(
+                body(
+                    WRITE_PROMPT, {"evidence_groups": resolved.groups},
+                    WrittenFindings, "mast_document_findings",
+                ),
+                response_type=WrittenFindings, fallback=WrittenFindings(()),
+                cache_schema="mast-document-findings-v2",
+                validate_payload=valid_findings,
+            )
+            if written.validation_failed:
+                raise invalid("record_validation_failed")
+            facts = materialize_findings(resolved, written.payload)
+            finding_count = len(facts)
+            outcome = "completed"
+            return (
+                _quote_records(case, bundle, facts, focused_question=focused_question),
+                (), rejected_count > 0,
+            )
+        except StructuredCallFailure as exc:
+            failed_calls = exc.provider_calls
+            self.provider_calls += exc.provider_calls
+            self.cost_usd += exc.cost_usd
+            reported_failure_cost = getattr(exc.__cause__, "reported_cost_usd", 0.0)
+            elapsed_ms = getattr(exc.__cause__, "elapsed_ms", None)
+            if type(elapsed_ms) is int and elapsed_ms >= 0:
+                failed_latency_seconds = elapsed_ms / 1000.0
+            reason = (
+                "reader_budget_exhausted" if exc.reason_code == "budget_exhausted"
+                else f"reader_{exc.reason_code}"
+            )
+            outcome = (
+                "budget_exhausted" if exc.reason_code == "budget_exhausted"
+                else "transport_failure"
             )
             raise ExpectedResearchInterruption(
-                "document reader exhausted the model budget",
-                reason_code="reader_budget_exhausted",
+                "document reader was interrupted", reason_code=reason
             ) from exc
-        self.provider_calls += generated.provider_calls
-        self.cache_hits += int(generated.cache_hit)
-        self.cost_usd += generated.new_reported_cost_usd
-        emit(
-            "completed",
-            provider_calls=generated.provider_calls,
-            cache_hit=generated.cache_hit,
-            repair_used=generated.repair_used,
-            reported_cost_usd=generated.new_reported_cost_usd,
-            prompt_tokens=generated.new_prompt_tokens,
-            completion_tokens=generated.new_completion_tokens,
-            latency_seconds=generated.new_latency_seconds,
-            partial=generated.record.status == "partial",
-            withheld_fact_count=generated.record.withheld_fact_count,
-        )
-        return (
-            _quote_records(
-                case,
-                bundle,
-                generated.record.facts,
-                focused_question=focused_question,
-            ),
-            tuple(generated.record.unresolved_needs),
-            generated.record.status == "partial",
-        )
+        finally:
+            if self.diagnostic_sink is not None:
+                usages = [call.usage or {} for call in calls]
+
+                def tokens(value: object) -> int:
+                    return value if type(value) is int and value >= 0 else 0
+
+                reported = sum(
+                    float(usage["cost"]) for usage in usages
+                    if isinstance(usage.get("cost"), (int, float))
+                    and not isinstance(usage["cost"], bool)
+                    and math.isfinite(usage["cost"]) and usage["cost"] >= 0
+                ) + (reported_failure_cost or 0.0)
+                charged = max(0.0, self.budget.spent_usd - budget_before)
+                self.diagnostic_sink({
+                    "outcome": outcome,
+                    "reader_stage": stage,
+                    "document_ids": list(dict.fromkeys(
+                        p.document_id for p in result.passages
+                    )),
+                    "source_bytes": sum(len(p.text.encode()) for p in result.passages),
+                    "focused_question_sha256": (
+                        _sha256(focused_question) if focused_question else None
+                    ),
+                    "provider_calls": sum(c.provider_calls for c in calls)
+                    + failed_calls,
+                    "cache_hit": bool(calls) and not failed_calls
+                    and all(c.cache_hit for c in calls),
+                    "cache_hits": sum(c.cache_hit for c in calls),
+                    "repair_used": False,
+                    "reported_cost_usd": reported,
+                    "budget_charge_usd": round(charged, 8),
+                    "unknown_reserve_usd": round(max(0.0, charged - reported), 8),
+                    "prompt_tokens": sum(
+                        tokens(u.get("prompt_tokens")) for u in usages
+                    ),
+                    "completion_tokens": sum(
+                        tokens(u.get("completion_tokens")) for u in usages
+                    ),
+                    "cached_prompt_tokens": sum(
+                        tokens(u["prompt_tokens_details"].get("cached_tokens"))
+                        for u in usages
+                        if isinstance(u.get("prompt_tokens_details"), Mapping)
+                    ),
+                    "latency_seconds": sum(c.latency_seconds for c in calls)
+                    + failed_latency_seconds,
+                    "partial": rejected_count > 0,
+                    "withheld_fact_count": 0,
+                    "rejected_excerpt_count": rejected_count,
+                    "finding_count": finding_count,
+                    "validation_categories": validation_categories,
+                })
 
     def read_initial(self, case: CaseIdentity, result: SearchResult) -> InitialReport:
         quotes, unresolved_needs, partial = self._read(

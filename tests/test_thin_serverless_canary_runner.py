@@ -98,14 +98,24 @@ def test_private_case_contract_is_exact(tmp_path: Path) -> None:
         RUNNER.load_private_case(path)
 
 
+@pytest.mark.parametrize(
+    ("operation", "kind"),
+    [
+        ("mast_thin_lead_decision", "controller"),
+        ("mast_document_excerpt_selection", "document_reader"),
+        ("mast_document_findings", "document_reader"),
+    ],
+)
 def test_provider_trace_retains_private_request_response_and_timing(
     tmp_path: Path,
+    operation: str,
+    kind: str,
 ) -> None:
     events = RUNNER._EventLog(tmp_path / "events.jsonl")
     body = {
         "model": "test-model",
         "messages": [{"role": "user", "content": "private source text"}],
-        "response_format": {"json_schema": {"name": "mast_thin_lead_decision"}},
+        "response_format": {"json_schema": {"name": operation}},
     }
     response = {
         "choices": [{"message": {"content": "private result"}}],
@@ -126,7 +136,8 @@ def test_provider_trace_retains_private_request_response_and_timing(
 
     rows = [json.loads(line) for line in events.path.read_text().splitlines()]
     started, completed = rows
-    assert started["operation"] == "mast_thin_lead_decision"
+    assert started["operation"] == operation
+    assert started["kind"] == completed["kind"] == kind
     assert started["call_id"] == completed["call_id"]
     assert completed["duration_seconds"] >= 0
     assert completed["reported_cost_usd"] == 0.012

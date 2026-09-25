@@ -263,9 +263,6 @@ class _TracedProviderCall:
 
     def __call__(self, body: Mapping[str, Any]) -> tuple[dict[str, Any], float]:
         call_id = uuid.uuid4().hex
-        kind = (
-            "document_reader" if "mast_reader_model_revision" in body else "controller"
-        )
         response_format = body.get("response_format")
         schema = (
             response_format.get("json_schema")
@@ -273,6 +270,13 @@ class _TracedProviderCall:
             else None
         )
         operation = schema.get("name") if isinstance(schema, Mapping) else None
+        kind = (
+            "document_reader"
+            if "mast_reader_model_revision" in body
+            or operation
+            in {"mast_document_excerpt_selection", "mast_document_findings"}
+            else "controller"
+        )
         request_bytes = json.dumps(body, ensure_ascii=False, sort_keys=True).encode()
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         request_path = self.artifact_dir / f"{call_id}-request.json.gz"

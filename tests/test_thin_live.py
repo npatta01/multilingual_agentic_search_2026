@@ -930,7 +930,8 @@ def test_reader_sends_complete_large_document_to_provider() -> None:
         nonlocal provider_calls
         provider_calls += 1
         assert isinstance(body, dict)
-        assert body["messages"][1]["content"].count("x") >= 800001
+        request = json.loads(body["messages"][1]["content"])
+        assert request["sources"][0]["text"].count("x") == 800001
         assert body["max_tokens"] == 65536
         return {
             "model": "openai/gpt-5.6-luna-20260709",
@@ -938,9 +939,7 @@ def test_reader_sends_complete_large_document_to_provider() -> None:
             "usage": {"cost": 0.001, "prompt_tokens": 100, "completion_tokens": 20},
             "choices": [{
                 "finish_reason": "stop",
-                "message": {"content": json.dumps({
-                    "status": "no_relevant_facts", "facts": [], "unresolved_needs": []
-                })},
+                "message": {"content": json.dumps({"groups": []})},
             }],
         }, 0.01
 
@@ -954,6 +953,9 @@ def test_reader_sends_complete_large_document_to_provider() -> None:
     assert provider_calls == 1
     assert diagnostics[0]["outcome"] == "completed"
     assert diagnostics[0]["source_bytes"] == 800001
+    assert diagnostics[0]["provider_calls"] == 1
+    assert diagnostics[0]["reported_cost_usd"] == pytest.approx(0.001)
+    assert diagnostics[0]["latency_seconds"] == pytest.approx(0.01)
 
 
 def test_invalid_reader_emits_safe_attempt_diagnostics_without_source_text() -> None:
@@ -1008,7 +1010,7 @@ def test_invalid_reader_emits_safe_attempt_diagnostics_without_source_text() -> 
     assert len(observations) == 1
     assert observations[0]["outcome"] == "invalid_output"
     assert observations[0]["document_ids"] == ["doc-1"]
-    assert observations[0]["provider_calls"] == 2
+    assert observations[0]["provider_calls"] == 1
     assert observations[0]["validation_categories"] == ["schema_validation_failed"]
     assert "private source words" not in json.dumps(observations)
 
@@ -1050,18 +1052,11 @@ def test_reader_diagnostics_distinguish_repair_from_cache_replay() -> None:
     def provider(_body: object) -> tuple[dict[str, object], float]:
         nonlocal calls
         calls += 1
-        content = (
-            "not-json"
-            if calls == 1
-            else json.dumps(
-                {"status": "no_relevant_facts", "facts": [], "unresolved_needs": []}
-            )
-        )
         return {
             "model": "openai/gpt-5.6-luna-20260709",
             "provider": "OpenAI",
             "usage": {"cost": 0.001, "prompt_tokens": 20, "completion_tokens": 3},
-            "choices": [{"message": {"content": content}}],
+            "choices": [{"message": {"content": json.dumps({"groups": []})}}],
         }, 0.01
 
     reader = CachedLunaReaderBackend(
@@ -1074,15 +1069,26 @@ def test_reader_diagnostics_distinguish_repair_from_cache_replay() -> None:
     reader.read_initial(case, result)
     reader.read_initial(case, result)
 
-    assert calls == 2
+    assert calls == 1
+    assert reader.provider_calls == 1
+    assert reader.cache_hits == 1
+    assert reader.cost_usd == pytest.approx(0.001)
     assert [
-        (row["provider_calls"], row["cache_hit"], row["repair_used"])
+        (
+            row["provider_calls"],
+            row["cache_hit"],
+            row["cache_hits"],
+            row["repair_used"],
+            row["reported_cost_usd"],
+        )
         for row in observations
-    ] == [(2, False, True), (0, True, True)]
+    ] == [(1, False, 0, False, 0.001), (0, True, 1, False, 0.0)]
 
 
-def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
-    case = CaseIdentity.from_text(qid="de-1", language="de", question="Frage")
+@pytest.mark.parametrize("question", ["Frage", "Candidate Alpha was founded in 1949."])
+def test_reader_fact_spans_remain_grouped_with_full_provenance(question: str) -> None:
+    # A genuine source match must survive even when the query repeats source text.
+    case = CaseIdentity.from_text(qid="de-1", language="de", question=question)
     passage = _passage(
         "p-1",
         "Section A. Candidate Alpha was founded in 1949. Its headquarters moved later.",
@@ -1134,13 +1140,13 @@ def test_reader_fact_spans_remain_grouped_with_full_provenance() -> None:
     assert len(quotes) == 2
     assert len({quote.fact_id for quote in quotes}) == 1
     assert quotes[0].fact_id.startswith("fact-1:")
-    assert all(quote.section_context.startswith("Section A.") for quote in quotes)
+    assert all(quote.section_context == "" for quote in quotes)
     assert payload[0]["document_id"] == "doc-1"
     assert payload[0]["passage_id"] == "p-1"
     assert payload[0]["fact_id"] == quotes[0].fact_id
     assert payload[0]["exact_quote"] == "Candidate Alpha was founded in 1949."
-    assert payload[0]["observation"] == "Candidate Alpha was founded in 1949."
-    assert "first" not in payload[0]["observation"]
+    assert payload[0]["observation"] == fact.text
+    assert "first" in payload[0]["observation"]
     assert _expand_fact_quote_ids((quotes[0].quote_id,), quotes) == (
         quotes[0].quote_id,
         quotes[1].quote_id,
@@ -1184,7 +1190,7 @@ def test_lead_selection_keeps_all_sources_for_one_finding() -> None:
     )
 
 
-def test_repeated_quote_keeps_its_validated_occurrence_context() -> None:
+def test_repeated_quote_keeps_exact_occurrence_spans_and_finding_text() -> None:
     case = CaseIdentity.from_text(qid="de-1", language="de", question="Frage")
     source = (
         "Subject A. The title is Atlas. "
@@ -1227,11 +1233,17 @@ def test_repeated_quote_keeps_its_validated_occurrence_context() -> None:
     assert len(quotes) == 3
     assert quotes[0].quote_id != quotes[1].quote_id
     assert quotes[0].quote_id != quotes[2].quote_id
-    assert quotes[0].observation == quotes[2].observation == exact
-    assert "Subject A" in quotes[0].section_context
-    assert "Subject B" in quotes[1].section_context
-    assert "Subject A" not in quotes[1].section_context
+    assert all(quote.exact_quote == exact for quote in quotes)
+    assert quotes[0].observation == quotes[1].observation == (
+        "The title identifies the subject."
+    )
+    assert quotes[2].observation == (
+        "A second interpretation of the first occurrence."
+    )
+    assert quotes[0].start_char == first
     assert quotes[1].start_char == second
+    assert quotes[2].start_char == first
+    assert all(quote.section_context == "" for quote in quotes)
 
 
 def test_research_report_candidate_assessment_references_known_evidence() -> None:
@@ -1709,7 +1721,12 @@ def test_strict_provider_schema_inlines_root_and_requires_every_field(
     assert set(schema["required"]) == set(schema["properties"])
 
 
-def test_dispatched_structured_and_reader_failures_charge_reservations() -> None:
+@pytest.mark.parametrize(
+    ("elapsed_ms", "expected_latency"), [(1, 0.001), (None, 0.0)]
+)
+def test_dispatched_structured_and_reader_failures_charge_reservations(
+    elapsed_ms: int | None, expected_latency: float
+) -> None:
     class EmptyStore:
         namespace = "test"
 
@@ -1723,13 +1740,15 @@ def test_dispatched_structured_and_reader_failures_charge_reservations() -> None
             return None
 
     def provider(_body: object) -> tuple[dict[str, object], float]:
-        raise OpenRouterCallFailure(
+        failure = OpenRouterCallFailure(
             reason_code="timeout",
             http_status=None,
             elapsed_ms=1,
             dispatched=True,
             retryable=True,
         )
+        failure.elapsed_ms = elapsed_ms
+        raise failure
 
     from mast_retrieval.llm_cache import LLMResponseCache
 
@@ -1770,7 +1789,7 @@ def test_dispatched_structured_and_reader_failures_charge_reservations() -> None
     )
     with pytest.raises(ExpectedResearchInterruption) as interrupted:
         reader.read_initial(case, result)
-    assert interrupted.value.reason_code == "reader_timeout"
+    assert interrupted.value.reason_code == "reader_provider_timeout"
     assert reader_budget.provider_calls == 1
     assert reader_budget.spent_usd > 0
     assert diagnostics[0]["outcome"] == "transport_failure"
@@ -1778,6 +1797,7 @@ def test_dispatched_structured_and_reader_failures_charge_reservations() -> None
     assert diagnostics[0]["unknown_reserve_usd"] == pytest.approx(
         reader_budget.spent_usd
     )
+    assert diagnostics[0]["latency_seconds"] == pytest.approx(expected_latency)
 
 
 def test_researcher_synthesizes_only_after_host_recorded_quotes() -> None:
