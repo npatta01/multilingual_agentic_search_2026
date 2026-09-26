@@ -286,6 +286,7 @@ class ResearchToolset:
         self.usage = ToolUsage()
         self._usage_lock = Lock()
         self._authorized_document_ids: set[str] = set()
+        self._successfully_read_document_ids: set[str] = set()
         self._pending_document_ids: set[str] = set()
         self._failed_pending_document_ids: set[str] = set()
         self._attempted_queries: list[str] = []
@@ -316,7 +317,10 @@ class ResearchToolset:
                 (
                     "document reads are exhausted; finish with a partial report"
                     if terminal
-                    else "read at least one returned document before searching again"
+                    else (
+                        "read at least one promising returned document or dismiss "
+                        "the result set before searching again"
+                    )
                 ),
                 code="document_read_required",
                 retryable=not terminal,
@@ -328,9 +332,7 @@ class ResearchToolset:
         cached = self._case_search_state.cached_search(query)
         if cached is not None:
             self._authorize(cached)
-            self._pending_document_ids = self._document_ids(cached)
-            self._failed_pending_document_ids.clear()
-            self._read_required = bool(cached)
+            self._set_pending(cached)
             if self._event_sink is not None:
                 self._event_sink(
                     "search_cache_hit",
@@ -362,9 +364,7 @@ class ResearchToolset:
             ) from exc
 
         self._authorize(results)
-        self._pending_document_ids = self._document_ids(results)
-        self._failed_pending_document_ids.clear()
-        self._read_required = bool(results)
+        self._set_pending(results)
         self._case_search_state.store_search(query, results)
         if self._event_sink is not None:
             self._event_sink(
@@ -403,6 +403,8 @@ class ResearchToolset:
         cached = self._case_search_state.cached_read(document_id, focused_question)
         if cached is not None:
             self._remember_findings(document_id, cached)
+            if self._read_succeeded(cached):
+                self._successfully_read_document_ids.add(document_id)
             if (
                 document_id in self._pending_document_ids
                 and self._read_succeeded(cached)
@@ -431,6 +433,8 @@ class ResearchToolset:
             succeeded = self._read_succeeded(payload)
             if not succeeded and document_id in self._pending_document_ids:
                 self._failed_pending_document_ids.add(document_id)
+            if succeeded:
+                self._successfully_read_document_ids.add(document_id)
             if document_id in self._pending_document_ids and succeeded:
                 self._read_required = False
             if self._read_cacheable(payload):
@@ -514,6 +518,13 @@ class ResearchToolset:
             document_id = row.get("docid")
             if isinstance(document_id, str) and document_id.strip():
                 self._authorized_document_ids.add(document_id)
+
+    def _set_pending(self, results: Sequence[Mapping[str, object]]) -> None:
+        self._pending_document_ids = (
+            self._document_ids(results) - self._successfully_read_document_ids
+        )
+        self._failed_pending_document_ids.clear()
+        self._read_required = bool(self._pending_document_ids)
 
     @staticmethod
     def _document_ids(results: Sequence[Mapping[str, object]]) -> set[str]:
@@ -606,10 +617,20 @@ class ResearchToolset:
         with self._usage_lock:
             local_count = getattr(self.usage, global_name)
             if local_count >= local_limit:
+                if self._event_sink is not None:
+                    self._event_sink(
+                        "budget_blocked",
+                        {"operation": operation, "scope": "researcher"},
+                    )
                 raise ToolError(f"{operation} budget exhausted for researcher")
             with self._global_budget._lock:
                 global_count = getattr(self._global_budget, global_name)
                 if global_count >= global_limit:
+                    if self._event_sink is not None:
+                        self._event_sink(
+                            "budget_blocked",
+                            {"operation": operation, "scope": "case"},
+                        )
                     raise ToolError(f"global {operation} budget exhausted")
                 setattr(self.usage, global_name, local_count + 1)
                 setattr(self._global_budget, global_name, global_count + 1)

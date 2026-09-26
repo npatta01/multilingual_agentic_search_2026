@@ -106,7 +106,9 @@ class TrajectoryRecorder(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         del messages
-        role = kwargs.get("metadata", {}).get("lc_agent_name")
+        metadata = kwargs.get("metadata", {})
+        role = metadata.get("lc_agent_name")
+        source = metadata.get("lc_source")
         role = str(role) if role else None
         with self._lock:
             finalizer = role == "finalizer"
@@ -129,7 +131,11 @@ class TrajectoryRecorder(BaseCallbackHandler):
             self._model_calls += 1
             self._started[run_id] = time.monotonic()
             self._roles[run_id] = role
-        self._append("model_start", role=role)
+        self._append(
+            "model_start",
+            role=role,
+            details={"source": str(source)} if source else None,
+        )
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")

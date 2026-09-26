@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain.agents.middleware import SummarizationMiddleware
 from langchain.agents.middleware.types import ModelResponse
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import AIMessage, HumanMessage
@@ -207,6 +208,12 @@ def test_focused_researcher_uses_plain_completion_and_host_report(
     )
 
     assert "response_format" not in captured
+    summarizer = next(
+        middleware
+        for middleware in captured["middleware"]
+        if isinstance(middleware, SummarizationMiddleware)
+    )
+    assert summarizer.trim_tokens_to_summarize is None
     assert result["structured_response"].proposed_answer == "Award A"
     assert result["structured_response"].partial is False
     assert result["structured_response"].remaining_gaps == []

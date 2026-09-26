@@ -441,13 +441,17 @@ def test_trace_completion_keeps_role_from_start_event() -> None:
         {},
         [[]],
         run_id=run_id,
-        metadata={"lc_agent_name": "focused-researcher"},
+        metadata={
+            "lc_agent_name": "focused-researcher",
+            "lc_source": "summarization",
+        },
     )
 
     recorder.on_llm_end(LLMResult(generations=[], llm_output={}), run_id=run_id)
 
     assert recorder.events[-1].kind == "model_end"
     assert recorder.events[-1].role == "focused-researcher"
+    assert recorder.events[-2].details == {"source": "summarization"}
 
 
 def test_trace_enforces_research_call_reserve_for_finalizer() -> None:

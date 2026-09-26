@@ -77,7 +77,6 @@ def _runtime_for_case(
     case: BenchmarkCase,
     config: DeepResearchConfig,
     openrouter_key: str,
-    retrieval_url: str,
     retrieval_key: str | None,
     artifact_directory: Path,
     git_revision: str | None,
@@ -121,7 +120,7 @@ def _runtime_for_case(
 
             adapter = BrowseCompRetrievalAdapter(
                 BrowseCompConfig(
-                    endpoint_base=retrieval_url,
+                    endpoint_base=config.runtime.retrieval_base_url,
                     api_key=retrieval_key,
                     result_documents=config.runtime.result_documents,
                     timeout_seconds=config.runtime.retrieval_timeout_seconds,
@@ -193,6 +192,13 @@ async def _run(args: argparse.Namespace) -> int:
     retrieval_url = args.retrieval_url or os.environ.get(
         "MAST_RETRIEVAL_ENDPOINT_BASE", config.runtime.retrieval_base_url
     )
+    config = config.model_copy(
+        update={
+            "runtime": config.runtime.model_copy(
+                update={"retrieval_base_url": retrieval_url}
+            )
+        }
+    )
     retrieval_key = os.environ.get("MAST_RETRIEVAL_API_KEY") or os.environ.get(
         "RUNPOD_API_KEY"
     )
@@ -206,7 +212,6 @@ async def _run(args: argparse.Namespace) -> int:
             case=case,
             config=config,
             openrouter_key=openrouter_key,
-            retrieval_url=retrieval_url,
             retrieval_key=retrieval_key,
             artifact_directory=args.artifact_directory,
             git_revision=git_revision,

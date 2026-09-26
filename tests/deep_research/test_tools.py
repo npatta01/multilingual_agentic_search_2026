@@ -414,7 +414,7 @@ def test_cached_old_document_does_not_unlock_new_result_set() -> None:
         backend.results = [{"docid": "doc-new", "text": "new snippet"}]
         await toolset.search("new clue")
         await toolset.read_document("doc-0", "Verify the award")
-        with pytest.raises(ToolError, match="read at least one returned document"):
+        with pytest.raises(ToolError, match="read at least one promising"):
             await toolset.search("third clue")
 
     asyncio.run(run())
@@ -447,7 +447,7 @@ def test_researcher_must_read_a_candidate_before_another_search() -> None:
     async def run() -> tuple[list[str], int]:
         toolset, backend, reader = make_toolset(max_searches=3)
         await toolset.search(ORIGINAL_QUESTION)
-        with pytest.raises(ToolError, match="read at least one returned document"):
+        with pytest.raises(ToolError, match="read at least one promising"):
             await toolset.search("a different clue")
         await toolset.read_document("doc-0", "Check the blocking clue")
         await toolset.search("a different clue")
@@ -492,6 +492,42 @@ def test_one_result_set_can_be_dismissed_before_a_followup_search() -> None:
     searches, dismissal = asyncio.run(run())
     assert searches == [ORIGINAL_QUESTION, "a different clue"]
     assert dismissal["dismissed"] is True
+
+
+def test_already_read_results_do_not_force_a_redundant_read() -> None:
+    async def run() -> list[str]:
+        toolset, backend, _reader = make_toolset(max_searches=4)
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.read_document("doc-0", "Check the clue")
+        backend.results = [{"docid": "doc-0", "text": "same source"}]
+        await toolset.search("a narrower clue")
+        await toolset.search("a different clue")
+        return backend.search_calls
+
+    assert asyncio.run(run()) == [
+        ORIGINAL_QUESTION,
+        "a narrower clue",
+        "a different clue",
+    ]
+
+
+def test_budget_refusal_is_visible_in_trace_events() -> None:
+    async def run() -> list[tuple[str, dict[str, object]]]:
+        events: list[tuple[str, dict[str, object]]] = []
+        toolset, _backend, _reader = make_toolset(
+            max_searches=1,
+            event_sink=lambda kind, details: events.append((kind, details)),
+        )
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.dismiss_search_results("The results are irrelevant.")
+        with pytest.raises(ToolError, match="search budget"):
+            await toolset.search("another clue")
+        return events
+
+    assert (
+        "budget_blocked",
+        {"operation": "search", "scope": "researcher"},
+    ) in asyncio.run(run())
 
 
 def test_multiple_irrelevant_result_sets_can_be_dismissed_within_budget() -> None:

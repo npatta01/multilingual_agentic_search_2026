@@ -317,6 +317,7 @@ def _researcher_runnable(
                             "messages",
                             config.researcher.compaction_keep_messages,
                         ),
+                        trim_tokens_to_summarize=None,
                     ),
                     ContextEditingMiddleware(
                         edits=[
