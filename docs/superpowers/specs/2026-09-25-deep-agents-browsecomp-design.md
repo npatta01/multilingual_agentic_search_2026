@@ -1,6 +1,14 @@
 # Deep Agents BrowseComp Research Design
 
-**Status:** approved for implementation
+**Status:** implemented; this document records the design intent
+
+The authoritative as-built evidence map is
+[`docs/paper-evidence/README.md`](../../paper-evidence/README.md). In
+particular, the full-run traces preserve structured events, findings, packets,
+answers, timing, tokens, costs, and failures, but not the exact complete
+message payload and response text for every intermediate model call. Read the
+full-run reproduction boundary before treating a design requirement below as
+an observed artifact property.
 
 **Date:** 2026-09-25
 

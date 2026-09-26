@@ -7,32 +7,33 @@ answers.
 
 ## Current research state
 
-The retained retrieval base uses full-corpus `Qwen/Qwen3-Embedding-8B`
-embeddings at revision
-`1d8ad4ca9b3dd8059ad90a75d4983776a23d44af`, native multilingual queries,
-and 2,048-token passages with 256-token overlap. The current diagnostic
-end-to-end path searches the top 500 documents, allows up to eight passages per
-document, reranks with the pinned `Qwen/Qwen3-Reranker-0.6B`, and gives the
-answer model the best 100 original passages.
+The final candidate uses native-language, passage-first hybrid retrieval with
+the pinned Qwen embedding and reranker models, followed by a persistent
+Deep Agents/LangGraph lead, isolated focused researchers, complete-document
+readers, and a separate tool-free finalizer. Frozen organizer-valid Global and
+Indic artifacts, aggregate run measurements, and checksummed private traces
+are retained in the repository and its trace release.
 
-Issue #7 did not establish a useful gain from always-on one-shot planning.
-Issue #14 did not establish an answer-quality gain from nuggetization, so raw
-top-100 RAG remains the research default. A three-case English sanity check
-retained evidence-coverage checking only as a future design candidate; it did
-not execute follow-up retrieval. These are bounded diagnostic results, not an
-organizer-comparable accuracy estimate, and the final holdout remains unopened.
-See [`experiment.md`](experiment.md) for the decision ledger and
-[`reports/experiments/`](reports/experiments/) for the sanitized evidence.
+The earlier single-pass Luna reader remains the reviewed baseline. Planning,
+nuggetization, and the custom bounded subresearcher controller remain recorded
+experiments rather than the final system. Neither structural validation nor
+model-reported support establishes answer accuracy; an external comparison
+still requires organizer scores. Start with the paper evidence index below for
+the exact as-built system and reproduction boundary.
 
 ## Start here
 
+- [`docs/paper-evidence/README.md`](docs/paper-evidence/README.md) — durable
+  index for the final architecture, prompts, configurations, approach history,
+  submissions, traces, examples, and reproduction boundaries needed by a
+  future paper or a fresh Codex worktree.
 - [`research/trec-rag-2026-reference-findings.md`](research/trec-rag-2026-reference-findings.md)
   — pinned benchmark facts and the reference-repository comparison.
 - [`experiment.md`](experiment.md) — human decision ledger.
 - [`reports/experiments/README.md`](reports/experiments/README.md) —
   per-experiment record convention.
 - [`docs/luna-reader-baseline.md`](docs/luna-reader-baseline.md) — visual map of
-  the current single-query baseline and the proposed follow-up arm.
+  the retained single-query baseline and its proposed follow-up arm.
 - [`reports/experiments/mast-luna-reader-baseline-v1/notes.md`](reports/experiments/mast-luna-reader-baseline-v1/notes.md)
   — current single-query Luna baseline method, results, and limitations.
 - [`reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml`](reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml)
@@ -47,9 +48,10 @@ See [`experiment.md`](experiment.md) for the decision ledger and
 
 Important dates:
 
-- Run submission: **2026-09-15**
+- Extended run submission: **2026-09-25, 23:59 AoE**
 - Results declaration: **2026-09-30**
-- Working-note deadline: **2026-10-15**
+- Camera-ready working notes: **2026-10-15**
+- Organizer overview paper: **2026-10-30**
 
 ## Local quick start
 
@@ -78,10 +80,28 @@ private artifacts, or require GPU/runtime provenance. Read the experiment
 ledger and the Runpod runbook before starting one; do not open the holdout or
 launch paid infrastructure merely to exercise the CLI.
 
-## Supported research runner
+## Final agentic runner
 
-Use the package interface for new end-to-end research runs rather than invoking
-an experiment script directly:
+The final MAST candidate uses the canonical Deep Agents runner and pinned Luna
+configuration. A bounded development run has this shape:
+
+```bash
+uv run --frozen python scripts/run_browsecomp_deep_agent.py \
+  decrypted-queries/development.jsonl \
+  --config configs/browsecomp-deep-agent-luna-spike.yaml \
+  --artifact-directory artifacts/private/deep-research-development \
+  --output artifacts/private/deep-research-development/answers.jsonl
+```
+
+This command requires configured OpenRouter and retrieval-service credentials
+and can incur provider cost. Read the full-run record and external-action
+policy before launching it. The paper evidence index pins the executed system,
+prompts, configuration, traces, and reproduction limits.
+
+## Historical raw-RAG package runner
+
+The older package interface remains available to reproduce the corpus-only
+raw-RAG baseline:
 
 ```bash
 uv run --frozen mast-retrieval research preflight \
@@ -98,14 +118,13 @@ uv run --frozen mast-retrieval research summary \
   --run-dir artifacts/private/runs/native-control-v1
 ```
 
-The initially supported mode is corpus-only `raw_rag`: it searches each
+This historical mode is corpus-only `raw_rag`: it searches each
 untouched original query once, performs Qwen dense retrieval and reranking, and
-uses pinned Sol for the final grounded answer. Document recovery is a separate
-future mode with distinct main-researcher, subresearcher, and final-answer
-roles. `scripts/run_issue13_raw_rag.py` and
+uses pinned Sol for the final grounded answer. It is not the final agentic
+candidate. `scripts/run_issue13_raw_rag.py` and
 `scripts/run_fixed500_english_regression.py` remain unchanged historical
 reproduction harnesses; their code hashes belong to already-recorded
-experiments and they are not package interfaces for new runs.
+experiments.
 
 ## Private artifact boundary
 
