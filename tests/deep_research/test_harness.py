@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from mast_retrieval.deep_research.config import load_deep_research_config, load_prompt
 from mast_retrieval.deep_research.harness import (
     LeadResearchPacket,
+    MalformedToolCallRetryMiddleware,
     OneToolCallPerTurnMiddleware,
     _researcher_conclusion,
     _researcher_runnable,
@@ -41,6 +42,55 @@ def test_researcher_executes_one_tool_call_before_reassessment() -> None:
 
     assert len(response.result[0].tool_calls) == 1
     assert response.result[0].tool_calls[0]["args"] == {"query": "one"}
+
+
+def test_malformed_tool_call_gets_one_in_graph_repair() -> None:
+    middleware = MalformedToolCallRetryMiddleware()
+    message = AIMessage(
+        content="",
+        invalid_tool_calls=[
+            {
+                "name": "task",
+                "args": "{",
+                "id": "call-1",
+                "error": "invalid JSON",
+            }
+        ],
+        response_metadata={"finish_reason": "tool_calls"},
+    )
+
+    first = middleware.after_model({"messages": [message]}, None)  # type: ignore[arg-type]
+    assert first is not None
+    assert first["jump_to"] == "model"
+    assert first["malformed_tool_call_retries"] == 1
+
+    second = middleware.after_model(
+        {"messages": [message], "malformed_tool_call_retries": 1},  # type: ignore[typeddict-item]
+        None,  # type: ignore[arg-type]
+    )
+    assert second is None
+
+
+def test_researcher_does_not_accept_prose_attached_to_invalid_tool_call() -> None:
+    conclusion, complete = _researcher_conclusion(
+        [
+            AIMessage(
+                content="Status: complete\nCandidate A",
+                invalid_tool_calls=[
+                    {
+                        "name": "search",
+                        "args": "{",
+                        "id": "call-1",
+                        "error": "invalid JSON",
+                    }
+                ],
+                response_metadata={"finish_reason": "tool_calls"},
+            )
+        ]
+    )
+
+    assert conclusion is None
+    assert complete is False
 
 
 class FakeToolset:

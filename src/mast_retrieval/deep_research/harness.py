@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any, Protocol, cast
+from typing import Annotated, Any, NotRequired, Protocol, cast
 
 from deepagents import create_deep_agent
 from deepagents.backends import StateBackend
@@ -16,17 +16,21 @@ from langchain.agents.middleware import (
     ModelRetryMiddleware,
     SummarizationMiddleware,
     ToolCallLimitMiddleware,
+    hook_config,
 )
 from langchain.agents.middleware.context_editing import ClearToolUsesEdit
 from langchain.agents.middleware.types import (
     AgentMiddleware,
+    AgentState,
     ModelRequest,
     ModelResponse,
+    PrivateStateAttr,
 )
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import Runnable, RunnableLambda
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.runtime import Runtime
 from pydantic import BaseModel, ConfigDict, Field
 
 from mast_retrieval.deep_research.config import DeepResearchConfig
@@ -115,6 +119,68 @@ class OneToolCallPerTurnMiddleware(AgentMiddleware[Any, Any, Any]):
         )
 
 
+class MalformedToolCallState(AgentState):
+    malformed_tool_call_retries: NotRequired[Annotated[int, PrivateStateAttr]]
+
+
+class MalformedToolCallRetryMiddleware(
+    AgentMiddleware[MalformedToolCallState, Any, Any]
+):
+    """Keep the agent loop alive when a provider emits an unparseable tool call."""
+
+    state_schema = MalformedToolCallState
+
+    @hook_config(can_jump_to=["model"])
+    def after_model(
+        self, state: MalformedToolCallState, runtime: Runtime[Any]
+    ) -> dict[str, Any] | None:
+        del runtime
+        messages = state.get("messages", [])
+        last = messages[-1] if isinstance(messages, list) and messages else None
+        if not isinstance(last, AIMessage) or last.tool_calls:
+            return None
+        if state.get("malformed_tool_call_retries", 0) >= 1:
+            return None
+        invalid = last.invalid_tool_calls
+        if invalid:
+            repairs: list[BaseMessage] = []
+            for call in invalid:
+                call_id = call.get("id")
+                if not call_id:
+                    continue
+                repairs.append(
+                    ToolMessage(
+                        content=(
+                            "The tool call arguments were malformed. Retry the call "
+                            "with valid JSON, or finish with the best supported answer."
+                        ),
+                        name=call.get("name") or "unknown",
+                        tool_call_id=call_id,
+                        status="error",
+                    )
+                )
+            if repairs:
+                return {
+                    "messages": repairs,
+                    "jump_to": "model",
+                    "malformed_tool_call_retries": 1,
+                }
+        if last.response_metadata.get("finish_reason") == "tool_calls":
+            return {
+                "messages": [
+                    HumanMessage(
+                        content=(
+                            "Your tool call was not parseable. Retry it with valid "
+                            "arguments, or finish with the best supported answer."
+                        )
+                    )
+                ],
+                "jump_to": "model",
+                "malformed_tool_call_retries": 1,
+            }
+        return None
+
+
 async def _safe_tool_call(
     tool_name: str,
     call: Callable[..., Any],
@@ -155,7 +221,12 @@ def _terminal_ai_text(messages: object) -> str | None:
     if not isinstance(messages, list) or not messages:
         return None
     message = messages[-1]
-    if not isinstance(message, AIMessage) or message.tool_calls:
+    if (
+        not isinstance(message, AIMessage)
+        or message.tool_calls
+        or message.invalid_tool_calls
+        or message.response_metadata.get("finish_reason") == "tool_calls"
+    ):
         return None
     text = message.text.strip()
     if text.startswith("Model call limits exceeded:"):
@@ -258,6 +329,7 @@ def _researcher_runnable(
                         ]
                     ),
                     OneToolCallPerTurnMiddleware(),
+                    MalformedToolCallRetryMiddleware(),
                     ModelRetryMiddleware(
                         max_retries=1,
                         retry_on=retryable_provider_error,
@@ -382,6 +454,7 @@ def build_research_graph(
         middleware=cast(
             Any,
             [
+                MalformedToolCallRetryMiddleware(),
                 ModelRetryMiddleware(
                     max_retries=1,
                     retry_on=retryable_provider_error,
@@ -409,6 +482,7 @@ def build_research_graph(
 __all__ = [
     "FocusedResearchReport",
     "LeadResearchPacket",
+    "MalformedToolCallRetryMiddleware",
     "OneToolCallPerTurnMiddleware",
     "ResearchFinding",
     "ResearcherConclusion",

@@ -73,6 +73,8 @@ def _result_message(result: dict[str, Any]) -> AIMessage | None:
         if (
             isinstance(message, AIMessage)
             and not message.tool_calls
+            and not message.invalid_tool_calls
+            and message.response_metadata.get("finish_reason") != "tool_calls"
             and message.text.strip()
         ):
             text = message.text.strip()
@@ -310,7 +312,11 @@ def _completed_research_reason(result: dict[str, Any]) -> str:
     messages = result.get("messages", [])
     last = messages[-1] if isinstance(messages, list) and messages else None
     if isinstance(last, AIMessage):
+        if last.invalid_tool_calls:
+            return "incomplete:lead_invalid_tool_calls"
         finish_reason = last.response_metadata.get("finish_reason")
+        if finish_reason == "tool_calls" and not last.tool_calls:
+            return "incomplete:lead_missing_tool_calls"
         if finish_reason in {"length", "content_filter"}:
             return f"incomplete:lead_{finish_reason}"
     if _result_text(result):
@@ -376,6 +382,26 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
             config=graph_config,
         )
         terminal_reason = _completed_research_reason(result)
+        messages = result.get("messages", [])
+        last = messages[-1] if isinstance(messages, list) and messages else None
+        recorder.record(
+            "graph_return",
+            role="research-lead",
+            details={
+                "last_message_type": type(last).__name__ if last is not None else None,
+                "finish_reason": (
+                    last.response_metadata.get("finish_reason")
+                    if isinstance(last, AIMessage)
+                    else None
+                ),
+                "tool_calls": (
+                    last.tool_calls if isinstance(last, AIMessage) else []
+                ),
+                "invalid_tool_calls": (
+                    last.invalid_tool_calls if isinstance(last, AIMessage) else []
+                ),
+            },
+        )
         packet = _build_lead_packet(result, reports)
     except Exception as exc:
         terminal_reason = _terminal_reason(exc)

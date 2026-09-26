@@ -161,10 +161,22 @@ class TrajectoryRecorder(BaseCallbackHandler):
             with self._lock:
                 self._reported_cost_usd += reported_cost
         finish_reason = None
+        tool_calls: list[dict[str, Any]] = []
+        invalid_tool_calls: list[dict[str, Any]] = []
         for generation_group in response.generations:
             for generation in generation_group:
                 message = getattr(generation, "message", None)
                 metadata = getattr(message, "response_metadata", {})
+                calls = getattr(message, "tool_calls", [])
+                if isinstance(calls, list):
+                    tool_calls.extend(
+                        dict(call) for call in calls if isinstance(call, dict)
+                    )
+                invalid_calls = getattr(message, "invalid_tool_calls", [])
+                if isinstance(invalid_calls, list):
+                    invalid_tool_calls.extend(
+                        dict(call) for call in invalid_calls if isinstance(call, dict)
+                    )
                 if isinstance(metadata, dict) and metadata.get("finish_reason"):
                     finish_reason = str(metadata["finish_reason"])
                     break
@@ -188,6 +200,8 @@ class TrajectoryRecorder(BaseCallbackHandler):
             details={
                 "finish_reason": finish_reason,
                 "cost_reported": reported_cost is not None,
+                "tool_calls": tool_calls,
+                "invalid_tool_calls": invalid_tool_calls,
             },
         )
 
@@ -213,18 +227,34 @@ class TrajectoryRecorder(BaseCallbackHandler):
         run_id: UUID,
         **kwargs: Any,
     ) -> None:
-        del input_str
         name = serialized.get("name")
         with self._lock:
             self._started[run_id] = time.monotonic()
             self._roles[run_id] = str(name) if name else None
-        self._append("tool_start", role=str(name) if name else None)
+        self._append(
+            "tool_start",
+            role=str(name) if name else None,
+            details={"input": input_str},
+        )
 
     def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
         del output, kwargs
         with self._lock:
             role = self._roles.pop(run_id, None)
         self._append("tool_end", run_id=run_id, role=role)
+
+    def on_tool_error(
+        self, error: BaseException, *, run_id: UUID, **kwargs: Any
+    ) -> None:
+        del kwargs
+        with self._lock:
+            role = self._roles.pop(run_id, None)
+        self._append(
+            "tool_error",
+            run_id=run_id,
+            role=role,
+            error_type=type(error).__name__,
+        )
 
     def write(self, path: Path, *, metadata: dict[str, Any]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

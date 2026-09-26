@@ -72,6 +72,36 @@ def test_completed_research_reason_rejects_truncated_lead() -> None:
     assert _completed_research_reason(result) == "incomplete:lead_length"
 
 
+def test_completed_research_reason_distinguishes_unparseable_tool_call() -> None:
+    invalid = {
+        "messages": [
+            AIMessage(
+                content="I will delegate.",
+                invalid_tool_calls=[
+                    {
+                        "name": "task",
+                        "args": "{",
+                        "id": "call-1",
+                        "error": "invalid JSON",
+                    }
+                ],
+                response_metadata={"finish_reason": "tool_calls"},
+            )
+        ]
+    }
+    missing = {
+        "messages": [
+            AIMessage(
+                content="",
+                response_metadata={"finish_reason": "tool_calls"},
+            )
+        ]
+    }
+
+    assert _completed_research_reason(invalid) == "incomplete:lead_invalid_tool_calls"
+    assert _completed_research_reason(missing) == "incomplete:lead_missing_tool_calls"
+
+
 def test_finalizer_is_tool_free_and_uses_structured_english_answer() -> None:
     async def run() -> tuple[FinalAnswer, bool, int]:
         model = FakeStructuredModel(
