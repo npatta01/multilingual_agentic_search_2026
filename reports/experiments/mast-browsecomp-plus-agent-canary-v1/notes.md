@@ -78,4 +78,3 @@ initializing, ready, running, throttled, or unhealthy workers.
 - sanitized dependency-stage failure logs;
 - backend readiness polling, typed response validation, immutable document
   identity checks, and retrieval traces outside model-visible tool output.
-

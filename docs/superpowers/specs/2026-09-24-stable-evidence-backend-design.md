@@ -1,7 +1,7 @@
 # Stable evidence backend
 
-Date: 2026-09-24  
-Status: proposed for implementation  
+Date: 2026-09-24
+Status: proposed for implementation
 Base revision: `425812446c48a9339d76baa1c32a2f3efa37c68f` (`origin/main`)
 Upstream reference: `texttron/BrowseComp-Plus@046949032b0328319cc9a02663a759ec601d9402`
 

@@ -341,4 +341,3 @@ git grep -nE 'rpa_[A-Za-z0-9]+|Bearer [A-Za-z0-9._-]{20,}|hf_[A-Za-z0-9]+' \
 Expected: only adapter code, targeted tests, dependency metadata, runbook, and design records changed; credential scan returns no matches.
 
 No live RunPod or paid model call belongs to this plan. A separate bounded experiment may follow after branch review.
-

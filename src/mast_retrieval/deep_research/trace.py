@@ -135,20 +135,24 @@ class TrajectoryRecorder(BaseCallbackHandler):
         with self._lock:
             finalizer = role == "finalizer"
             if self._max_model_calls is not None:
-                research_limit = max(
+                research_call_limit = max(
                     0, self._max_model_calls - self._reserve_finalizer_calls
                 )
-                limit = self._max_model_calls if finalizer else research_limit
-                if self._model_calls >= limit:
+                call_limit = (
+                    self._max_model_calls if finalizer else research_call_limit
+                )
+                if self._model_calls >= call_limit:
                     raise RuntimeError("case model-call budget exhausted")
             if self._max_model_cost_usd is not None:
-                research_limit = max(
+                research_cost_limit = max(
                     0.0,
                     self._max_model_cost_usd
                     - self._reserve_finalizer_cost_usd,
                 )
-                limit = self._max_model_cost_usd if finalizer else research_limit
-                if self._reported_cost_usd >= limit:
+                cost_limit = (
+                    self._max_model_cost_usd if finalizer else research_cost_limit
+                )
+                if self._reported_cost_usd >= cost_limit:
                     raise RuntimeError("case model-cost budget exhausted")
             self._model_calls += 1
             self._started[run_id] = time.monotonic()
