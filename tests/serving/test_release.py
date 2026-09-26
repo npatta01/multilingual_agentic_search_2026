@@ -174,7 +174,9 @@ model_registry = "{registry}"
 embedding_model = "fake"
 reranker_model = "fake"
 embedding_device = "cpu"
+semantic_device = "cpu"
 reranker_device = "cpu"
+reranker_batch_size = 1
 
 [retrievers.semantic_primary]
 kind = "semantic"

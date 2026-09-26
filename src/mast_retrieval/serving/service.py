@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import base64
 import hmac
+import json
+import logging
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
 import msgspec
@@ -33,6 +34,32 @@ from mast_retrieval.serving.release import LoadedServingRelease, StoredDocument
 from mast_retrieval.types import Passage, RankedDocument, ScoredPassage
 
 _CURSOR_SCHEMA = "mast-read-cursor-v1"
+logger = logging.getLogger(__name__)
+
+
+def _log_dependency_failure(stage: str, exc: Exception) -> None:
+    """Log enough sanitized structure to diagnose a failed model dependency."""
+
+    traceback = exc.__traceback__
+    location = "unknown"
+    if traceback is not None:
+        while traceback.tb_next is not None:
+            traceback = traceback.tb_next
+        location = (
+            f"{traceback.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:"
+            f"{traceback.tb_frame.f_code.co_name}"
+        )
+    logger.error(
+        json.dumps(
+            {
+                "event": "search_dependency_failed",
+                "stage": stage,
+                "exception_type": type(exc).__name__,
+                "failure_location": location,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 class SearchRetriever(Protocol):
@@ -140,13 +167,8 @@ class RetrievalService:
         self.reranker = reranker
         self.tokenizer = tokenizer
         self.cursor_codec = CursorCodec(cursor_secret)
-        self._executor = ThreadPoolExecutor(
-            max_workers=max(1, len(config.retrievers)),
-            thread_name_prefix="mast-retrieval",
-        )
-
     def close(self) -> None:
-        self._executor.shutdown(wait=True, cancel_futures=True)
+        """Release service-owned resources."""
 
     def search(self, request: SearchRequest) -> SearchResponse:
         started = time.perf_counter()
@@ -156,19 +178,21 @@ class RetrievalService:
             raise ServiceError(exc.status, exc.code, str(exc)) from None
 
         retrieval_started = time.perf_counter()
-        futures = {
-            name: self._executor.submit(
-                self.retrievers[name].search_passages,
-                request.query,
-                passages=depth,
-            )
-            for name, depth in options.candidate_passages.items()
-        }
         try:
-            rankings = {name: futures[name].result() for name in futures}
-        except Exception:
-            for future in futures.values():
-                future.cancel()
+            # The FastAPI adapter already runs this complete search in a worker
+            # thread behind a GPU gate.  A second executor moved loaded CUDA and
+            # mmap-backed retrievers onto different threads after their warmup,
+            # which fails on the deployed worker.  Keep one deterministic
+            # execution context for the resident retrieval stack.
+            rankings = {
+                name: self.retrievers[name].search_passages(
+                    request.query,
+                    passages=depth,
+                )
+                for name, depth in options.candidate_passages.items()
+            }
+        except Exception as exc:
+            _log_dependency_failure("retrieval", exc)
             raise ServiceError(
                 503,
                 "SEARCH_DEPENDENCY_FAILED",
@@ -206,7 +230,8 @@ class RetrievalService:
             )
         except ServiceError:
             raise
-        except Exception:
+        except Exception as exc:
+            _log_dependency_failure("reranker", exc)
             raise ServiceError(
                 503,
                 "SEARCH_DEPENDENCY_FAILED",

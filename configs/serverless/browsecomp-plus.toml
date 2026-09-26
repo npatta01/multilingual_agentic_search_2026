@@ -6,7 +6,9 @@ model_registry = "configs/models.toml"
 embedding_model = "qwen3_8b"
 reranker_model = "qwen3_0_6b"
 embedding_device = "cuda"
+semantic_device = "cpu"
 reranker_device = "cuda"
+reranker_batch_size = 1
 
 [retrievers.semantic_primary]
 kind = "semantic"
