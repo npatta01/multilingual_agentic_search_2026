@@ -63,10 +63,12 @@ def _cases(path: Path) -> list[BenchmarkCase]:
         raw = json.loads(line)
         if not isinstance(raw, dict):
             raise ValueError(f"line {line_number} is not an object")
-        case_id = raw.get("case_id", raw.get("id"))
-        question = raw.get("question")
+        case_id = raw.get("case_id", raw.get("id", raw.get("qid")))
+        question = raw.get("question", raw.get("query"))
         if not isinstance(case_id, str) or not isinstance(question, str):
-            raise ValueError(f"line {line_number} needs string case_id/id and question")
+            raise ValueError(
+                f"line {line_number} needs string case_id/id/qid and question/query"
+            )
         cases.append(BenchmarkCase(case_id, question))
     if not cases:
         raise ValueError("input has no cases")
