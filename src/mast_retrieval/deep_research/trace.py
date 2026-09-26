@@ -37,13 +37,28 @@ def _integer(value: Any) -> int:
 class TrajectoryRecorder(BaseCallbackHandler):
     """Collect timings and usage without retaining prompts, documents, or answers."""
 
-    def __init__(self) -> None:
+    raise_error = True
+
+    def __init__(
+        self,
+        *,
+        max_model_calls: int | None = None,
+        reserve_finalizer_calls: int = 0,
+        max_model_cost_usd: float | None = None,
+        reserve_finalizer_cost_usd: float = 0.0,
+    ) -> None:
         super().__init__()
         self._origin = time.monotonic()
         self._lock = threading.Lock()
         self._events: list[TraceEvent] = []
         self._started: dict[UUID, float] = {}
         self._roles: dict[UUID, str | None] = {}
+        self._max_model_calls = max_model_calls
+        self._reserve_finalizer_calls = reserve_finalizer_calls
+        self._max_model_cost_usd = max_model_cost_usd
+        self._reserve_finalizer_cost_usd = reserve_finalizer_cost_usd
+        self._model_calls = 0
+        self._reported_cost_usd = 0.0
 
     @property
     def events(self) -> tuple[TraceEvent, ...]:
@@ -85,10 +100,29 @@ class TrajectoryRecorder(BaseCallbackHandler):
     ) -> None:
         del messages
         role = kwargs.get("metadata", {}).get("lc_agent_name")
+        role = str(role) if role else None
         with self._lock:
+            finalizer = role == "finalizer"
+            if self._max_model_calls is not None:
+                research_limit = max(
+                    0, self._max_model_calls - self._reserve_finalizer_calls
+                )
+                limit = self._max_model_calls if finalizer else research_limit
+                if self._model_calls >= limit:
+                    raise RuntimeError("case model-call budget exhausted")
+            if self._max_model_cost_usd is not None:
+                research_limit = max(
+                    0.0,
+                    self._max_model_cost_usd
+                    - self._reserve_finalizer_cost_usd,
+                )
+                limit = self._max_model_cost_usd if finalizer else research_limit
+                if self._reported_cost_usd >= limit:
+                    raise RuntimeError("case model-cost budget exhausted")
+            self._model_calls += 1
             self._started[run_id] = time.monotonic()
-            self._roles[run_id] = str(role) if role else None
-        self._append("model_start", role=str(role) if role else None)
+            self._roles[run_id] = role
+        self._append("model_start", role=role)
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")
@@ -116,6 +150,9 @@ class TrajectoryRecorder(BaseCallbackHandler):
             if isinstance(cost, (int, float)) and not isinstance(cost, bool)
             else None
         )
+        if reported_cost is not None:
+            with self._lock:
+                self._reported_cost_usd += reported_cost
         self._append(
             "model_end",
             run_id=run_id,

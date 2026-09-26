@@ -186,7 +186,13 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
 
     if not case.case_id.strip() or not case.question.strip():
         raise ValueError("case ID and question must be non-empty")
-    recorder = TrajectoryRecorder()
+    budget = runtime.config.global_budget
+    recorder = TrajectoryRecorder(
+        max_model_calls=budget.max_model_calls,
+        reserve_finalizer_calls=budget.reserve_finalizer_calls,
+        max_model_cost_usd=budget.max_model_cost_usd,
+        reserve_finalizer_cost_usd=budget.reserve_finalizer_cost_usd,
+    )
     graph = build_research_graph(
         original_question=case.question,
         config=runtime.config,

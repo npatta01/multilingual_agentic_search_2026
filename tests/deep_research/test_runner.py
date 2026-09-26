@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
+import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.outputs import LLMResult
 
@@ -116,3 +117,62 @@ def test_trace_completion_keeps_role_from_start_event() -> None:
 
     assert recorder.events[-1].kind == "model_end"
     assert recorder.events[-1].role == "focused-researcher"
+
+
+def test_trace_enforces_research_call_reserve_for_finalizer() -> None:
+    recorder = TrajectoryRecorder(max_model_calls=3, reserve_finalizer_calls=1)
+    for index in range(2):
+        recorder.on_chat_model_start(
+            {},
+            [[]],
+            run_id=uuid4(),
+            metadata={"lc_agent_name": "focused-researcher"},
+        )
+
+    with pytest.raises(RuntimeError, match="model-call budget"):
+        recorder.on_chat_model_start(
+            {},
+            [[]],
+            run_id=uuid4(),
+            metadata={"lc_agent_name": "research-lead"},
+        )
+
+    recorder.on_chat_model_start(
+        {},
+        [[]],
+        run_id=uuid4(),
+        metadata={"lc_agent_name": "finalizer"},
+    )
+
+
+def test_trace_enforces_reported_cost_reserve_for_finalizer() -> None:
+    recorder = TrajectoryRecorder(
+        max_model_cost_usd=1.0,
+        reserve_finalizer_cost_usd=0.25,
+    )
+    run_id = uuid4()
+    recorder.on_chat_model_start(
+        {},
+        [[]],
+        run_id=run_id,
+        metadata={"lc_agent_name": "focused-researcher"},
+    )
+    recorder.on_llm_end(
+        LLMResult(generations=[], llm_output={"usage": {"cost": 0.8}}),
+        run_id=run_id,
+    )
+
+    with pytest.raises(RuntimeError, match="model-cost budget"):
+        recorder.on_chat_model_start(
+            {},
+            [[]],
+            run_id=uuid4(),
+            metadata={"lc_agent_name": "research-lead"},
+        )
+
+    recorder.on_chat_model_start(
+        {},
+        [[]],
+        run_id=uuid4(),
+        metadata={"lc_agent_name": "finalizer"},
+    )

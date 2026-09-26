@@ -204,3 +204,68 @@ def test_only_first_successful_search_in_case_must_be_original() -> None:
     first_calls, later_calls = asyncio.run(run())
     assert first_calls == [ORIGINAL_QUESTION]
     assert later_calls == ["focused follow-up after the original search"]
+
+
+def test_exact_search_is_dispatched_once_across_researchers() -> None:
+    async def run() -> tuple[list[str], list[str], int]:
+        shared = CaseSearchState(ORIGINAL_QUESTION)
+        budget = BudgetState(max_searches=4, max_document_reads=4)
+        first, first_backend, _ = make_toolset(
+            case_search_state=shared, global_budget=budget
+        )
+        second, second_backend, _ = make_toolset(
+            case_search_state=shared, global_budget=budget
+        )
+        await first.search(ORIGINAL_QUESTION)
+        cached = await second.search(f"  {ORIGINAL_QUESTION.upper()}  ")
+        return first_backend.search_calls, second_backend.search_calls, len(cached)
+
+    first_calls, second_calls, result_count = asyncio.run(run())
+    assert first_calls == [ORIGINAL_QUESTION]
+    assert second_calls == []
+    assert result_count == 10
+
+
+def test_exact_document_read_is_reused_across_researchers() -> None:
+    async def run() -> tuple[int, int, int]:
+        shared = CaseSearchState(ORIGINAL_QUESTION)
+        budget = BudgetState(max_searches=4, max_document_reads=4)
+        first, _first_backend, first_reader = make_toolset(
+            case_search_state=shared, global_budget=budget
+        )
+        second, _second_backend, second_reader = make_toolset(
+            case_search_state=shared, global_budget=budget
+        )
+        await first.search(ORIGINAL_QUESTION)
+        await first.read_document("doc-0", "Verify the award")
+        await second.search(ORIGINAL_QUESTION)
+        await second.read_document("doc-0", "  verify THE award  ")
+        return len(first_reader.calls), len(second_reader.calls), budget.document_reads
+
+    first_calls, second_calls, charged_reads = asyncio.run(run())
+    assert first_calls == 1
+    assert second_calls == 0
+    assert charged_reads == 1
+
+
+def test_host_fallback_report_preserves_executed_work_and_findings() -> None:
+    async def run() -> dict[str, object]:
+        toolset, _backend, _reader = make_toolset()
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.read_document("doc-0", "Verify the award")
+        return toolset.fallback_report("Identify the award")
+
+    report = asyncio.run(run())
+    assert report["objective"] == "Identify the award"
+    assert report["attempted_queries"] == [ORIGINAL_QUESTION]
+    assert report["attempted_documents"] == ["doc-0"]
+    assert report["findings"] == [
+        {
+            "statement": "The source supports the claim.",
+            "document_ids": ["doc-0"],
+            "excerpts": [],
+            "inference": None,
+            "uncertainty": None,
+        }
+    ]
+    assert report["partial"] is True

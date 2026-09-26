@@ -218,8 +218,13 @@ def _researcher_runnable(
                 {"messages": state["messages"]},
                 {"recursion_limit": config.researcher.max_model_turns * 3},
             )
+        structured = result.get("structured_response")
+        if not isinstance(structured, FocusedResearchReport):
+            fallback = getattr(toolset, "fallback_report", None)
+            if callable(fallback):
+                structured = FocusedResearchReport.model_validate(fallback(objective))
+                result["structured_response"] = structured
         if event_sink is not None:
-            structured = result.get("structured_response")
             details = (
                 structured.model_dump()
                 if isinstance(structured, BaseModel)

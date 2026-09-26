@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from threading import Lock
@@ -73,10 +74,16 @@ class ToolUsage:
 
 @dataclass(slots=True)
 class CaseSearchState:
-    """Shared first-search state for every researcher in one benchmark case."""
+    """Shared retrieval memory for every researcher in one benchmark case."""
 
     original_question: str
     first_search_succeeded: bool = False
+    search_cache: dict[str, tuple[dict[str, object], ...]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    read_cache: dict[tuple[str, str], object] = field(
+        default_factory=dict, init=False, repr=False
+    )
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -99,6 +106,31 @@ class CaseSearchState:
     def mark_success(self) -> None:
         with self._lock:
             self.first_search_succeeded = True
+
+    @staticmethod
+    def _key(text: str) -> str:
+        return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+    def cached_search(self, query: str) -> list[dict[str, object]] | None:
+        with self._lock:
+            cached = self.search_cache.get(self._key(query))
+            return [dict(row) for row in cached] if cached is not None else None
+
+    def store_search(
+        self, query: str, results: Sequence[Mapping[str, object]]
+    ) -> None:
+        with self._lock:
+            self.search_cache[self._key(query)] = tuple(dict(row) for row in results)
+
+    def cached_read(self, document_id: str, focused_question: str) -> object | None:
+        with self._lock:
+            return self.read_cache.get((document_id, self._key(focused_question)))
+
+    def store_read(
+        self, document_id: str, focused_question: str, result: object
+    ) -> None:
+        with self._lock:
+            self.read_cache[(document_id, self._key(focused_question))] = result
 
 
 def _positive_text(value: object, field_name: str) -> str:
@@ -237,6 +269,9 @@ class ResearchToolset:
         self.usage = ToolUsage()
         self._usage_lock = Lock()
         self._authorized_document_ids: set[str] = set()
+        self._attempted_queries: list[str] = []
+        self._attempted_documents: list[str] = []
+        self._observed_findings: list[dict[str, object]] = []
 
     async def search(self, query: str) -> list[dict[str, object]]:
         """Run one search and authorize every returned document ID for reads."""
@@ -245,6 +280,21 @@ class ResearchToolset:
             raise ToolError("search query must be non-empty text")
         requested_query = query
         query = self._case_search_state.query_for_dispatch(query)
+
+        self._attempted_queries.append(query)
+        cached = self._case_search_state.cached_search(query)
+        if cached is not None:
+            self._authorize(cached)
+            if self._event_sink is not None:
+                self._event_sink(
+                    "search_cache_hit",
+                    {
+                        "query": query,
+                        "requested_query": requested_query,
+                        "document_ids": [row.get("docid") for row in cached],
+                    },
+                )
+            return cached
 
         self._reserve("search")
         try:
@@ -265,10 +315,8 @@ class ResearchToolset:
                 retryable=bool(getattr(exc, "retryable", False)),
             ) from exc
 
-        for row in results:
-            document_id = row.get("docid")
-            if isinstance(document_id, str) and document_id.strip():
-                self._authorized_document_ids.add(document_id)
+        self._authorize(results)
+        self._case_search_state.store_search(query, results)
         self._case_search_state.mark_success()
         if self._event_sink is not None:
             self._event_sink(
@@ -291,6 +339,19 @@ class ResearchToolset:
         if not isinstance(focused_question, str) or not focused_question.strip():
             raise ToolError("focused_question must be non-empty text")
 
+        self._attempted_documents.append(document_id)
+        cached = self._case_search_state.cached_read(document_id, focused_question)
+        if cached is not None:
+            if self._event_sink is not None:
+                self._event_sink(
+                    "document_read_cache_hit",
+                    {
+                        "document_id": document_id,
+                        "focused_question": focused_question,
+                    },
+                )
+            return cached
+
         self._reserve("document read")
         try:
             async_read = getattr(self.reader, "read_async", None)
@@ -301,6 +362,10 @@ class ResearchToolset:
                     self.reader.read, document_id, focused_question
                 )
             payload = _compact_reader_result(result)
+            self._case_search_state.store_read(
+                document_id, focused_question, payload
+            )
+            self._remember_findings(document_id, payload)
             if self._event_sink is not None:
                 self._event_sink(
                     "document_read",
@@ -325,6 +390,64 @@ class ResearchToolset:
                 code=str(category),
                 retryable=bool(getattr(exc, "retryable", False)),
             ) from exc
+
+    def fallback_report(self, objective: str) -> dict[str, object]:
+        """Build a typed partial handoff from host-observed tool activity."""
+
+        return {
+            "objective": objective,
+            "findings": list(self._observed_findings),
+            "attempted_queries": list(dict.fromkeys(self._attempted_queries)),
+            "attempted_documents": list(dict.fromkeys(self._attempted_documents)),
+            "remaining_gaps": [
+                "The focused researcher ended without a valid structured report; "
+                "this host-derived partial report preserves its executed work."
+            ],
+            "proposed_answer": None,
+            "partial": True,
+        }
+
+    def _authorize(self, results: Sequence[Mapping[str, object]]) -> None:
+        for row in results:
+            document_id = row.get("docid")
+            if isinstance(document_id, str) and document_id.strip():
+                self._authorized_document_ids.add(document_id)
+
+    def _remember_findings(self, document_id: str, payload: object) -> None:
+        if not isinstance(payload, Mapping):
+            return
+        raw_findings = payload.get("findings")
+        if not isinstance(raw_findings, Sequence) or isinstance(
+            raw_findings, (str, bytes, bytearray)
+        ):
+            return
+        for raw in raw_findings:
+            if not isinstance(raw, Mapping):
+                continue
+            statement = raw.get("statement")
+            if not isinstance(statement, str) or not statement.strip():
+                continue
+            excerpts: list[str] = []
+            raw_excerpts = raw.get("excerpts")
+            if isinstance(raw_excerpts, Sequence) and not isinstance(
+                raw_excerpts, (str, bytes, bytearray)
+            ):
+                for excerpt in raw_excerpts:
+                    text = excerpt.get("text") if isinstance(excerpt, Mapping) else None
+                    if isinstance(text, str) and text.strip():
+                        excerpts.append(text)
+            uncertainty = raw.get("uncertainty")
+            self._observed_findings.append(
+                {
+                    "statement": statement,
+                    "document_ids": [document_id],
+                    "excerpts": excerpts,
+                    "inference": None,
+                    "uncertainty": (
+                        uncertainty if isinstance(uncertainty, str) else None
+                    ),
+                }
+            )
 
     def _validate_search_results(self, raw_results: object) -> list[dict[str, object]]:
         if not isinstance(raw_results, Sequence) or isinstance(
