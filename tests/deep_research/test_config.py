@@ -67,6 +67,9 @@ prompts:
 tracing:
   enabled: true
 
+submission:
+  retriever: hybrid-reranked
+
 runtime:
   retrieval_base_url: http://127.0.0.1:8000
   openrouter_base_url: https://openrouter.ai/api/v1
@@ -94,6 +97,9 @@ def test_default_config_has_generous_reader_budget_and_finalizer_reserve(
     assert config.researcher.compaction_keep_messages == 8
     assert config.researcher.tool_context_trigger_tokens == 48_000
     assert config.researcher.tool_context_keep_results == 2
+    assert config.submission.retriever == (
+        "Qwen3-Embedding-8B + BM25 + Qwen3-Reranker-0.6B"
+    )
 
 
 def test_luna_spike_config_pins_requested_models_and_reasoning() -> None:

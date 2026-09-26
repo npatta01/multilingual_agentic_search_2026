@@ -32,6 +32,8 @@ prompts:
   finalizer: prompts/browsecomp/finalizer.md
 tracing:
   enabled: true
+submission:
+  retriever: Qwen3-Embedding-8B + BM25 + Qwen3-Reranker-0.6B
 runtime:
   retrieval_base_url: http://127.0.0.1:8000
   openrouter_base_url: https://openrouter.ai/api/v1

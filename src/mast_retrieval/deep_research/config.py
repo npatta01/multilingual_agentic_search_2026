@@ -76,6 +76,10 @@ class TracingConfig(StrictModel):
     enabled: bool
 
 
+class SubmissionConfig(StrictModel):
+    retriever: str
+
+
 class RuntimeConfig(StrictModel):
     retrieval_base_url: str
     openrouter_base_url: str
@@ -91,6 +95,7 @@ class DeepResearchConfig(StrictModel):
     reader: ReaderConfig
     prompts: PromptConfig
     tracing: TracingConfig
+    submission: SubmissionConfig
     runtime: RuntimeConfig
 
     @model_validator(mode="after")

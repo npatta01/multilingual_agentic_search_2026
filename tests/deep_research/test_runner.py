@@ -9,6 +9,7 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import LLMResult
+from langchain_core.runnables import RunnableLambda
 
 from mast_retrieval.deep_research.harness import (
     FocusedResearchReport,
@@ -419,7 +420,7 @@ def test_trace_artifact_contains_metadata_but_not_payloads(tmp_path: Path) -> No
     recorder.write(path, metadata={"case_id": "case-1"})
 
     payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["schema"] == "mast-deep-research-trace-v1"
+    assert payload["schema"] == "mast-deep-research-trace-v2"
     assert payload["metadata"] == {"case_id": "case-1"}
     assert "question" not in payload
 
@@ -437,21 +438,69 @@ def test_live_trace_is_durable_before_final_artifact(tmp_path: Path) -> None:
 def test_trace_completion_keeps_role_from_start_event() -> None:
     recorder = TrajectoryRecorder()
     run_id = uuid4()
+    parent_run_id = uuid4()
     recorder.on_chat_model_start(
         {},
         [[]],
         run_id=run_id,
+        parent_run_id=parent_run_id,
         metadata={
             "lc_agent_name": "focused-researcher",
             "lc_source": "summarization",
         },
     )
 
-    recorder.on_llm_end(LLMResult(generations=[], llm_output={}), run_id=run_id)
+    recorder.on_llm_end(
+        LLMResult(generations=[], llm_output={}),
+        run_id=run_id,
+        parent_run_id=parent_run_id,
+    )
 
     assert recorder.events[-1].kind == "model_end"
     assert recorder.events[-1].role == "focused-researcher"
+    assert recorder.events[-1].run_id == str(run_id)
+    assert recorder.events[-1].parent_run_id == str(parent_run_id)
     assert recorder.events[-2].details == {"source": "summarization"}
+    assert recorder.events[-1].details["source"] == "summarization"
+
+
+def test_trace_records_chain_nodes_needed_for_parent_lineage() -> None:
+    recorder = TrajectoryRecorder()
+    chain_run_id = uuid4()
+    parent_run_id = uuid4()
+    recorder.on_chain_start(
+        {"name": "focused-researcher"},
+        {"private": "not recorded"},
+        run_id=chain_run_id,
+        parent_run_id=parent_run_id,
+        metadata={"lc_agent_name": "focused-researcher"},
+    )
+    recorder.on_chain_end(
+        {"private": "not recorded"},
+        run_id=chain_run_id,
+        parent_run_id=parent_run_id,
+    )
+
+    assert [event.kind for event in recorder.events] == ["chain_start", "chain_end"]
+    assert recorder.events[0].run_id == str(chain_run_id)
+    assert recorder.events[0].parent_run_id == str(parent_run_id)
+    assert recorder.events[0].details is None
+    assert recorder.events[1].latency_seconds is not None
+
+
+def test_trace_parent_ids_resolve_in_real_nested_runnable() -> None:
+    recorder = TrajectoryRecorder()
+    pipeline = RunnableLambda(lambda value: value + 1) | RunnableLambda(
+        lambda value: value * 2
+    )
+
+    assert pipeline.invoke(2, config={"callbacks": [recorder]}) == 6
+
+    events = recorder.events
+    recorded_ids = {event.run_id for event in events if event.run_id is not None}
+    child_events = [event for event in events if event.parent_run_id is not None]
+    assert child_events
+    assert all(event.parent_run_id in recorded_ids for event in child_events)
 
 
 def test_trace_enforces_research_call_reserve_for_finalizer() -> None:

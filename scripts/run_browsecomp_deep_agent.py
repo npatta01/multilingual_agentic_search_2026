@@ -23,6 +23,7 @@ from mast_retrieval.deep_research.provider import (
 )
 from mast_retrieval.deep_research.reader import IsolatedDocumentReader
 from mast_retrieval.deep_research.runner import BenchmarkCase, Runtime, run_case
+from mast_retrieval.deep_research.submission import export_mast_submission_files
 from mast_retrieval.deep_research.tools import (
     BudgetState,
     CaseSearchState,
@@ -207,6 +208,7 @@ async def _run(args: argparse.Namespace) -> int:
             f"refusing to mix runs in existing output file: {args.output}"
         )
     git_revision = _git_revision()
+    rows: list[dict[str, object]] = []
     for case in _cases(args.input):
         runtime, close = _runtime_for_case(
             case=case,
@@ -233,11 +235,29 @@ async def _run(args: argparse.Namespace) -> int:
             }
         finally:
             close()
+        rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             with args.output.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if args.submission_directory is not None:
+        counts = export_mast_submission_files(
+            rows=rows,
+            output_directory=args.submission_directory,
+            retriever=config.submission.retriever,
+            llm=config.models.finalizer.model,
+        )
+        print(
+            json.dumps(
+                {
+                    "submission_directory": str(args.submission_directory),
+                    "counts": counts,
+                },
+                ensure_ascii=False,
+            ),
+            flush=True,
+        )
     return 0
 
 
@@ -256,6 +276,11 @@ def main() -> int:
         default=Path("artifacts/private/deep-research"),
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--submission-directory",
+        type=Path,
+        help="Write organizer-format <language>.jsonl files after all cases succeed",
+    )
     return asyncio.run(_run(parser.parse_args()))
 
 

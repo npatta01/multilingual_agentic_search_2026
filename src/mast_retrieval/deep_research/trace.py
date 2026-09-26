@@ -20,6 +20,8 @@ class TraceEvent:
     elapsed_seconds: float
     kind: str
     role: str | None
+    run_id: str | None = None
+    parent_run_id: str | None = None
     latency_seconds: float | None = None
     input_tokens: int = 0
     output_tokens: int = 0
@@ -32,6 +34,10 @@ class TraceEvent:
 
 def _integer(value: Any) -> int:
     return value if type(value) is int and value >= 0 else 0
+
+
+def _identifier(value: Any) -> str | None:
+    return str(value) if isinstance(value, UUID) else None
 
 
 class TrajectoryRecorder(BaseCallbackHandler):
@@ -54,6 +60,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self._events: list[TraceEvent] = []
         self._started: dict[UUID, float] = {}
         self._roles: dict[UUID, str | None] = {}
+        self._sources: dict[UUID, str | None] = {}
         self._max_model_calls = max_model_calls
         self._reserve_finalizer_calls = reserve_finalizer_calls
         self._max_model_cost_usd = max_model_cost_usd
@@ -70,14 +77,28 @@ class TrajectoryRecorder(BaseCallbackHandler):
         with self._lock:
             return tuple(self._events)
 
-    def _append(self, kind: str, *, run_id: UUID | None = None, **data: Any) -> None:
+    def _append(
+        self,
+        kind: str,
+        *,
+        run_id: UUID | None = None,
+        parent_run_id: UUID | None = None,
+        finish_run: bool = False,
+        **data: Any,
+    ) -> None:
         now = time.monotonic()
         with self._lock:
-            started = self._started.pop(run_id, None) if run_id is not None else None
+            started = (
+                self._started.pop(run_id, None)
+                if finish_run and run_id is not None
+                else None
+            )
             event = TraceEvent(
                 sequence=len(self._events) + 1,
                 elapsed_seconds=round(now - self._origin, 6),
                 kind=kind,
+                run_id=_identifier(run_id),
+                parent_run_id=_identifier(parent_run_id),
                 latency_seconds=(round(now - started, 6) if started else None),
                 **data,
             )
@@ -109,6 +130,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
         metadata = kwargs.get("metadata", {})
         role = metadata.get("lc_agent_name")
         source = metadata.get("lc_source")
+        parent_run_id = kwargs.get("parent_run_id")
         role = str(role) if role else None
         with self._lock:
             finalizer = role == "finalizer"
@@ -131,16 +153,21 @@ class TrajectoryRecorder(BaseCallbackHandler):
             self._model_calls += 1
             self._started[run_id] = time.monotonic()
             self._roles[run_id] = role
+            self._sources[run_id] = str(source) if source else None
         self._append(
             "model_start",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
             role=role,
             details={"source": str(source)} if source else None,
         )
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")
+        parent_run_id = kwargs.get("parent_run_id")
         with self._lock:
             stored_role = self._roles.pop(run_id, None)
+            source = self._sources.pop(run_id, None)
         role = str(role) if role else stored_role
         usage: dict[str, Any] = {}
         output = response.llm_output or {}
@@ -191,6 +218,8 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self._append(
             "model_end",
             run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
             role=role,
             input_tokens=_integer(
                 usage.get("prompt_tokens", usage.get("input_tokens"))
@@ -208,6 +237,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
                 "cost_reported": reported_cost is not None,
                 "tool_calls": tool_calls,
                 "invalid_tool_calls": invalid_tool_calls,
+                "source": source,
             },
         )
 
@@ -215,14 +245,81 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self, error: BaseException, *, run_id: UUID, **kwargs: Any
     ) -> None:
         role = kwargs.get("metadata", {}).get("lc_agent_name")
+        parent_run_id = kwargs.get("parent_run_id")
         with self._lock:
             stored_role = self._roles.pop(run_id, None)
+            source = self._sources.pop(run_id, None)
         role = str(role) if role else stored_role
         self._append(
             "model_error",
             run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
             role=role,
             error_type=type(error).__name__,
+            details={"source": source},
+        )
+
+    def on_chain_start(
+        self,
+        serialized: dict[str, Any] | None,
+        inputs: dict[str, Any],
+        *,
+        run_id: UUID,
+        **kwargs: Any,
+    ) -> None:
+        del inputs
+        metadata = kwargs.get("metadata", {})
+        role = metadata.get("lc_agent_name") if isinstance(metadata, dict) else None
+        source = metadata.get("lc_source") if isinstance(metadata, dict) else None
+        if not role and isinstance(serialized, dict):
+            role = serialized.get("name")
+        role = str(role) if role else None
+        parent_run_id = kwargs.get("parent_run_id")
+        with self._lock:
+            self._started[run_id] = time.monotonic()
+            self._roles[run_id] = role
+            self._sources[run_id] = str(source) if source else None
+        self._append(
+            "chain_start",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            role=role,
+            details={"source": str(source)} if source else None,
+        )
+
+    def on_chain_end(
+        self, outputs: dict[str, Any], *, run_id: UUID, **kwargs: Any
+    ) -> None:
+        del outputs
+        parent_run_id = kwargs.get("parent_run_id")
+        with self._lock:
+            role = self._roles.pop(run_id, None)
+            source = self._sources.pop(run_id, None)
+        self._append(
+            "chain_end",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
+            role=role,
+            details={"source": source},
+        )
+
+    def on_chain_error(
+        self, error: BaseException, *, run_id: UUID, **kwargs: Any
+    ) -> None:
+        parent_run_id = kwargs.get("parent_run_id")
+        with self._lock:
+            role = self._roles.pop(run_id, None)
+            source = self._sources.pop(run_id, None)
+        self._append(
+            "chain_error",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
+            role=role,
+            error_type=type(error).__name__,
+            details={"source": source},
         )
 
     def on_tool_start(
@@ -234,30 +331,42 @@ class TrajectoryRecorder(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         name = serialized.get("name")
+        parent_run_id = kwargs.get("parent_run_id")
         with self._lock:
             self._started[run_id] = time.monotonic()
             self._roles[run_id] = str(name) if name else None
         self._append(
             "tool_start",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
             role=str(name) if name else None,
             details={"input": input_str},
         )
 
     def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
-        del output, kwargs
+        del output
+        parent_run_id = kwargs.get("parent_run_id")
         with self._lock:
             role = self._roles.pop(run_id, None)
-        self._append("tool_end", run_id=run_id, role=role)
+        self._append(
+            "tool_end",
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
+            role=role,
+        )
 
     def on_tool_error(
         self, error: BaseException, *, run_id: UUID, **kwargs: Any
     ) -> None:
-        del kwargs
+        parent_run_id = kwargs.get("parent_run_id")
         with self._lock:
             role = self._roles.pop(run_id, None)
         self._append(
             "tool_error",
             run_id=run_id,
+            parent_run_id=parent_run_id,
+            finish_run=True,
             role=role,
             error_type=type(error).__name__,
         )
@@ -265,7 +374,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
     def write(self, path: Path, *, metadata: dict[str, Any]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "schema": "mast-deep-research-trace-v1",
+            "schema": "mast-deep-research-trace-v2",
             "metadata": metadata,
             "events": [asdict(event) for event in self.events],
         }
