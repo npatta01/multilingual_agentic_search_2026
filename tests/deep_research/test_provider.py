@@ -18,3 +18,4 @@ def test_model_keeps_provider_request_free_of_parallel_tool_parameter() -> None:
     model = build_openrouter_model(role, runtime, api_key="test-key")
 
     assert "parallel_tool_calls" not in model.model_kwargs
+    assert model.max_retries == 0

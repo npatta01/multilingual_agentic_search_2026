@@ -86,7 +86,7 @@ def test_default_config_has_generous_reader_budget_and_finalizer_reserve(
     assert config.researcher.max_document_reads == 30
     assert config.reader.max_parallel_reads == 4
     assert config.global_budget.max_document_reads == 200
-    assert config.global_budget.reserve_finalizer_calls == 1
+    assert config.global_budget.reserve_finalizer_calls == 2
     assert config.global_budget.reserve_finalizer_cost_usd == 1.0
     assert config.models.lead.provider == "openrouter"
     assert config.models.lead.reasoning == "high"

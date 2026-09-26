@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -25,6 +25,7 @@ from mast_retrieval.deep_research.harness import (
     Toolset,
     build_research_graph,
 )
+from mast_retrieval.deep_research.provider import ainvoke_with_provider_retry
 from mast_retrieval.deep_research.trace import TrajectoryRecorder
 
 
@@ -48,6 +49,7 @@ class CaseRunResult:
     answer: FinalAnswer
     lead_packet: LeadResearchPacket
     finalizer_fallback_used: bool
+    terminal_reason: str
     trace_path: Path | None
 
 
@@ -196,18 +198,16 @@ async def _finalize(
             "callbacks": callbacks,
             "metadata": {"lc_agent_name": "finalizer"},
         }
-        output = await finalizer.ainvoke(messages, config=invoke_config)
+        output = await ainvoke_with_provider_retry(
+            lambda: finalizer.ainvoke(messages, config=invoke_config)
+        )
         answer = FinalAnswer.model_validate(output)
         valid_citations = [
             document_id
             for document_id in answer.cited_document_ids
             if document_id in allowed_documents
         ]
-        if (
-            answer.exact_answer.strip()
-            and _answer_is_english(answer.exact_answer)
-            and _looks_english(answer.explanation)
-        ):
+        if answer.exact_answer.strip() and answer.explanation.strip():
             validated = answer.model_copy(
                 update={"cited_document_ids": valid_citations}
             )
@@ -224,8 +224,14 @@ async def _finalize(
     fallback = (
         packet.proposed_answer.strip() or "Unable to determine from the evidence."
     )
-    if not _answer_is_english(fallback):
-        fallback = "Unable to provide an English answer from the available evidence."
+    for callback in callbacks:
+        record = getattr(callback, "record", None)
+        if callable(record):
+            record(
+                "finalizer_fallback",
+                role="finalizer",
+                details={"reason": "invalid_or_failed_structured_output"},
+            )
     return (
         FinalAnswer(
             exact_answer=fallback,
@@ -233,27 +239,13 @@ async def _finalize(
                 "The finalizer did not return valid structured output; this is the "
                 "lead researcher’s best-supported answer."
             ),
-            cited_document_ids=sorted(allowed_documents),
+            # The host cannot know which findings support a prose fallback.
+            # Never turn every document read into an implied citation.
+            cited_document_ids=[],
             answer_language="en",
         ),
         True,
     )
-
-
-def _looks_english(text: str) -> bool:
-    letters = [character for character in text if character.isalpha()]
-    if not letters:
-        return False
-    latin = sum("LATIN" in unicodedata.name(character, "") for character in letters)
-    return latin / len(letters) >= 0.7
-
-
-def _answer_is_english(text: str) -> bool:
-    letters = [character for character in text if character.isalpha()]
-    if not letters:
-        return bool(text.strip())
-    latin = sum("LATIN" in unicodedata.name(character, "") for character in letters)
-    return latin / len(letters) >= 0.7
 
 
 async def _recovery_packet(
@@ -295,6 +287,35 @@ async def _recovery_packet(
             ]
         }
     )
+
+
+def _terminal_reason(error: Exception) -> str:
+    """Classify incomplete research without depending on one provider type."""
+
+    message = str(error).casefold()
+    if isinstance(error, ModelCallLimitExceededError):
+        return "budget_exhausted:calls"
+    if "model-call budget" in message or "model call limits exceeded" in message:
+        return "budget_exhausted:calls"
+    if "model-cost budget" in message:
+        return "budget_exhausted:cost"
+    if "recursion limit" in message:
+        return "task_limit"
+    return f"research_failure:{type(error).__name__}"
+
+
+def _completed_research_reason(result: dict[str, Any]) -> str:
+    """Classify a normal graph return from structured message metadata."""
+
+    messages = result.get("messages", [])
+    last = messages[-1] if isinstance(messages, list) and messages else None
+    if isinstance(last, AIMessage):
+        finish_reason = last.response_metadata.get("finish_reason")
+        if finish_reason in {"length", "content_filter"}:
+            return f"incomplete:lead_{finish_reason}"
+    if _result_text(result):
+        return "completed"
+    return "incomplete:lead_no_terminal_message"
 
 
 async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
@@ -348,13 +369,16 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
             runtime.config.global_budget.max_researcher_assignments * 24 + 4
         ),
     }
+    terminal_reason = "completed"
     try:
         result = await graph.ainvoke(
             {"messages": [HumanMessage(content=case.question)]},
             config=graph_config,
         )
+        terminal_reason = _completed_research_reason(result)
         packet = _build_lead_packet(result, reports)
     except Exception as exc:
+        terminal_reason = _terminal_reason(exc)
         recorder.record(
             "research_failure",
             role="research-lead",
@@ -372,7 +396,10 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
     recorder.record("final_answer", role="finalizer", details=answer.model_dump())
     recorder.record(
         "terminal",
-        details={"finalizer_fallback_used": fallback_used},
+        details={
+            "finalizer_fallback_used": fallback_used,
+            "terminal_reason": terminal_reason,
+        },
     )
     trace_path = None
     if runtime.config.tracing.enabled and runtime.artifact_directory is not None:
@@ -388,9 +415,17 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
                 },
                 "config": json.loads(runtime.config.model_dump_json(by_alias=True)),
                 "finalizer_fallback_used": fallback_used,
+                "terminal_reason": terminal_reason,
             },
         )
-    return CaseRunResult(case.case_id, answer, packet, fallback_used, trace_path)
+    return CaseRunResult(
+        case.case_id,
+        answer,
+        packet,
+        fallback_used,
+        terminal_reason,
+        trace_path,
+    )
 
 
 __all__ = [

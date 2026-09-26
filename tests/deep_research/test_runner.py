@@ -18,9 +18,11 @@ from mast_retrieval.deep_research.harness import (
 from mast_retrieval.deep_research.runner import (
     FinalAnswer,
     _build_lead_packet,
+    _completed_research_reason,
     _finalize,
     _recovery_packet,
     _result_text,
+    _terminal_reason,
 )
 from mast_retrieval.deep_research.trace import TrajectoryRecorder
 
@@ -41,6 +43,33 @@ class FakeStructuredModel:
         if isinstance(output, BaseException):
             raise output
         return output
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (RuntimeError("case model-call budget exhausted"), "budget_exhausted:calls"),
+        (RuntimeError("case model-cost budget exhausted"), "budget_exhausted:cost"),
+        (RuntimeError("recursion limit reached"), "task_limit"),
+        (TimeoutError("provider stalled"), "research_failure:TimeoutError"),
+    ],
+)
+def test_terminal_reason_classifies_incomplete_research(
+    error: Exception, reason: str
+) -> None:
+    assert _terminal_reason(error) == reason
+
+
+def test_completed_research_reason_rejects_truncated_lead() -> None:
+    result = {
+        "messages": [
+            AIMessage(
+                content="Answer: tentative",
+                response_metadata={"finish_reason": "length"},
+            )
+        ]
+    }
+    assert _completed_research_reason(result) == "incomplete:lead_length"
 
 
 def test_finalizer_is_tool_free_and_uses_structured_english_answer() -> None:
@@ -99,9 +128,42 @@ def test_invalid_finalizer_preserves_lead_answer_without_retry() -> None:
 
     answer, fallback, calls = asyncio.run(run())
     assert answer.exact_answer == "1847"
-    assert answer.cited_document_ids == ["doc-7"]
+    assert answer.cited_document_ids == []
     assert fallback is True
     assert calls == 1
+
+
+def test_finalizer_accepts_supported_answer_with_non_latin_title() -> None:
+    async def run() -> tuple[FinalAnswer, bool]:
+        model = FakeStructuredModel(
+            [
+                {
+                    "exact_answer": "Tokyo Tower (東京タワー)",
+                    "explanation": "The cited source gives the title 東京タワー.",
+                    "cited_document_ids": ["doc-7"],
+                    "answer_language": "en",
+                }
+            ]
+        )
+        return await _finalize(
+            question="Which work?",
+            packet=LeadResearchPacket(
+                proposed_answer="Tokyo Tower",
+                findings=[
+                    ResearchFinding(
+                        statement="Title: 東京タワー", document_ids=["doc-7"]
+                    )
+                ],
+            ),
+            model=cast(BaseChatModel, model),
+            prompt="Answer in English.",
+            callbacks=[],
+        )
+
+    answer, fallback = asyncio.run(run())
+    assert answer.exact_answer == "Tokyo Tower (東京タワー)"
+    assert answer.cited_document_ids == ["doc-7"]
+    assert fallback is False
 
 
 def test_finalizer_drops_unknown_citation_without_losing_valid_answer() -> None:

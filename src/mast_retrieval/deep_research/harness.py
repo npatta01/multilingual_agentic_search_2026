@@ -13,6 +13,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     ContextEditingMiddleware,
     ModelCallLimitMiddleware,
+    ModelRetryMiddleware,
     SummarizationMiddleware,
     ToolCallLimitMiddleware,
 )
@@ -29,6 +30,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import BaseModel, ConfigDict, Field
 
 from mast_retrieval.deep_research.config import DeepResearchConfig
+from mast_retrieval.deep_research.provider import retryable_provider_error
 
 
 class StrictPacket(BaseModel):
@@ -256,9 +258,14 @@ def _researcher_runnable(
                         ]
                     ),
                     OneToolCallPerTurnMiddleware(),
+                    ModelRetryMiddleware(
+                        max_retries=1,
+                        retry_on=retryable_provider_error,
+                        on_failure="error",
+                    ),
                     ModelCallLimitMiddleware(
                         run_limit=config.researcher.max_model_turns,
-                        exit_behavior="end",
+                        exit_behavior="error",
                     ),
                 ],
             ),
@@ -375,11 +382,16 @@ def build_research_graph(
         middleware=cast(
             Any,
             [
+                ModelRetryMiddleware(
+                    max_retries=1,
+                    retry_on=retryable_provider_error,
+                    on_failure="error",
+                ),
                 ModelCallLimitMiddleware(
                     run_limit=(
                         config.global_budget.max_researcher_assignments * 3
                     ),
-                    exit_behavior="end",
+                    exit_behavior="error",
                 ),
                 ToolCallLimitMiddleware(
                     tool_name="task",

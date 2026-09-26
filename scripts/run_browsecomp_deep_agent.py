@@ -10,7 +10,6 @@ import os
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
 
 from mast_retrieval.deep_research.config import (
     DeepResearchConfig,
@@ -170,7 +169,10 @@ async def _run(args: argparse.Namespace) -> int:
     retrieval_key = os.environ.get("MAST_RETRIEVAL_API_KEY") or os.environ.get(
         "RUNPOD_API_KEY"
     )
-    output_rows: list[dict[str, Any]] = []
+    if args.output is not None and args.output.exists():
+        raise FileExistsError(
+            f"refusing to mix runs in existing output file: {args.output}"
+        )
     for case in _cases(args.input):
         runtime, close = _runtime_for_case(
             case=case,
@@ -186,6 +188,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "case_id": case.case_id,
                 "answer": result.answer.model_dump(),
                 "finalizer_fallback_used": result.finalizer_fallback_used,
+                "terminal_reason": result.terminal_reason,
                 "trace_path": str(result.trace_path) if result.trace_path else None,
             }
         except Exception as exc:
@@ -196,14 +199,11 @@ async def _run(args: argparse.Namespace) -> int:
             }
         finally:
             close()
-        output_rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
-    if args.output is not None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(
-            "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in output_rows),
-            encoding="utf-8",
-        )
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            with args.output.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     return 0
 
 
