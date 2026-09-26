@@ -119,8 +119,9 @@ archived provider-reported spend is $389.2240. This is not a provider invoice:
 missing cost metadata and work that produced no archived event remain possible.
 
 Case-level metrics remain in the checksummed private trace release. Git retains
-only aggregate latency, token, cost, search, read, error, terminal-reason, and
-revision measurements in `metrics.json`.
+aggregate latency, token, cost, model-call, search, read, support, and trace
+coverage measurements in `metrics.json`; revisions are pinned in
+`manifest.yaml`, and aggregate terminal reasons are recorded above.
 
 ## Selection and cross-track reuse
 
