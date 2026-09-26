@@ -22,6 +22,7 @@ from mast_retrieval.deep_research.runner import (
     _finalize,
     _recovery_packet,
     _result_text,
+    _run_identity,
     _terminal_reason,
 )
 from mast_retrieval.deep_research.trace import TrajectoryRecorder
@@ -43,6 +44,23 @@ class FakeStructuredModel:
         if isinstance(output, BaseException):
             raise output
         return output
+
+
+def test_run_identity_changes_with_prompts_and_records_revision() -> None:
+    first = _run_identity(
+        config_json='{"version":1}',
+        prompts={"lead": "lead prompt", "finalizer": "final prompt"},
+        git_revision="a" * 40,
+    )
+    second = _run_identity(
+        config_json='{"version":1}',
+        prompts={"lead": "changed lead prompt", "finalizer": "final prompt"},
+        git_revision="a" * 40,
+    )
+
+    assert first["git_revision"] == "a" * 40
+    assert first["config_sha256"] == second["config_sha256"]
+    assert first["prompt_sha256"]["lead"] != second["prompt_sha256"]["lead"]
 
 
 @pytest.mark.parametrize(
@@ -111,6 +129,7 @@ def test_finalizer_is_tool_free_and_uses_structured_english_answer() -> None:
                     "explanation": "The lead packet supports that date.",
                     "cited_document_ids": ["doc-7"],
                     "answer_language": "en",
+                    "support_status": "supported",
                 }
             ]
         )
@@ -172,6 +191,7 @@ def test_finalizer_accepts_supported_answer_with_non_latin_title() -> None:
                     "explanation": "The cited source gives the title 東京タワー.",
                     "cited_document_ids": ["doc-7"],
                     "answer_language": "en",
+                    "support_status": "supported",
                 }
             ]
         )
@@ -205,6 +225,7 @@ def test_finalizer_drops_unknown_citation_without_losing_valid_answer() -> None:
                     "explanation": "The supported document states the date.",
                     "cited_document_ids": ["doc-7", "unknown"],
                     "answer_language": "en",
+                    "support_status": "supported",
                 }
             ]
         )
@@ -226,6 +247,42 @@ def test_finalizer_drops_unknown_citation_without_losing_valid_answer() -> None:
     answer, fallback = asyncio.run(run())
     assert answer.exact_answer == "1847"
     assert answer.cited_document_ids == ["doc-7"]
+    assert fallback is False
+
+
+def test_finalizer_removes_citations_from_best_effort_hypothesis() -> None:
+    async def run() -> tuple[FinalAnswer, bool]:
+        model = FakeStructuredModel(
+            [
+                {
+                    "exact_answer": "Candidate Name",
+                    "explanation": "This is a plausible but unverified hypothesis.",
+                    "cited_document_ids": ["doc-about-another-link"],
+                    "answer_language": "en",
+                    "support_status": "best_effort_hypothesis",
+                }
+            ]
+        )
+        return await _finalize(
+            question="Who?",
+            packet=LeadResearchPacket(
+                proposed_answer="Unable to determine from the available research.",
+                findings=[
+                    ResearchFinding(
+                        statement="A different company was acquired.",
+                        document_ids=["doc-about-another-link"],
+                    )
+                ],
+            ),
+            model=cast(BaseChatModel, model),
+            prompt="Return the best answer and classify its support.",
+            callbacks=[],
+        )
+
+    answer, fallback = asyncio.run(run())
+    assert answer.exact_answer == "Candidate Name"
+    assert answer.support_status == "best_effort_hypothesis"
+    assert answer.cited_document_ids == []
     assert fallback is False
 
 

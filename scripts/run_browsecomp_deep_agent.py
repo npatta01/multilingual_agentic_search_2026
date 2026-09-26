@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import os
+import subprocess
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -33,6 +34,23 @@ from mast_retrieval.integrations.browsecomp_plus import (
     BrowseCompRetrievalAdapter,
     SearchTrace,
 )
+
+
+def _git_revision() -> str | None:
+    configured = os.environ.get("MAST_GIT_REVISION")
+    if configured:
+        return configured
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    revision = result.stdout.strip()
+    return revision or None
 
 
 def _cases(path: Path) -> list[BenchmarkCase]:
@@ -62,7 +80,13 @@ def _runtime_for_case(
     retrieval_url: str,
     retrieval_key: str | None,
     artifact_directory: Path,
+    git_revision: str | None,
 ) -> tuple[Runtime, Callable[[], None]]:
+    lead_prompt = load_prompt(config.prompts.lead)
+    researcher_prompt = load_prompt(config.prompts.researcher)
+    reader_select_prompt = load_prompt(config.prompts.reader_select)
+    reader_write_prompt = load_prompt(config.prompts.reader_write)
+    finalizer_prompt = load_prompt(config.prompts.finalizer)
     lead_model = build_openrouter_model(
         config.models.lead, config.runtime, api_key=openrouter_key
     )
@@ -117,8 +141,8 @@ def _runtime_for_case(
                 adapter,
                 provider,
                 config.reader,
-                select_prompt=load_prompt(config.prompts.reader_select),
-                write_prompt=load_prompt(config.prompts.reader_write),
+                select_prompt=reader_select_prompt,
+                write_prompt=reader_write_prompt,
             )
             resources["adapter"] = adapter
             resources["reader"] = reader
@@ -148,11 +172,14 @@ def _runtime_for_case(
             lead_model=lead_model,
             researcher_model=researcher_model,
             finalizer_model=finalizer_model,
-            lead_prompt=load_prompt(config.prompts.lead),
-            researcher_prompt=load_prompt(config.prompts.researcher),
-            finalizer_prompt=load_prompt(config.prompts.finalizer),
+            lead_prompt=lead_prompt,
+            researcher_prompt=researcher_prompt,
+            finalizer_prompt=finalizer_prompt,
             toolset_factory=toolset_factory,
             artifact_directory=artifact_directory,
+            git_revision=git_revision,
+            reader_select_prompt=reader_select_prompt,
+            reader_write_prompt=reader_write_prompt,
         ),
         close,
     )
@@ -173,6 +200,7 @@ async def _run(args: argparse.Namespace) -> int:
         raise FileExistsError(
             f"refusing to mix runs in existing output file: {args.output}"
         )
+    git_revision = _git_revision()
     for case in _cases(args.input):
         runtime, close = _runtime_for_case(
             case=case,
@@ -181,6 +209,7 @@ async def _run(args: argparse.Namespace) -> int:
             retrieval_url=retrieval_url,
             retrieval_key=retrieval_key,
             artifact_directory=args.artifact_directory,
+            git_revision=git_revision,
         )
         try:
             result = await run_case(case, runtime)

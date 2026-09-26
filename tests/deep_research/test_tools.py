@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import pytest
@@ -59,6 +60,7 @@ def make_toolset(
     max_searches: int = 4,
     max_document_reads: int = 10,
     case_search_state: CaseSearchState | None = None,
+    event_sink: Callable[[str, dict[str, object]], None] | None = None,
 ) -> tuple[ResearchToolset, FakeBackend, FakeReader]:
     backend = FakeBackend(
         results
@@ -76,6 +78,7 @@ def make_toolset(
         max_document_reads=max_document_reads,
         global_budget=global_budget,
         case_search_state=case_search_state,
+        event_sink=event_sink,
     )
     return toolset, backend, reader
 
@@ -92,6 +95,24 @@ async def _test_first_search_is_canonicalized() -> None:
     assert len(results) == 10
     assert backend.search_calls == [ORIGINAL_QUESTION]
     assert toolset.usage.searches == 1
+
+
+def test_blocked_search_records_its_reason() -> None:
+    async def run() -> list[tuple[str, dict[str, object]]]:
+        events: list[tuple[str, dict[str, object]]] = []
+        toolset, _backend, _reader = make_toolset(
+            event_sink=lambda kind, details: events.append((kind, details))
+        )
+        await toolset.search(ORIGINAL_QUESTION)
+        with pytest.raises(ToolError):
+            await toolset.search("another clue")
+        return events
+
+    events = asyncio.run(run())
+    assert (
+        "search_blocked",
+        {"query": "another clue", "code": "document_read_required"},
+    ) in events
 
 
 def test_one_search_can_read_any_of_all_ten_returned_documents() -> None:
@@ -473,16 +494,21 @@ def test_one_result_set_can_be_dismissed_before_a_followup_search() -> None:
     assert dismissal["dismissed"] is True
 
 
-def test_two_consecutive_result_sets_cannot_be_dismissed() -> None:
-    async def run() -> None:
-        toolset, _backend, _reader = make_toolset(max_searches=3)
+def test_multiple_irrelevant_result_sets_can_be_dismissed_within_budget() -> None:
+    async def run() -> list[str]:
+        toolset, backend, _reader = make_toolset(max_searches=3)
         await toolset.search(ORIGINAL_QUESTION)
         await toolset.dismiss_search_results("The results are unrelated.")
         await toolset.search("a different clue")
-        with pytest.raises(ToolError, match="read a returned document"):
-            await toolset.dismiss_search_results("These also look unrelated.")
+        await toolset.dismiss_search_results("These also look unrelated.")
+        await toolset.search("a final clue")
+        return backend.search_calls
 
-    asyncio.run(run())
+    assert asyncio.run(run()) == [
+        ORIGINAL_QUESTION,
+        "a different clue",
+        "a final clue",
+    ]
 
 
 def test_document_read_resets_consecutive_dismissal_limit() -> None:

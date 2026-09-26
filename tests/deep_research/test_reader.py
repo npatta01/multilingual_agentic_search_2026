@@ -33,6 +33,7 @@ class FakeProvider:
         self.select_calls: list[str] = []
         self.write_calls: list[tuple[dict[str, object], ...]] = []
         self.invalid_excerpt = False
+        self.duplicate_excerpt = False
 
     def select_excerpts(
         self, *, question: str, source: str, prompt: str
@@ -44,6 +45,8 @@ class FakeProvider:
             excerpts.append({"text": "not in the source"})
         if "1847" in source:
             excerpts.append({"text": "The catalog appeared in 1847."})
+            if self.duplicate_excerpt:
+                excerpts.append({"text": "The catalog appeared in 1847."})
         if "1851" in source:
             excerpts.append({"text": "It was printed in York and revised in 1851."})
         if "date" in source and not excerpts:
@@ -144,6 +147,22 @@ def test_invalid_exact_excerpt_is_discarded_without_losing_valid_sibling() -> No
     assert result.findings[0].excerpts[0].text == "The catalog appeared in 1847."
     assert result.rejected_excerpt_count == 1
     assert result.coverage.reason == "invalid_selector_output"
+
+
+def test_duplicate_valid_excerpt_is_deduplicated_and_cacheable() -> None:
+    provider = FakeProvider()
+    provider.duplicate_excerpt = True
+    reader = make_reader({"doc-7": FULL_DOCUMENT}, provider)
+
+    first = reader.read("doc-7", "Which year was the catalog published?")
+    second = reader.read("doc-7", "Which year was the catalog published?")
+
+    assert first.status == "complete"
+    assert first.rejected_excerpt_count == 0
+    assert [
+        excerpt.text for excerpt in first.findings[0].excerpts
+    ].count("The catalog appeared in 1847.") == 1
+    assert second.cache_hit is True
 
 
 def test_all_invalid_excerpts_report_partial_instead_of_no_evidence() -> None:

@@ -118,6 +118,19 @@ def test_luna_spike_config_pins_requested_models_and_reasoning() -> None:
         "high",
     )
     assert all(
+        role.max_output_tokens == 65_536
+        for role in (
+            config.models.reader,
+            config.models.researcher,
+            config.models.lead,
+            config.models.finalizer,
+        )
+    )
+    assert config.global_budget.max_researcher_assignments == 10
+    assert config.researcher.max_model_turns == 64
+    assert config.researcher.max_searches == 12
+    assert config.researcher.max_document_reads == 30
+    assert all(
         role.reasoning != "xhigh"
         for role in (
             config.models.reader,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ class FinalAnswer(BaseModel):
     explanation: str
     cited_document_ids: list[str] = Field(default_factory=list)
     answer_language: Literal["en"]
+    support_status: Literal["supported", "best_effort_hypothesis"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +66,29 @@ class Runtime:
     finalizer_prompt: str
     toolset_factory: Callable[[TrajectoryRecorder], Toolset]
     artifact_directory: Path | None = None
+    git_revision: str | None = None
+    reader_select_prompt: str = ""
+    reader_write_prompt: str = ""
+
+
+def _run_identity(
+    *,
+    config_json: str,
+    prompts: dict[str, str],
+    git_revision: str | None,
+) -> dict[str, object]:
+    """Return stable identities for every local input that affects a run."""
+
+    def digest(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    return {
+        "git_revision": git_revision,
+        "config_sha256": digest(config_json),
+        "prompt_sha256": {
+            name: digest(prompt) for name, prompt in sorted(prompts.items())
+        },
+    }
 
 
 def _result_message(result: dict[str, Any]) -> AIMessage | None:
@@ -204,11 +229,15 @@ async def _finalize(
             lambda: finalizer.ainvoke(messages, config=invoke_config)
         )
         answer = FinalAnswer.model_validate(output)
-        valid_citations = [
-            document_id
-            for document_id in answer.cited_document_ids
-            if document_id in allowed_documents
-        ]
+        valid_citations = (
+            [
+                document_id
+                for document_id in answer.cited_document_ids
+                if document_id in allowed_documents
+            ]
+            if answer.support_status == "supported"
+            else []
+        )
         if answer.exact_answer.strip() and answer.explanation.strip():
             validated = answer.model_copy(
                 update={"cited_document_ids": valid_citations}
@@ -245,6 +274,7 @@ async def _finalize(
             # Never turn every document read into an implied citation.
             cited_document_ids=[],
             answer_language="en",
+            support_status="best_effort_hypothesis",
         ),
         True,
     )
@@ -440,6 +470,17 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
                     "finalizer": runtime.config.models.finalizer.model,
                 },
                 "config": json.loads(runtime.config.model_dump_json(by_alias=True)),
+                "run_identity": _run_identity(
+                    config_json=runtime.config.model_dump_json(by_alias=True),
+                    prompts={
+                        "lead": runtime.lead_prompt,
+                        "researcher": runtime.researcher_prompt,
+                        "reader_select": runtime.reader_select_prompt,
+                        "reader_write": runtime.reader_write_prompt,
+                        "finalizer": runtime.finalizer_prompt,
+                    },
+                    git_revision=runtime.git_revision,
+                ),
                 "finalizer_fallback_used": fallback_used,
                 "terminal_reason": terminal_reason,
             },

@@ -292,7 +292,6 @@ class ResearchToolset:
         self._attempted_documents: list[str] = []
         self._observed_findings: list[dict[str, object]] = []
         self._read_required = False
-        self._consecutive_dismissals = 0
 
     async def search(self, query: str) -> list[dict[str, object]]:
         """Run one search and authorize every returned document ID for reads."""
@@ -308,6 +307,11 @@ class ResearchToolset:
                 bool(self._pending_document_ids)
                 and self._pending_document_ids <= self._failed_pending_document_ids
             )
+            if self._event_sink is not None:
+                self._event_sink(
+                    "search_blocked",
+                    {"query": query, "code": "document_read_required"},
+                )
             raise ToolError(
                 (
                     "document reads are exhausted; finish with a partial report"
@@ -404,7 +408,6 @@ class ResearchToolset:
                 and self._read_succeeded(cached)
             ):
                 self._read_required = False
-                self._consecutive_dismissals = 0
             if self._event_sink is not None:
                 self._event_sink(
                     "document_read_cache_hit",
@@ -430,7 +433,6 @@ class ResearchToolset:
                 self._failed_pending_document_ids.add(document_id)
             if document_id in self._pending_document_ids and succeeded:
                 self._read_required = False
-                self._consecutive_dismissals = 0
             if self._read_cacheable(payload):
                 self._case_search_state.store_read(
                     document_id, focused_question, payload
@@ -469,7 +471,7 @@ class ResearchToolset:
             ) from exc
 
     async def dismiss_search_results(self, reason: str) -> dict[str, object]:
-        """Allow one evidence-based dismissal before a document read is required."""
+        """Dismiss an irrelevant result set so the researcher can search again."""
 
         if not isinstance(reason, str) or not reason.strip():
             raise ToolError(
@@ -483,13 +485,6 @@ class ResearchToolset:
                 code="invalid_argument",
                 retryable=True,
             )
-        if self._consecutive_dismissals >= 1:
-            raise ToolError(
-                "read a returned document or finish with a partial report",
-                code="document_read_required",
-                retryable=False,
-            )
-        self._consecutive_dismissals += 1
         self._read_required = False
         if self._event_sink is not None:
             self._event_sink(

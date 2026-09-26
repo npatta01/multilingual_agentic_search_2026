@@ -339,8 +339,10 @@ class IsolatedDocumentReader:
                         rejected += 1
                         continue
                     start = source.find(text)
-                    if start < 0 or text in seen_text:
+                    if start < 0:
                         rejected += 1
+                        continue
+                    if text in seen_text:
                         continue
                     seen_text.add(text)
                     resolved.append(ReaderExcerpt(text, start, start + len(text)))
