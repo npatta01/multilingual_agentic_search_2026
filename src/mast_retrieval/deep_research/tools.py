@@ -77,7 +77,7 @@ class CaseSearchState:
     """Shared retrieval memory for every researcher in one benchmark case."""
 
     original_question: str
-    first_search_succeeded: bool = False
+    first_search_dispatched: bool = False
     search_cache: dict[str, tuple[dict[str, object], ...]] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -92,20 +92,16 @@ class CaseSearchState:
     def query_for_dispatch(self, query: str) -> str:
         """Return the query the backend must execute.
 
-        Before any search succeeds, the host—not the model—guarantees that the
-        original source-language question is sent unchanged.  This avoids
-        rejecting visually identical Unicode text and remains safe when two
-        researchers begin concurrently.
+        The first backend request uses the original source-language question
+        unchanged. Later attempts may use focused queries even when that
+        initial request failed.
         """
 
         with self._lock:
-            if not self.first_search_succeeded:
+            if not self.first_search_dispatched:
+                self.first_search_dispatched = True
                 return self.original_question
             return query
-
-    def mark_success(self) -> None:
-        with self._lock:
-            self.first_search_succeeded = True
 
     @staticmethod
     def _key(text: str) -> str:
@@ -172,6 +168,27 @@ async def _call_in_worker(function: Any, *args: Any) -> Any:
     if inspect.isawaitable(result):
         return await result
     return result
+
+
+async def _finish_started_call(awaitable: Any) -> tuple[Any, bool]:
+    """Do not abandon a provider call that has already started on cancellation."""
+
+    task = asyncio.create_task(awaitable)
+    cancelled = False
+    try:
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled = True
+                current = asyncio.current_task()
+                if current is not None:
+                    current.uncancel()
+        return task.result(), cancelled
+    except BaseException:
+        if not task.done():
+            task.cancel()
+        raise
 
 
 def _compact_reader_result(result: object) -> object:
@@ -281,7 +298,11 @@ class ResearchToolset:
         """Run one search and authorize every returned document ID for reads."""
 
         if not isinstance(query, str) or not query.strip():
-            raise ToolError("search query must be non-empty text")
+            raise ToolError(
+                "search query must be non-empty text",
+                code="invalid_argument",
+                retryable=True,
+            )
         if self._read_required:
             terminal = self._read_budget_exhausted() or (
                 bool(self._pending_document_ids)
@@ -341,7 +362,6 @@ class ResearchToolset:
         self._failed_pending_document_ids.clear()
         self._read_required = bool(results)
         self._case_search_state.store_search(query, results)
-        self._case_search_state.mark_success()
         if self._event_sink is not None:
             self._event_sink(
                 "search_result",
@@ -357,11 +377,23 @@ class ResearchToolset:
         """Return compact findings for an ID returned by this researcher."""
 
         if not isinstance(document_id, str) or not document_id.strip():
-            raise ToolError("document_id must be non-empty text")
+            raise ToolError(
+                "document_id must be non-empty text",
+                code="invalid_argument",
+                retryable=True,
+            )
         if document_id not in self._authorized_document_ids:
-            raise ToolError("document was not returned by search")
+            raise ToolError(
+                "document was not returned by search",
+                code="invalid_argument",
+                retryable=True,
+            )
         if not isinstance(focused_question, str) or not focused_question.strip():
-            raise ToolError("focused_question must be non-empty text")
+            raise ToolError(
+                "focused_question must be non-empty text",
+                code="invalid_argument",
+                retryable=True,
+            )
 
         self._attempted_documents.append(document_id)
         cached = self._case_search_state.cached_read(document_id, focused_question)
@@ -386,12 +418,12 @@ class ResearchToolset:
         self._reserve("document read")
         try:
             async_read = getattr(self.reader, "read_async", None)
-            if callable(async_read):
-                result = await async_read(document_id, focused_question)
-            else:
-                result = await _call_in_worker(
-                    self.reader.read, document_id, focused_question
-                )
+            pending_read = (
+                async_read(document_id, focused_question)
+                if callable(async_read)
+                else _call_in_worker(self.reader.read, document_id, focused_question)
+            )
+            result, cancelled = await _finish_started_call(pending_read)
             payload = _compact_reader_result(result)
             succeeded = self._read_succeeded(payload)
             if not succeeded and document_id in self._pending_document_ids:
@@ -414,6 +446,8 @@ class ResearchToolset:
                         "result": payload,
                     },
                 )
+            if cancelled:
+                raise asyncio.CancelledError
             return payload
         except ToolError:
             if document_id in self._pending_document_ids:
@@ -438,9 +472,17 @@ class ResearchToolset:
         """Allow one evidence-based dismissal before a document read is required."""
 
         if not isinstance(reason, str) or not reason.strip():
-            raise ToolError("dismissal reason must be non-empty text")
+            raise ToolError(
+                "dismissal reason must be non-empty text",
+                code="invalid_argument",
+                retryable=True,
+            )
         if not self._read_required:
-            raise ToolError("there is no unread search result set to dismiss")
+            raise ToolError(
+                "there is no unread search result set to dismiss",
+                code="invalid_argument",
+                retryable=True,
+            )
         if self._consecutive_dismissals >= 1:
             raise ToolError(
                 "read a returned document or finish with a partial report",

@@ -20,6 +20,7 @@ from mast_retrieval.deep_research.config import DeepResearchConfig
 from mast_retrieval.deep_research.harness import (
     FocusedResearchReport,
     LeadResearchPacket,
+    ResearcherConclusion,
     ResearchFinding,
     Toolset,
     build_research_graph,
@@ -63,7 +64,7 @@ class Runtime:
     artifact_directory: Path | None = None
 
 
-def _result_text(result: dict[str, Any]) -> str:
+def _result_message(result: dict[str, Any]) -> AIMessage | None:
     messages = result.get("messages", [])
     if isinstance(messages, list) and messages:
         message = messages[-1]
@@ -74,8 +75,22 @@ def _result_text(result: dict[str, Any]) -> str:
         ):
             text = message.text.strip()
             if not text.startswith("Model call limits exceeded:"):
-                return text
-    return ""
+                return message
+    return None
+
+
+def _result_text(result: dict[str, Any]) -> str:
+    message = _result_message(result)
+    if message is None:
+        return ""
+    if message.response_metadata.get("finish_reason") in {"length", "content_filter"}:
+        return ""
+    return message.text.strip()
+
+
+def _result_context(result: dict[str, Any]) -> str:
+    message = _result_message(result)
+    return message.text.strip() if message is not None else ""
 
 
 def _result_brief(result: dict[str, Any]) -> str | None:
@@ -90,15 +105,25 @@ def _result_brief(result: dict[str, Any]) -> str | None:
 def _fallback_packet(
     *,
     lead_text: str,
+    lead_complete: bool,
     brief: str | None,
     reports: list[FocusedResearchReport],
 ) -> LeadResearchPacket:
     findings: list[ResearchFinding] = []
     open_needs: list[str] = []
     attempted: list[str] = []
-    proposed = _exact_answer_line(lead_text)
+    conclusions: list[ResearcherConclusion] = []
+    proposed = _exact_answer_line(lead_text) if lead_complete else ""
     seen: set[str] = set()
     for report in reports:
+        if report.proposed_answer:
+            conclusions.append(
+                ResearcherConclusion(
+                    objective=report.objective,
+                    conclusion=report.proposed_answer,
+                    partial=report.partial,
+                )
+            )
         open_needs.extend(report.remaining_gaps)
         attempted.extend(report.attempted_queries)
         for finding in report.findings:
@@ -108,8 +133,10 @@ def _fallback_packet(
                 findings.append(finding)
     return LeadResearchPacket(
         proposed_answer=proposed or "Unable to determine from the available research.",
+        lead_conclusion=lead_text or None,
         research_brief=brief,
         findings=findings,
+        researcher_conclusions=conclusions,
         open_needs=list(dict.fromkeys(open_needs)),
         uncertainty=(
             "This packet was rebuilt deterministically from validated "
@@ -131,10 +158,11 @@ def _build_lead_packet(
     lead_result: dict[str, Any],
     reports: list[FocusedResearchReport],
 ) -> LeadResearchPacket:
-    lead_text = _result_text(lead_result)
+    lead_text = _result_context(lead_result)
     brief = _result_brief(lead_result)
     return _fallback_packet(
         lead_text=lead_text,
+        lead_complete=bool(_result_text(lead_result)),
         brief=brief,
         reports=reports,
     )
@@ -170,16 +198,29 @@ async def _finalize(
         }
         output = await finalizer.ainvoke(messages, config=invoke_config)
         answer = FinalAnswer.model_validate(output)
-        citations_valid = set(answer.cited_document_ids) <= allowed_documents
+        valid_citations = [
+            document_id
+            for document_id in answer.cited_document_ids
+            if document_id in allowed_documents
+        ]
         if (
             answer.exact_answer.strip()
-            and citations_valid
             and _answer_is_english(answer.exact_answer)
             and _looks_english(answer.explanation)
         ):
-            return answer, False
-    except Exception:
-        pass
+            validated = answer.model_copy(
+                update={"cited_document_ids": valid_citations}
+            )
+            return validated, False
+    except Exception as exc:
+        for callback in callbacks:
+            record = getattr(callback, "record", None)
+            if callable(record):
+                record(
+                    "finalizer_validation_failure",
+                    role="finalizer",
+                    details={"error_type": type(exc).__name__},
+                )
     fallback = (
         packet.proposed_answer.strip() or "Unable to determine from the evidence."
     )
@@ -223,6 +264,7 @@ async def _recovery_packet(
 ) -> LeadResearchPacket:
     brief: str | None = None
     proposed = ""
+    lead_complete = False
     try:
         state = await graph.aget_state(graph_config)
         values = state.values if isinstance(state.values, dict) else {}
@@ -235,11 +277,13 @@ async def _recovery_packet(
         )
         if isinstance(candidate_brief, str) and candidate_brief.strip():
             brief = candidate_brief.strip()
-        proposed = _result_text(values) or proposed
+        proposed = _result_context(values) or proposed
+        lead_complete = bool(_result_text(values))
     except Exception:
         pass
     packet = _fallback_packet(
         lead_text=proposed,
+        lead_complete=lead_complete,
         brief=brief,
         reports=reports,
     )

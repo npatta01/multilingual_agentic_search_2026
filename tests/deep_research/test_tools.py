@@ -206,6 +206,67 @@ def test_only_first_successful_search_in_case_must_be_original() -> None:
     assert later_calls == ["focused follow-up after the original search"]
 
 
+def test_failed_first_search_does_not_force_original_query_again() -> None:
+    class FailingBackend(FakeBackend):
+        def search(self, query: str) -> list[dict[str, object]]:
+            self.search_calls.append(query)
+            if len(self.search_calls) == 1:
+                raise RuntimeError("rejected")
+            return list(self.results)
+
+    async def run() -> list[str]:
+        shared = CaseSearchState(ORIGINAL_QUESTION)
+        backend = FailingBackend([{"docid": "doc-1", "text": "snippet"}], [])
+        toolset = ResearchToolset(
+            backend,
+            FakeReader(),
+            original_question=ORIGINAL_QUESTION,
+            case_search_state=shared,
+        )
+        with pytest.raises(ToolError, match="search failed"):
+            await toolset.search("ignored rewrite")
+        await toolset.search("focused recovery query")
+        return backend.search_calls
+
+    assert asyncio.run(run()) == [ORIGINAL_QUESTION, "focused recovery query"]
+
+
+def test_cancelled_read_settles_and_preserves_findings() -> None:
+    class DelayedReader:
+        def __init__(self) -> None:
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def read_async(
+            self, document_id: str, focused_question: str
+        ) -> CompactRead:
+            del focused_question
+            self.started.set()
+            await self.release.wait()
+            return CompactRead(document_id)
+
+    async def run() -> dict[str, object]:
+        backend = FakeBackend([{"docid": "doc-1", "text": "snippet"}], [])
+        reader = DelayedReader()
+        toolset = ResearchToolset(
+            backend,
+            reader,
+            original_question=ORIGINAL_QUESTION,
+        )
+        await toolset.search(ORIGINAL_QUESTION)
+        task = asyncio.create_task(toolset.read_document("doc-1", "verify"))
+        await reader.started.wait()
+        task.cancel()
+        task.cancel()
+        reader.release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return toolset.fallback_report("verify")
+
+    report = asyncio.run(run())
+    assert report["findings"]
+
+
 def test_exact_search_is_dispatched_once_across_researchers() -> None:
     async def run() -> tuple[list[str], list[str], int]:
         shared = CaseSearchState(ORIGINAL_QUESTION)

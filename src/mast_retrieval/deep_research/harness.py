@@ -53,10 +53,18 @@ class FocusedResearchReport(StrictPacket):
     partial: bool = False
 
 
+class ResearcherConclusion(StrictPacket):
+    objective: str
+    conclusion: str
+    partial: bool
+
+
 class LeadResearchPacket(StrictPacket):
     proposed_answer: str
+    lead_conclusion: str | None = None
     research_brief: str | None = None
     findings: list[ResearchFinding] = Field(default_factory=list)
+    researcher_conclusions: list[ResearcherConclusion] = Field(default_factory=list)
     open_needs: list[str] = Field(default_factory=list)
     uncertainty: str | None = None
     attempted_paths: list[str] = Field(default_factory=list)
@@ -158,11 +166,18 @@ def _researcher_conclusion(messages: object) -> tuple[str | None, bool]:
     if text is None:
         return None, False
     lines = text.splitlines()
-    status = lines[0].strip().casefold()
+    status = lines[0].strip().strip("*_`").strip().casefold()
     if status not in {"status: complete", "status: partial"}:
         return text, False
     conclusion = "\n".join(lines[1:]).strip()
-    return conclusion or None, status == "status: complete"
+    finish_reason = None
+    if isinstance(messages, list) and isinstance(messages[-1], AIMessage):
+        finish_reason = messages[-1].response_metadata.get("finish_reason")
+    complete = status == "status: complete" and finish_reason not in {
+        "length",
+        "content_filter",
+    }
+    return conclusion or None, complete
 
 
 def _researcher_runnable(
@@ -255,9 +270,18 @@ def _researcher_runnable(
                     {"messages": state["messages"]},
                     {"recursion_limit": config.researcher.max_model_turns * 8 + 4},
                 )
+        except asyncio.CancelledError:
+            details = toolset.fallback_report(objective)
+            details["remaining_gaps"] = [
+                *cast(list[str], details.get("remaining_gaps", [])),
+                "focused research was cancelled after in-flight work settled",
+            ]
+            structured = FocusedResearchReport.model_validate(details)
+            if event_sink is not None:
+                event_sink("researcher_cancelled", {})
+                event_sink("researcher_report", structured.model_dump())
+            raise
         except Exception as exc:
-            if "case model-" in str(exc) and "budget exhausted" in str(exc):
-                raise
             details = toolset.fallback_report(objective)
             details["remaining_gaps"] = [
                 *cast(list[str], details.get("remaining_gaps", [])),
@@ -267,6 +291,8 @@ def _researcher_runnable(
             if event_sink is not None:
                 event_sink("researcher_failure", {"error_type": type(exc).__name__})
                 event_sink("researcher_report", structured.model_dump())
+            if "case model-" in str(exc) and "budget exhausted" in str(exc):
+                raise
             return {
                 "messages": [AIMessage(content=structured.model_dump_json())],
                 "structured_response": structured,
@@ -275,12 +301,11 @@ def _researcher_runnable(
         conclusion, completed = _researcher_conclusion(result.get("messages"))
         if conclusion:
             details["proposed_answer"] = conclusion
-            details["remaining_gaps"] = (
-                []
-                if completed
-                else ["The focused objective remains unresolved; see the report."]
-            )
-            details["partial"] = not completed
+            grounded_completion = completed and bool(details.get("findings"))
+            details["remaining_gaps"] = [] if grounded_completion else [
+                f"{objective}: {conclusion}"
+            ]
+            details["partial"] = not grounded_completion
         structured = FocusedResearchReport.model_validate(details)
         result["structured_response"] = structured
         messages = result.get("messages")
@@ -374,6 +399,7 @@ __all__ = [
     "LeadResearchPacket",
     "OneToolCallPerTurnMiddleware",
     "ResearchFinding",
+    "ResearcherConclusion",
     "ToolsetFactory",
     "build_research_graph",
 ]

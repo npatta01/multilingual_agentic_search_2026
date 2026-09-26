@@ -109,6 +109,10 @@ def _runtime_for_case(
                 reader_model,
                 callbacks=[recorder],
                 model_identity=reader_role.model,
+                model_settings={
+                    "reasoning": reader_role.reasoning,
+                    "max_output_tokens": reader_role.max_output_tokens,
+                },
             )
             reader = IsolatedDocumentReader(
                 adapter,
@@ -161,7 +165,7 @@ async def _run(args: argparse.Namespace) -> int:
     if not openrouter_key:
         raise ValueError("OPENROUTER_API_KEY is required")
     retrieval_url = args.retrieval_url or os.environ.get(
-        "MAST_RETRIEVAL_BASE_URL", config.runtime.retrieval_base_url
+        "MAST_RETRIEVAL_ENDPOINT_BASE", config.runtime.retrieval_base_url
     )
     retrieval_key = os.environ.get("MAST_RETRIEVAL_API_KEY") or os.environ.get(
         "RUNPOD_API_KEY"

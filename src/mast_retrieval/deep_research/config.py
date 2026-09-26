@@ -33,9 +33,7 @@ class ModelsConfig(StrictModel):
 
 class GlobalBudget(StrictModel):
     max_researcher_assignments: PositiveInt
-    default_researchers_per_round: PositiveInt
     max_parallel_researchers: PositiveInt
-    max_researchers_per_round: PositiveInt
     max_searches: PositiveInt
     max_document_reads: PositiveInt
     max_model_calls: PositiveInt
@@ -48,7 +46,6 @@ class ResearcherBudget(StrictModel):
     max_model_turns: PositiveInt
     max_searches: PositiveInt
     max_document_reads: PositiveInt
-    max_agent_cost_usd: PositiveFloat
     compaction_trigger_tokens: PositiveInt
     compaction_keep_messages: PositiveInt
     tool_context_trigger_tokens: PositiveInt
@@ -56,10 +53,7 @@ class ResearcherBudget(StrictModel):
 
 
 class ReaderConfig(StrictModel):
-    reasoning: str = "medium"
     max_parallel_reads: PositiveInt
-    max_output_tokens: PositiveInt
-    max_cost_usd_per_read: PositiveFloat
     overflow_window_tokens: PositiveInt
     overflow_window_overlap_tokens: PositiveInt
 
@@ -80,13 +74,10 @@ class PromptConfig(StrictModel):
 
 class TracingConfig(StrictModel):
     enabled: bool
-    artifact_directory: Path
 
 
 class RuntimeConfig(StrictModel):
     retrieval_base_url: str
-    search_path: str
-    document_path: str
     openrouter_base_url: str
     retrieval_timeout_seconds: PositiveFloat
     provider_timeout_seconds: PositiveFloat
@@ -112,16 +103,6 @@ class DeepResearchConfig(StrictModel):
             )
         if researcher.max_searches > global_budget.max_searches:
             raise ValueError("researcher search budget exceeds global searches")
-        if (
-            global_budget.default_researchers_per_round
-            > global_budget.max_researchers_per_round
-        ):
-            raise ValueError("default researchers exceed per-round limit")
-        if (
-            global_budget.max_parallel_researchers
-            > global_budget.max_researchers_per_round
-        ):
-            raise ValueError("parallel researchers exceed per-round limit")
         if global_budget.reserve_finalizer_calls >= global_budget.max_model_calls:
             raise ValueError("finalizer call reserve leaves no research capacity")
         if global_budget.reserve_finalizer_cost_usd >= global_budget.max_model_cost_usd:

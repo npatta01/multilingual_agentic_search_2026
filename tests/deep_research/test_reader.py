@@ -1,4 +1,6 @@
+import time
 from dataclasses import dataclass
+from threading import Lock
 
 from mast_retrieval.deep_research.config import ReaderConfig
 from mast_retrieval.deep_research.reader import IsolatedDocumentReader
@@ -10,10 +12,7 @@ FULL_DOCUMENT = (
 
 def reader_config(*, window_tokens: int = 48, overlap_tokens: int = 4) -> ReaderConfig:
     return ReaderConfig(
-        reasoning="medium",
         max_parallel_reads=4,
-        max_output_tokens=1024,
-        max_cost_usd_per_read=0.5,
         overflow_window_tokens=window_tokens,
         overflow_window_overlap_tokens=overlap_tokens,
     )
@@ -92,6 +91,45 @@ def test_read_returns_source_close_findings_without_raw_document() -> None:
     assert FULL_DOCUMENT not in repr(result.model_visible_payload())
     assert FULL_DOCUMENT in provider.select_calls[0]
     assert FULL_DOCUMENT not in repr(provider.write_calls[0])
+
+
+def test_selector_failure_settles_all_started_window_calls() -> None:
+    class SettlingProvider(FakeProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lock = Lock()
+            self.started = 0
+            self.finished = 0
+
+        def select_excerpts(
+            self, *, question: str, source: str, prompt: str
+        ) -> dict[str, object]:
+            del question, source, prompt
+            with self.lock:
+                self.started += 1
+                call_number = self.started
+            try:
+                if call_number == 1:
+                    raise RuntimeError("selector failed")
+                time.sleep(0.02)
+                return {"groups": []}
+            finally:
+                with self.lock:
+                    self.finished += 1
+
+    provider = SettlingProvider()
+    reader = make_reader(
+        {"doc-7": "x" * 200},
+        provider,
+        config=reader_config(window_tokens=8, overlap_tokens=1),
+        max_windows=4,
+    )
+
+    result = reader.read("doc-7", "Find the fact")
+
+    assert result.status == "failed"
+    assert result.provider_calls == 4
+    assert provider.started == provider.finished == 4
 
 
 def test_invalid_exact_excerpt_is_discarded_without_losing_valid_sibling() -> None:

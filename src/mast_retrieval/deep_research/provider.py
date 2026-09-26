@@ -57,7 +57,7 @@ def build_openrouter_model(
         api_key=SecretStr(api_key),
         base_url=runtime.openrouter_base_url,
         timeout=runtime.provider_timeout_seconds,
-        max_retries=2,
+        max_retries=0,
         max_completion_tokens=role.max_output_tokens,
         use_responses_api=False,
         extra_body={
@@ -81,10 +81,12 @@ class StructuredReaderProvider:
         *,
         callbacks: list[BaseCallbackHandler] | None = None,
         model_identity: str = "configured-reader",
+        model_settings: dict[str, object] | None = None,
     ) -> None:
         self.model_client = model
         self.callbacks = callbacks or []
         self.model = model_identity
+        self.model_settings = dict(model_settings or {})
         self.revision = "deep-reader-v1"
 
     def _config(self, role: str) -> RunnableConfig:

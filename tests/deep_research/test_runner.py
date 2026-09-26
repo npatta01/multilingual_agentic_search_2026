@@ -104,6 +104,39 @@ def test_invalid_finalizer_preserves_lead_answer_without_retry() -> None:
     assert calls == 1
 
 
+def test_finalizer_drops_unknown_citation_without_losing_valid_answer() -> None:
+    async def run() -> tuple[FinalAnswer, bool]:
+        model = FakeStructuredModel(
+            [
+                {
+                    "exact_answer": "1847",
+                    "explanation": "The supported document states the date.",
+                    "cited_document_ids": ["doc-7", "unknown"],
+                    "answer_language": "en",
+                }
+            ]
+        )
+        return await _finalize(
+            question="When?",
+            packet=LeadResearchPacket(
+                proposed_answer="1847",
+                findings=[
+                    ResearchFinding(
+                        statement="Published in 1847", document_ids=["doc-7"]
+                    )
+                ],
+            ),
+            model=cast(BaseChatModel, model),
+            prompt="Answer.",
+            callbacks=[],
+        )
+
+    answer, fallback = asyncio.run(run())
+    assert answer.exact_answer == "1847"
+    assert answer.cited_document_ids == ["doc-7"]
+    assert fallback is False
+
+
 def test_lead_packet_is_built_deterministically_from_compact_reports() -> None:
     packet = _build_lead_packet(
         {
@@ -128,6 +161,7 @@ def test_lead_packet_is_built_deterministically_from_compact_reports() -> None:
     )
     assert packet.proposed_answer == "Award A"
     assert packet.findings[0].document_ids == ["doc-7"]
+    assert packet.researcher_conclusions[0].conclusion == "Award A"
     assert packet.attempted_paths == ["award paper funding"]
     assert packet.research_brief == "Resolved from doc-7."
 
@@ -212,6 +246,22 @@ def test_result_text_rejects_model_limit_control_message() -> None:
         ]
     }
     assert _result_text(result) == ""
+
+
+def test_truncated_lead_is_context_but_not_exact_answer() -> None:
+    result = {
+        "messages": [
+            AIMessage(
+                content="Answer: Award A\nThe evidence is incomplete because",
+                response_metadata={"finish_reason": "length"},
+            )
+        ]
+    }
+
+    packet = _build_lead_packet(result, [])
+    assert _result_text(result) == ""
+    assert packet.proposed_answer == "Unable to determine from the available research."
+    assert packet.lead_conclusion == result["messages"][0].text
 
 
 def test_trace_artifact_contains_metadata_but_not_payloads(tmp_path: Path) -> None:

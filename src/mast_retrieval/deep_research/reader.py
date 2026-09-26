@@ -148,12 +148,11 @@ class IsolatedDocumentReader:
         windows = self._windows(source)
         covered = tuple((window.start, window.end) for window in windows)
         partial = len(windows) < len(self._all_windows(source))
-        selection_calls = 0
+        selection_calls = len(windows)
         try:
             selections = await self._select_windows(
                 document_id, focused_question, windows
             )
-            selection_calls = len(selections)
         except Exception:
             return self._failed(
                 document_id,
@@ -255,6 +254,7 @@ class IsolatedDocumentReader:
                 f"{type(self.provider).__module__}.{type(self.provider).__qualname__}"
             ),
             "model": getattr(self.provider, "model", None),
+            "settings": getattr(self.provider, "model_settings", None),
             "revision": getattr(self.provider, "revision", None),
         }
         payload = {
@@ -272,7 +272,6 @@ class IsolatedDocumentReader:
             "reader_settings": {
                 "window_tokens": self.config.overflow_window_tokens,
                 "overlap_tokens": self.config.overflow_window_overlap_tokens,
-                "max_output_tokens": self.config.max_output_tokens,
             },
         }
         return hashlib.sha256(
@@ -314,7 +313,14 @@ class IsolatedDocumentReader:
                 )
 
         del document_id
-        return list(await asyncio.gather(*(select(window) for window in windows)))
+        settled = await asyncio.gather(
+            *(select(window) for window in windows),
+            return_exceptions=True,
+        )
+        errors = [result for result in settled if isinstance(result, BaseException)]
+        if errors:
+            raise errors[0]
+        return list(settled)
 
     def _resolve_groups(
         self, document_id: str, source: str, selections: list[object]

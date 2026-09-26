@@ -35,9 +35,7 @@ models:
 
 research:
   max_researcher_assignments: 10
-  default_researchers_per_round: 1
   max_parallel_researchers: 2
-  max_researchers_per_round: 4
   max_searches: 120
   max_document_reads: {global_reads}
   max_model_calls: 600
@@ -49,17 +47,13 @@ researcher:
   max_model_turns: 32
   max_searches: 12
   max_document_reads: {researcher_reads}
-  max_agent_cost_usd: 1.5
   compaction_trigger_tokens: 40000
   compaction_keep_messages: 8
   tool_context_trigger_tokens: 48000
   tool_context_keep_results: 2
 
 reader:
-  reasoning: medium
   max_parallel_reads: 4
-  max_output_tokens: 65536
-  max_cost_usd_per_read: 0.5
   overflow_window_tokens: 48000
   overflow_window_overlap_tokens: 2048
 
@@ -72,12 +66,9 @@ prompts:
 
 tracing:
   enabled: true
-  artifact_directory: artifacts/private/deep-research
 
 runtime:
   retrieval_base_url: http://127.0.0.1:8000
-  search_path: /search
-  document_path: /documents/{{document_id}}
   openrouter_base_url: https://openrouter.ai/api/v1
   retrieval_timeout_seconds: 30.0
   provider_timeout_seconds: 180.0

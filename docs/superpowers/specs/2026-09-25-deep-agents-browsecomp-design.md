@@ -165,9 +165,7 @@ models:
 
 research:
   max_researcher_assignments: 10
-  default_researchers_per_round: 1
   max_parallel_researchers: 2
-  max_researchers_per_round: 4
   max_searches: 120
   max_document_reads: 200
   max_model_calls: 600
@@ -179,13 +177,9 @@ researcher:
   max_model_turns: 32
   max_searches: 12
   max_document_reads: 30
-  max_agent_cost_usd: 1.50
 
 reader:
-  reasoning: medium
   max_parallel_reads: 4
-  max_output_tokens: 65536
-  max_cost_usd_per_read: 0.50
   overflow_window_tokens: 48000
   overflow_window_overlap_tokens: 2048
 ```

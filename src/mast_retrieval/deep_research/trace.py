@@ -160,6 +160,16 @@ class TrajectoryRecorder(BaseCallbackHandler):
         if reported_cost is not None:
             with self._lock:
                 self._reported_cost_usd += reported_cost
+        finish_reason = None
+        for generation_group in response.generations:
+            for generation in generation_group:
+                message = getattr(generation, "message", None)
+                metadata = getattr(message, "response_metadata", {})
+                if isinstance(metadata, dict) and metadata.get("finish_reason"):
+                    finish_reason = str(metadata["finish_reason"])
+                    break
+            if finish_reason is not None:
+                break
         self._append(
             "model_end",
             run_id=run_id,
@@ -175,6 +185,10 @@ class TrajectoryRecorder(BaseCallbackHandler):
                 details.get("cached_tokens", details.get("cache_read"))
             ),
             reported_cost_usd=reported_cost,
+            details={
+                "finish_reason": finish_reason,
+                "cost_reported": reported_cost is not None,
+            },
         )
 
     def on_llm_error(
