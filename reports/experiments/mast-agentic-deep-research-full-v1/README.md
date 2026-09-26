@@ -6,23 +6,10 @@
   and the precise reproduction boundary.
 - `metrics.json`: machine-readable aggregate selected-run and archived-attempt
   measurements.
-- `selected-run-metrics.jsonl`: one sanitized row for each of the 1,200 track
-  selections. Cross-track reuse intentionally appears twice and can be deduped
-  by `trace`.
 
-`selected-run-metrics.jsonl` was derived from the checksummed private release
-assets listed in `manifest.yaml`. Each row contains only:
-
-- track and case ID;
-- selected answer-stream and trajectory paths inside the private archive;
-- support and terminal status;
-- code revision;
-- elapsed time and event/model/search/read/error counts;
-- input, cached-input, output, and reasoning tokens;
-- provider-reported model cost.
-
-It contains no question text, document text, extracted evidence, prompts,
-provider response text, credential, or endpoint URL.
+Case-level metrics remain in the checksummed private release assets listed in
+`manifest.yaml`. Git retains only the aggregate measurements in `metrics.json`,
+consistent with the repository artifact boundary.
 
 Derivation rules:
 

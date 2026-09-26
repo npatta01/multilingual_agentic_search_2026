@@ -118,11 +118,9 @@ event streams lack a finalized trajectory and report $39.6493. Thus the
 archived provider-reported spend is $389.2240. This is not a provider invoice:
 missing cost metadata and work that produced no archived event remain possible.
 
-Sanitized per-selected-row metrics are retained in
-`selected-run-metrics.jsonl`. They include trace provenance, latency, tokens,
-reported cost, searches, reads, errors, terminal reason, and code revision,
-without questions, documents, prompts, responses, credentials, or endpoint
-URLs.
+Case-level metrics remain in the checksummed private trace release. Git retains
+only aggregate latency, token, cost, search, read, error, terminal-reason, and
+revision measurements in `metrics.json`.
 
 ## Selection and cross-track reuse
 
