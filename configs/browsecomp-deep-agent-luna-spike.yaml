@@ -16,10 +16,10 @@ researcher:
   max_model_turns: 64
   max_searches: 12
   max_document_reads: 30
-  compaction_trigger_tokens: 40000
-  compaction_keep_messages: 8
-  tool_context_trigger_tokens: 48000
-  tool_context_keep_results: 2
+  compaction_trigger_tokens: 160000
+  compaction_keep_messages: 16
+  tool_context_trigger_tokens: 100000
+  tool_context_keep_results: 4
 reader:
   max_parallel_reads: 4
   overflow_window_tokens: 48000

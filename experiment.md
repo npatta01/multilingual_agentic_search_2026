@@ -136,6 +136,16 @@ estimate. The final holdout remains unopened.
 
 ## Tried, learned, rejected, retained
 
+- The current-commit deep-research context canary retained a 160,000-token
+  compaction trigger, 16 recent messages, a 100,000-token tool-context trigger,
+  four recent tool results, and a 300-second provider timeout. On `cy-553`,
+  summarization fell from 52 calls to 8 while the correct answer and explicit
+  uncertainty survived six researcher handoffs. Runtime fell from 899.6 to
+  792.1 seconds; cost rose from $0.36384 to $0.54435 because the lead requested
+  more substantive verification. A 128,000 completion-token variant stalled
+  for more than six minutes and was rejected; retain 65,536. See the
+  [context-tuning canary](reports/experiments/2026-09-26-deep-research-context-tuning-canary.md).
+
 - The pinned BrowseComp-Plus search/read interface is live-validated against
   three multilingual cases. All used the untouched native question first and
   recovered the expected exact answer; one hard case required 16 searches and
