@@ -153,6 +153,18 @@ def _terminal_ai_text(messages: object) -> str | None:
     return text or None
 
 
+def _researcher_conclusion(messages: object) -> tuple[str | None, bool]:
+    text = _terminal_ai_text(messages)
+    if text is None:
+        return None, False
+    lines = text.splitlines()
+    status = lines[0].strip().casefold()
+    if status not in {"status: complete", "status: partial"}:
+        return text, False
+    conclusion = "\n".join(lines[1:]).strip()
+    return conclusion or None, status == "status: complete"
+
+
 def _researcher_runnable(
     *,
     original_question: str,
@@ -260,11 +272,15 @@ def _researcher_runnable(
                 "structured_response": structured,
             }
         details = toolset.fallback_report(objective)
-        conclusion = _terminal_ai_text(result.get("messages"))
+        conclusion, completed = _researcher_conclusion(result.get("messages"))
         if conclusion:
             details["proposed_answer"] = conclusion
-            details["remaining_gaps"] = []
-            details["partial"] = False
+            details["remaining_gaps"] = (
+                []
+                if completed
+                else ["The focused objective remains unresolved; see the report."]
+            )
+            details["partial"] = not completed
         structured = FocusedResearchReport.model_validate(details)
         result["structured_response"] = structured
         messages = result.get("messages")

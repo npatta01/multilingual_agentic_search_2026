@@ -123,7 +123,7 @@ def test_focused_researcher_uses_plain_completion_and_host_report(
 
     class FakeAgent:
         async def ainvoke(self, _state: object, _config: object) -> dict[str, object]:
-            return {"messages": [AIMessage(content="Award A")]}
+            return {"messages": [AIMessage(content="Status: complete\nAward A")]}
 
     def fake_create_agent(**kwargs: Any) -> FakeAgent:
         captured.update(kwargs)
@@ -150,6 +150,43 @@ def test_focused_researcher_uses_plain_completion_and_host_report(
     assert result["structured_response"].proposed_answer == "Award A"
     assert result["structured_response"].partial is False
     assert result["structured_response"].remaining_gaps == []
+
+
+def test_focused_researcher_preserves_explicit_partial_status(
+    monkeypatch: Any,
+) -> None:
+    class FakeAgent:
+        async def ainvoke(self, _state: object, _config: object) -> dict[str, object]:
+            return {
+                "messages": [
+                    AIMessage(
+                        content="Status: partial\nCandidate found; date unresolved."
+                    )
+                ]
+            }
+
+    monkeypatch.setattr(
+        "mast_retrieval.deep_research.harness.create_agent",
+        lambda **_kwargs: FakeAgent(),
+    )
+    config = load_deep_research_config(Path("configs/browsecomp-deep-agent.yaml"))
+    runnable = _researcher_runnable(
+        original_question="मूल प्रश्न",
+        config=config,
+        model=FakeListChatModel(responses=["unused"]),
+        prompt="Research.",
+        toolset_factory=FakeToolset,
+        semaphore=asyncio.Semaphore(1),
+        event_sink=None,
+    )
+    result = asyncio.run(
+        runnable.ainvoke({"messages": [HumanMessage(content="Find the award")]})
+    )
+
+    report = result["structured_response"]
+    assert report.partial is True
+    assert report.proposed_answer == "Candidate found; date unresolved."
+    assert report.remaining_gaps
 
 
 def test_focused_researcher_treats_turn_limit_as_partial(
