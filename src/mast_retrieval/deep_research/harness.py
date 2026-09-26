@@ -65,9 +65,13 @@ class LeadResearchPacket(StrictPacket):
 class Toolset(Protocol):
     async def search(self, query: str) -> object: ...
 
+    async def dismiss_search_results(self, reason: str) -> object: ...
+
     async def read_document(
         self, document_id: str, focused_question: str
     ) -> object: ...
+
+    def fallback_report(self, objective: str) -> dict[str, object]: ...
 
 
 ToolsetFactory = Callable[[], Toolset]
@@ -137,6 +141,18 @@ def _last_text(messages: list[BaseMessage]) -> str:
     raise ValueError("research assignment has no objective")
 
 
+def _terminal_ai_text(messages: object) -> str | None:
+    if not isinstance(messages, list) or not messages:
+        return None
+    message = messages[-1]
+    if not isinstance(message, AIMessage) or message.tool_calls:
+        return None
+    text = message.text.strip()
+    if text.startswith("Model call limits exceeded:"):
+        return None
+    return text or None
+
+
 def _researcher_runnable(
     *,
     original_question: str,
@@ -170,6 +186,15 @@ def _researcher_runnable(
                 focused_question,
             )
 
+        async def dismiss_search_results(reason: str) -> object:
+            """Dismiss one irrelevant result set with a concise reason."""
+
+            return await _safe_tool_call(
+                "dismiss_search_results",
+                toolset.dismiss_search_results,
+                reason,
+            )
+
         system_prompt = (
             f"{prompt}\n\nOriginal source-language question (the tool preserves it "
             "for the case's first search):\n"
@@ -177,9 +202,8 @@ def _researcher_runnable(
         )
         agent = create_agent(
             model=model,
-            tools=[search, read_document],
+            tools=[search, read_document, dismiss_search_results],
             system_prompt=system_prompt,
-            response_format=FocusedResearchReport,
             middleware=cast(
                 Any,
                 [
@@ -213,24 +237,44 @@ def _researcher_runnable(
             ),
             name="focused-researcher",
         )
-        async with semaphore:
-            result = await agent.ainvoke(
-                {"messages": state["messages"]},
-                {"recursion_limit": config.researcher.max_model_turns * 3},
-            )
-        structured = result.get("structured_response")
-        if not isinstance(structured, FocusedResearchReport):
-            fallback = getattr(toolset, "fallback_report", None)
-            if callable(fallback):
-                structured = FocusedResearchReport.model_validate(fallback(objective))
-                result["structured_response"] = structured
+        try:
+            async with semaphore:
+                result = await agent.ainvoke(
+                    {"messages": state["messages"]},
+                    {"recursion_limit": config.researcher.max_model_turns * 8 + 4},
+                )
+        except Exception as exc:
+            if "case model-" in str(exc) and "budget exhausted" in str(exc):
+                raise
+            details = toolset.fallback_report(objective)
+            details["remaining_gaps"] = [
+                *cast(list[str], details.get("remaining_gaps", [])),
+                f"focused research stopped after {type(exc).__name__}",
+            ]
+            structured = FocusedResearchReport.model_validate(details)
+            if event_sink is not None:
+                event_sink("researcher_failure", {"error_type": type(exc).__name__})
+                event_sink("researcher_report", structured.model_dump())
+            return {
+                "messages": [AIMessage(content=structured.model_dump_json())],
+                "structured_response": structured,
+            }
+        details = toolset.fallback_report(objective)
+        conclusion = _terminal_ai_text(result.get("messages"))
+        if conclusion:
+            details["proposed_answer"] = conclusion
+            details["remaining_gaps"] = []
+            details["partial"] = False
+        structured = FocusedResearchReport.model_validate(details)
+        result["structured_response"] = structured
+        messages = result.get("messages")
+        if isinstance(messages, list):
+            result["messages"] = [
+                *messages,
+                AIMessage(content=structured.model_dump_json()),
+            ]
         if event_sink is not None:
-            details = (
-                structured.model_dump()
-                if isinstance(structured, BaseModel)
-                else {"structured_response": structured}
-            )
-            event_sink("researcher_report", details)
+            event_sink("researcher_report", structured.model_dump())
         return result
 
     return RunnableLambda(invoke)
@@ -277,7 +321,9 @@ def build_research_graph(
     system_prompt = (
         f"{lead_prompt}\n\nOriginal question:\n{original_question}\n\n"
         "Use at most the configured research capacity. Begin with one assignment; "
-        "use concurrent assignments only for independent needs. Maintain "
+        "use concurrent assignments only for independent needs. Use at most "
+        f"{config.global_budget.max_researcher_assignments} focused researcher "
+        "assignments in total. Maintain "
         "/research/brief.md and remove resolved doubts from its open-needs section."
     )
     return create_deep_agent(
@@ -285,20 +331,18 @@ def build_research_graph(
         tools=[],
         system_prompt=system_prompt,
         subagents=[subagent],
-        response_format=LeadResearchPacket,
         middleware=cast(
             Any,
             [
                 ModelCallLimitMiddleware(
-                    run_limit=config.global_budget.max_delegation_rounds + 2,
+                    run_limit=(
+                        config.global_budget.max_researcher_assignments * 3
+                    ),
                     exit_behavior="end",
                 ),
                 ToolCallLimitMiddleware(
                     tool_name="task",
-                    run_limit=(
-                        config.global_budget.max_delegation_rounds
-                        * config.global_budget.max_researchers_per_round
-                    ),
+                    run_limit=config.global_budget.max_researcher_assignments,
                     exit_behavior="continue",
                 ),
             ],

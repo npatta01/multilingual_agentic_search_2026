@@ -164,7 +164,7 @@ models:
     reasoning: high
 
 research:
-  max_delegation_rounds: 20
+  max_researcher_assignments: 10
   default_researchers_per_round: 1
   max_parallel_researchers: 2
   max_researchers_per_round: 4

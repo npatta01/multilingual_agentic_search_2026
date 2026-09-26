@@ -32,7 +32,7 @@ class ModelsConfig(StrictModel):
 
 
 class GlobalBudget(StrictModel):
-    max_delegation_rounds: PositiveInt
+    max_researcher_assignments: PositiveInt
     default_researchers_per_round: PositiveInt
     max_parallel_researchers: PositiveInt
     max_researchers_per_round: PositiveInt

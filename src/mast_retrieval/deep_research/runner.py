@@ -18,7 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from mast_retrieval.deep_research.config import DeepResearchConfig
 from mast_retrieval.deep_research.harness import (
+    FocusedResearchReport,
     LeadResearchPacket,
+    ResearchFinding,
     Toolset,
     build_research_graph,
 )
@@ -61,11 +63,81 @@ class Runtime:
     artifact_directory: Path | None = None
 
 
-def _structured(result: dict[str, Any], expected: type[BaseModel]) -> BaseModel:
-    value = result.get("structured_response")
-    if isinstance(value, expected):
-        return value
-    return expected.model_validate(value)
+def _result_text(result: dict[str, Any]) -> str:
+    messages = result.get("messages", [])
+    if isinstance(messages, list) and messages:
+        message = messages[-1]
+        if (
+            isinstance(message, AIMessage)
+            and not message.tool_calls
+            and message.text.strip()
+        ):
+            text = message.text.strip()
+            if not text.startswith("Model call limits exceeded:"):
+                return text
+    return ""
+
+
+def _result_brief(result: dict[str, Any]) -> str | None:
+    files = result.get("files", {})
+    raw = files.get("/research/brief.md") if isinstance(files, dict) else None
+    content = (
+        raw.get("content") if isinstance(raw, dict) else getattr(raw, "content", None)
+    )
+    return content.strip() if isinstance(content, str) and content.strip() else None
+
+
+def _fallback_packet(
+    *,
+    lead_text: str,
+    brief: str | None,
+    reports: list[FocusedResearchReport],
+) -> LeadResearchPacket:
+    findings: list[ResearchFinding] = []
+    open_needs: list[str] = []
+    attempted: list[str] = []
+    proposed = _exact_answer_line(lead_text)
+    seen: set[str] = set()
+    for report in reports:
+        open_needs.extend(report.remaining_gaps)
+        attempted.extend(report.attempted_queries)
+        for finding in report.findings:
+            key = finding.model_dump_json()
+            if key not in seen:
+                seen.add(key)
+                findings.append(finding)
+    return LeadResearchPacket(
+        proposed_answer=proposed or "Unable to determine from the available research.",
+        research_brief=brief,
+        findings=findings,
+        open_needs=list(dict.fromkeys(open_needs)),
+        uncertainty=(
+            "This packet was rebuilt deterministically from validated "
+            "focused-researcher reports."
+        ),
+        attempted_paths=list(dict.fromkeys(attempted)),
+    )
+
+
+def _exact_answer_line(text: str) -> str:
+    for line in text.splitlines():
+        label, separator, value = line.partition(":")
+        if separator and label.strip().casefold() == "answer":
+            return value.strip()
+    return ""
+
+
+def _build_lead_packet(
+    lead_result: dict[str, Any],
+    reports: list[FocusedResearchReport],
+) -> LeadResearchPacket:
+    lead_text = _result_text(lead_result)
+    brief = _result_brief(lead_result)
+    return _fallback_packet(
+        lead_text=lead_text,
+        brief=brief,
+        reports=reports,
+    )
 
 
 async def _finalize(
@@ -90,28 +162,24 @@ async def _finalize(
         for finding in packet.findings
         for document_id in finding.document_ids
     }
-    for _attempt in range(2):
-        try:
-            finalizer = model.with_structured_output(FinalAnswer)
-            invoke_config: RunnableConfig = {
-                "callbacks": callbacks,
-                "metadata": {"lc_agent_name": "finalizer"},
-            }
-            output = await finalizer.ainvoke(
-                messages,
-                config=invoke_config,
-            )
-            answer = FinalAnswer.model_validate(output)
-            citations_valid = set(answer.cited_document_ids) <= allowed_documents
-            if (
-                answer.exact_answer.strip()
-                and citations_valid
-                and _answer_is_english(answer.exact_answer)
-                and _looks_english(answer.explanation)
-            ):
-                return answer, False
-        except Exception:  # provider/schema retry is intentionally bounded
-            continue
+    try:
+        finalizer = model.with_structured_output(FinalAnswer)
+        invoke_config: RunnableConfig = {
+            "callbacks": callbacks,
+            "metadata": {"lc_agent_name": "finalizer"},
+        }
+        output = await finalizer.ainvoke(messages, config=invoke_config)
+        answer = FinalAnswer.model_validate(output)
+        citations_valid = set(answer.cited_document_ids) <= allowed_documents
+        if (
+            answer.exact_answer.strip()
+            and citations_valid
+            and _answer_is_english(answer.exact_answer)
+            and _looks_english(answer.explanation)
+        ):
+            return answer, False
+    except Exception:
+        pass
     fallback = (
         packet.proposed_answer.strip() or "Unable to determine from the evidence."
     )
@@ -151,9 +219,10 @@ async def _recovery_packet(
     graph: Any,
     graph_config: RunnableConfig,
     error: Exception,
+    reports: list[FocusedResearchReport],
 ) -> LeadResearchPacket:
     brief: str | None = None
-    proposed = "Unable to determine from the available research."
+    proposed = ""
     try:
         state = await graph.aget_state(graph_config)
         values = state.values if isinstance(state.values, dict) else {}
@@ -166,18 +235,21 @@ async def _recovery_packet(
         )
         if isinstance(candidate_brief, str) and candidate_brief.strip():
             brief = candidate_brief.strip()
-        messages = values.get("messages", [])
-        if isinstance(messages, list):
-            for message in reversed(messages):
-                if isinstance(message, AIMessage) and message.text.strip():
-                    proposed = message.text.strip()
-                    break
+        proposed = _result_text(values) or proposed
     except Exception:
         pass
-    return LeadResearchPacket(
-        proposed_answer=proposed,
-        research_brief=brief,
-        open_needs=[f"research stopped after {type(error).__name__}"],
+    packet = _fallback_packet(
+        lead_text=proposed,
+        brief=brief,
+        reports=reports,
+    )
+    return packet.model_copy(
+        update={
+            "open_needs": [
+                *packet.open_needs,
+                f"research stopped after {type(error).__name__}",
+            ]
+        }
     )
 
 
@@ -187,12 +259,32 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
     if not case.case_id.strip() or not case.question.strip():
         raise ValueError("case ID and question must be non-empty")
     budget = runtime.config.global_budget
+    live_event_path = None
+    if runtime.config.tracing.enabled and runtime.artifact_directory is not None:
+        live_event_path = (
+            runtime.artifact_directory / case.case_id / "trajectory.events.jsonl"
+        )
     recorder = TrajectoryRecorder(
         max_model_calls=budget.max_model_calls,
         reserve_finalizer_calls=budget.reserve_finalizer_calls,
         max_model_cost_usd=budget.max_model_cost_usd,
         reserve_finalizer_cost_usd=budget.reserve_finalizer_cost_usd,
+        live_event_path=live_event_path,
     )
+    reports: list[FocusedResearchReport] = []
+
+    def record_research_event(kind: str, details: dict[str, object]) -> None:
+        recorder.record(kind, role="focused-researcher", details=details)
+        if kind == "researcher_report":
+            try:
+                reports.append(FocusedResearchReport.model_validate(details))
+            except ValueError:
+                recorder.record(
+                    "researcher_report_rejected",
+                    role="focused-researcher",
+                    details={"error_type": "ValidationError"},
+                )
+
     graph = build_research_graph(
         original_question=case.question,
         config=runtime.config,
@@ -202,32 +294,29 @@ async def run_case(case: BenchmarkCase, runtime: Runtime) -> CaseRunResult:
         researcher_prompt=runtime.researcher_prompt,
         toolset_factory=lambda: runtime.toolset_factory(recorder),
         checkpointer=InMemorySaver(),
-        event_sink=lambda kind, details: recorder.record(
-            kind,
-            role="focused-researcher",
-            details=details,
-        ),
+        event_sink=record_research_event,
     )
     graph_config: RunnableConfig = {
         "configurable": {"thread_id": case.case_id},
         "callbacks": [recorder],
         "metadata": {"lc_agent_name": "research-lead"},
-        "recursion_limit": runtime.config.global_budget.max_delegation_rounds * 4,
+        "recursion_limit": (
+            runtime.config.global_budget.max_researcher_assignments * 24 + 4
+        ),
     }
     try:
         result = await graph.ainvoke(
             {"messages": [HumanMessage(content=case.question)]},
             config=graph_config,
         )
-        packet = _structured(result, LeadResearchPacket)
-        assert isinstance(packet, LeadResearchPacket)
+        packet = _build_lead_packet(result, reports)
     except Exception as exc:
         recorder.record(
             "research_failure",
             role="research-lead",
             details={"error_type": type(exc).__name__},
         )
-        packet = await _recovery_packet(graph, graph_config, exc)
+        packet = await _recovery_packet(graph, graph_config, exc, reports)
     recorder.record("lead_packet", role="research-lead", details=packet.model_dump())
     answer, fallback_used = await _finalize(
         question=case.question,

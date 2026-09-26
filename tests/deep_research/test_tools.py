@@ -156,10 +156,10 @@ def test_local_search_and_read_budgets_are_hard_limits() -> None:
 async def _test_local_search_and_read_budgets_are_hard_limits() -> None:
     toolset, backend, reader = make_toolset(max_searches=1, max_document_reads=1)
     await toolset.search(ORIGINAL_QUESTION)
+    await toolset.read_document("doc-0", "Check this source")
 
     with pytest.raises(ToolError, match="search budget"):
         await toolset.search("a later focused query")
-    await toolset.read_document("doc-0", "Check this source")
     with pytest.raises(ToolError, match="document read budget"):
         await toolset.read_document("doc-1", "Check this source")
 
@@ -248,6 +248,96 @@ def test_exact_document_read_is_reused_across_researchers() -> None:
     assert charged_reads == 1
 
 
+def test_cached_read_preserves_findings_in_host_fallback() -> None:
+    async def run() -> dict[str, object]:
+        shared = CaseSearchState(ORIGINAL_QUESTION)
+        first, _first_backend, _first_reader = make_toolset(case_search_state=shared)
+        second, _second_backend, _second_reader = make_toolset(case_search_state=shared)
+        await first.search(ORIGINAL_QUESTION)
+        await first.read_document("doc-0", "Verify the award")
+        await second.search(ORIGINAL_QUESTION)
+        await second.read_document("doc-0", "Verify the award")
+        return second.fallback_report("Identify the award")
+
+    report = asyncio.run(run())
+    assert report["findings"]
+    assert report["findings"][0]["document_ids"] == ["doc-0"]
+
+
+def test_failed_read_is_not_cached_and_does_not_unlock_search() -> None:
+    class FailedReader:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def read(self, document_id: str, focused_question: str) -> dict[str, object]:
+            del document_id, focused_question
+            self.calls += 1
+            return {"status": "failed", "findings": []}
+
+    async def run() -> int:
+        backend = FakeBackend([{"docid": "doc-0", "text": "snippet"}], [])
+        reader = FailedReader()
+        toolset = ResearchToolset(
+            backend,
+            reader,
+            original_question=ORIGINAL_QUESTION,
+            max_searches=3,
+            max_document_reads=3,
+        )
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.read_document("doc-0", "Verify the award")
+        with pytest.raises(ToolError, match="finish with a partial report") as error:
+            await toolset.search("another clue")
+        assert error.value.retryable is False
+        await toolset.read_document("doc-0", "Verify the award")
+        return reader.calls
+
+    assert asyncio.run(run()) == 2
+
+
+def test_partial_read_is_not_cached() -> None:
+    class PartialReader:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def read(self, document_id: str, focused_question: str) -> dict[str, object]:
+            del document_id, focused_question
+            self.calls += 1
+            return {"status": "partial", "findings": []}
+
+    async def run() -> int:
+        shared = CaseSearchState(ORIGINAL_QUESTION)
+        backend = FakeBackend([{"docid": "doc-0", "text": "snippet"}], [])
+        reader = PartialReader()
+        first = ResearchToolset(
+            backend, reader, ORIGINAL_QUESTION, case_search_state=shared
+        )
+        second = ResearchToolset(
+            backend, reader, ORIGINAL_QUESTION, case_search_state=shared
+        )
+        await first.search(ORIGINAL_QUESTION)
+        await first.read_document("doc-0", "Verify the award")
+        await second.search(ORIGINAL_QUESTION)
+        await second.read_document("doc-0", "Verify the award")
+        return reader.calls
+
+    assert asyncio.run(run()) == 2
+
+
+def test_cached_old_document_does_not_unlock_new_result_set() -> None:
+    async def run() -> None:
+        toolset, backend, _reader = make_toolset(max_searches=4)
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.read_document("doc-0", "Verify the award")
+        backend.results = [{"docid": "doc-new", "text": "new snippet"}]
+        await toolset.search("new clue")
+        await toolset.read_document("doc-0", "Verify the award")
+        with pytest.raises(ToolError, match="read at least one returned document"):
+            await toolset.search("third clue")
+
+    asyncio.run(run())
+
+
 def test_host_fallback_report_preserves_executed_work_and_findings() -> None:
     async def run() -> dict[str, object]:
         toolset, _backend, _reader = make_toolset()
@@ -269,3 +359,80 @@ def test_host_fallback_report_preserves_executed_work_and_findings() -> None:
         }
     ]
     assert report["partial"] is True
+
+
+def test_researcher_must_read_a_candidate_before_another_search() -> None:
+    async def run() -> tuple[list[str], int]:
+        toolset, backend, reader = make_toolset(max_searches=3)
+        await toolset.search(ORIGINAL_QUESTION)
+        with pytest.raises(ToolError, match="read at least one returned document"):
+            await toolset.search("a different clue")
+        await toolset.read_document("doc-0", "Check the blocking clue")
+        await toolset.search("a different clue")
+        return backend.search_calls, len(reader.calls)
+
+    searches, reads = asyncio.run(run())
+    assert searches == [ORIGINAL_QUESTION, "a different clue"]
+    assert reads == 1
+
+
+def test_raised_reader_failure_makes_search_gate_terminal() -> None:
+    class FailingReader:
+        def read(self, document_id: str, focused_question: str) -> object:
+            del document_id, focused_question
+            raise RuntimeError("reader unavailable")
+
+    async def run() -> ToolError:
+        toolset, backend, _reader = make_toolset(results=[{"docid": "doc-0"}])
+        toolset.reader = FailingReader()
+        await toolset.search(ORIGINAL_QUESTION)
+        with pytest.raises(ToolError):
+            await toolset.read_document("doc-0", "Check the clue")
+        with pytest.raises(ToolError) as captured:
+            await toolset.search("different clue")
+        return captured.value
+
+    error = asyncio.run(run())
+    assert error.retryable is False
+    assert "finish with a partial report" in str(error)
+
+
+def test_one_result_set_can_be_dismissed_before_a_followup_search() -> None:
+    async def run() -> tuple[list[str], dict[str, object]]:
+        toolset, backend, _reader = make_toolset(max_searches=3)
+        await toolset.search(ORIGINAL_QUESTION)
+        dismissal = await toolset.dismiss_search_results(
+            "Every snippet concerns a different institution."
+        )
+        await toolset.search("a different clue")
+        return backend.search_calls, dismissal
+
+    searches, dismissal = asyncio.run(run())
+    assert searches == [ORIGINAL_QUESTION, "a different clue"]
+    assert dismissal["dismissed"] is True
+
+
+def test_two_consecutive_result_sets_cannot_be_dismissed() -> None:
+    async def run() -> None:
+        toolset, _backend, _reader = make_toolset(max_searches=3)
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.dismiss_search_results("The results are unrelated.")
+        await toolset.search("a different clue")
+        with pytest.raises(ToolError, match="read a returned document"):
+            await toolset.dismiss_search_results("These also look unrelated.")
+
+    asyncio.run(run())
+
+
+def test_document_read_resets_consecutive_dismissal_limit() -> None:
+    async def run() -> dict[str, object]:
+        toolset, _backend, _reader = make_toolset(max_searches=4)
+        await toolset.search(ORIGINAL_QUESTION)
+        await toolset.dismiss_search_results("The results are unrelated.")
+        await toolset.search("a different clue")
+        await toolset.read_document("doc-0", "Check the clue")
+        await toolset.search("a third clue")
+        return await toolset.dismiss_search_results("A new unrelated result set.")
+
+    dismissal = asyncio.run(run())
+    assert dismissal["dismissed"] is True

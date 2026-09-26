@@ -4,14 +4,14 @@ models:
   reader: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
   finalizer: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536}
 research:
-  max_delegation_rounds: 20
+  max_researcher_assignments: 10
   default_researchers_per_round: 1
   max_parallel_researchers: 2
   max_researchers_per_round: 4
   max_searches: 120
   max_document_reads: 200
   max_model_calls: 600
-  reserve_finalizer_calls: 2
+  reserve_finalizer_calls: 1
   reserve_finalizer_cost_usd: 1.0
   max_model_cost_usd: 12.0
 researcher:

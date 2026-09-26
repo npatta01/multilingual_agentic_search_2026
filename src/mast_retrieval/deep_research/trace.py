@@ -35,7 +35,7 @@ def _integer(value: Any) -> int:
 
 
 class TrajectoryRecorder(BaseCallbackHandler):
-    """Collect timings and usage without retaining prompts, documents, or answers."""
+    """Collect timings, usage, and private research events without raw documents."""
 
     raise_error = True
 
@@ -46,6 +46,7 @@ class TrajectoryRecorder(BaseCallbackHandler):
         reserve_finalizer_calls: int = 0,
         max_model_cost_usd: float | None = None,
         reserve_finalizer_cost_usd: float = 0.0,
+        live_event_path: Path | None = None,
     ) -> None:
         super().__init__()
         self._origin = time.monotonic()
@@ -59,6 +60,10 @@ class TrajectoryRecorder(BaseCallbackHandler):
         self._reserve_finalizer_cost_usd = reserve_finalizer_cost_usd
         self._model_calls = 0
         self._reported_cost_usd = 0.0
+        self._live_event_path = live_event_path
+        if live_event_path is not None:
+            live_event_path.parent.mkdir(parents=True, exist_ok=True)
+            live_event_path.write_text("", encoding="utf-8")
 
     @property
     def events(self) -> tuple[TraceEvent, ...]:
@@ -69,15 +74,17 @@ class TrajectoryRecorder(BaseCallbackHandler):
         now = time.monotonic()
         with self._lock:
             started = self._started.pop(run_id, None) if run_id is not None else None
-            self._events.append(
-                TraceEvent(
-                    sequence=len(self._events) + 1,
-                    elapsed_seconds=round(now - self._origin, 6),
-                    kind=kind,
-                    latency_seconds=(round(now - started, 6) if started else None),
-                    **data,
-                )
+            event = TraceEvent(
+                sequence=len(self._events) + 1,
+                elapsed_seconds=round(now - self._origin, 6),
+                kind=kind,
+                latency_seconds=(round(now - started, 6) if started else None),
+                **data,
             )
+            self._events.append(event)
+            if self._live_event_path is not None:
+                with self._live_event_path.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps(asdict(event), ensure_ascii=False) + "\n")
 
     def record(
         self,

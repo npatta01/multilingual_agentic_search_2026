@@ -269,15 +269,33 @@ class ResearchToolset:
         self.usage = ToolUsage()
         self._usage_lock = Lock()
         self._authorized_document_ids: set[str] = set()
+        self._pending_document_ids: set[str] = set()
+        self._failed_pending_document_ids: set[str] = set()
         self._attempted_queries: list[str] = []
         self._attempted_documents: list[str] = []
         self._observed_findings: list[dict[str, object]] = []
+        self._read_required = False
+        self._consecutive_dismissals = 0
 
     async def search(self, query: str) -> list[dict[str, object]]:
         """Run one search and authorize every returned document ID for reads."""
 
         if not isinstance(query, str) or not query.strip():
             raise ToolError("search query must be non-empty text")
+        if self._read_required:
+            terminal = self._read_budget_exhausted() or (
+                bool(self._pending_document_ids)
+                and self._pending_document_ids <= self._failed_pending_document_ids
+            )
+            raise ToolError(
+                (
+                    "document reads are exhausted; finish with a partial report"
+                    if terminal
+                    else "read at least one returned document before searching again"
+                ),
+                code="document_read_required",
+                retryable=not terminal,
+            )
         requested_query = query
         query = self._case_search_state.query_for_dispatch(query)
 
@@ -285,6 +303,9 @@ class ResearchToolset:
         cached = self._case_search_state.cached_search(query)
         if cached is not None:
             self._authorize(cached)
+            self._pending_document_ids = self._document_ids(cached)
+            self._failed_pending_document_ids.clear()
+            self._read_required = bool(cached)
             if self._event_sink is not None:
                 self._event_sink(
                     "search_cache_hit",
@@ -316,6 +337,9 @@ class ResearchToolset:
             ) from exc
 
         self._authorize(results)
+        self._pending_document_ids = self._document_ids(results)
+        self._failed_pending_document_ids.clear()
+        self._read_required = bool(results)
         self._case_search_state.store_search(query, results)
         self._case_search_state.mark_success()
         if self._event_sink is not None:
@@ -342,6 +366,13 @@ class ResearchToolset:
         self._attempted_documents.append(document_id)
         cached = self._case_search_state.cached_read(document_id, focused_question)
         if cached is not None:
+            self._remember_findings(document_id, cached)
+            if (
+                document_id in self._pending_document_ids
+                and self._read_succeeded(cached)
+            ):
+                self._read_required = False
+                self._consecutive_dismissals = 0
             if self._event_sink is not None:
                 self._event_sink(
                     "document_read_cache_hit",
@@ -362,10 +393,18 @@ class ResearchToolset:
                     self.reader.read, document_id, focused_question
                 )
             payload = _compact_reader_result(result)
-            self._case_search_state.store_read(
-                document_id, focused_question, payload
-            )
-            self._remember_findings(document_id, payload)
+            succeeded = self._read_succeeded(payload)
+            if not succeeded and document_id in self._pending_document_ids:
+                self._failed_pending_document_ids.add(document_id)
+            if document_id in self._pending_document_ids and succeeded:
+                self._read_required = False
+                self._consecutive_dismissals = 0
+            if self._read_cacheable(payload):
+                self._case_search_state.store_read(
+                    document_id, focused_question, payload
+                )
+            if succeeded:
+                self._remember_findings(document_id, payload)
             if self._event_sink is not None:
                 self._event_sink(
                     "document_read",
@@ -377,8 +416,12 @@ class ResearchToolset:
                 )
             return payload
         except ToolError:
+            if document_id in self._pending_document_ids:
+                self._failed_pending_document_ids.add(document_id)
             raise
         except Exception as exc:
+            if document_id in self._pending_document_ids:
+                self._failed_pending_document_ids.add(document_id)
             category = getattr(exc, "code", type(exc).__name__)
             if self._event_sink is not None:
                 self._event_sink(
@@ -390,6 +433,28 @@ class ResearchToolset:
                 code=str(category),
                 retryable=bool(getattr(exc, "retryable", False)),
             ) from exc
+
+    async def dismiss_search_results(self, reason: str) -> dict[str, object]:
+        """Allow one evidence-based dismissal before a document read is required."""
+
+        if not isinstance(reason, str) or not reason.strip():
+            raise ToolError("dismissal reason must be non-empty text")
+        if not self._read_required:
+            raise ToolError("there is no unread search result set to dismiss")
+        if self._consecutive_dismissals >= 1:
+            raise ToolError(
+                "read a returned document or finish with a partial report",
+                code="document_read_required",
+                retryable=False,
+            )
+        self._consecutive_dismissals += 1
+        self._read_required = False
+        if self._event_sink is not None:
+            self._event_sink(
+                "search_results_dismissed",
+                {"reason": reason.strip()},
+            )
+        return {"ok": True, "dismissed": True, "reason": reason.strip()}
 
     def fallback_report(self, objective: str) -> dict[str, object]:
         """Build a typed partial handoff from host-observed tool activity."""
@@ -412,6 +477,37 @@ class ResearchToolset:
             document_id = row.get("docid")
             if isinstance(document_id, str) and document_id.strip():
                 self._authorized_document_ids.add(document_id)
+
+    @staticmethod
+    def _document_ids(results: Sequence[Mapping[str, object]]) -> set[str]:
+        return {
+            document_id
+            for row in results
+            if isinstance((document_id := row.get("docid")), str)
+            and document_id.strip()
+        }
+
+    @staticmethod
+    def _read_succeeded(payload: object) -> bool:
+        if not isinstance(payload, Mapping):
+            return True
+        return payload.get("status") != "failed"
+
+    @staticmethod
+    def _read_cacheable(payload: object) -> bool:
+        if not isinstance(payload, Mapping) or "status" not in payload:
+            return True
+        return payload.get("status") in {"complete", "no_relevant_evidence"}
+
+    def _read_budget_exhausted(self) -> bool:
+        with self._usage_lock:
+            local_exhausted = self.usage.document_reads >= self.max_document_reads
+            with self._global_budget._lock:
+                global_exhausted = (
+                    self._global_budget.document_reads
+                    >= self._global_budget.max_document_reads
+                )
+        return local_exhausted or global_exhausted
 
     def _remember_findings(self, document_id: str, payload: object) -> None:
         if not isinstance(payload, Mapping):
@@ -480,6 +576,7 @@ class ResearchToolset:
                     raise ToolError(f"global {operation} budget exhausted")
                 setattr(self.usage, global_name, local_count + 1)
                 setattr(self._global_budget, global_name, global_count + 1)
+
 
 
 __all__ = [

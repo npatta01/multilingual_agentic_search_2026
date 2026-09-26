@@ -4,12 +4,13 @@ from typing import Any
 
 from langchain.agents.middleware.types import ModelResponse
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from mast_retrieval.deep_research.config import load_deep_research_config, load_prompt
 from mast_retrieval.deep_research.harness import (
     LeadResearchPacket,
     OneToolCallPerTurnMiddleware,
+    _researcher_runnable,
     _safe_tool_call,
     build_research_graph,
 )
@@ -44,8 +45,22 @@ class FakeToolset:
     async def search(self, query: str) -> object:
         return {"query": query}
 
+    async def dismiss_search_results(self, reason: str) -> object:
+        return {"reason": reason}
+
     async def read_document(self, document_id: str, focused_question: str) -> object:
         return {"document_id": document_id, "focused_question": focused_question}
+
+    def fallback_report(self, objective: str) -> dict[str, object]:
+        return {
+            "objective": objective,
+            "findings": [],
+            "attempted_queries": [],
+            "attempted_documents": [],
+            "remaining_gaps": [],
+            "proposed_answer": None,
+            "partial": True,
+        }
 
 
 def test_lead_packet_is_generic_and_requires_best_effort_answer() -> None:
@@ -79,6 +94,7 @@ def test_graph_builds_with_only_the_isolated_researcher(monkeypatch: Any) -> Non
     assert graph is not None
     assert captured["name"] == "research-lead"
     assert captured["tools"] == []
+    assert "response_format" not in captured
     assert len(captured["subagents"]) == 1
     assert captured["subagents"][0]["mode"] == "isolated"
     assert "मूल प्रश्न" in captured["system_prompt"]
@@ -98,3 +114,74 @@ def test_tool_failure_remains_inside_research_loop() -> None:
         "stop_tool_use": True,
         "message": "temporary backend failure",
     }
+
+
+def test_focused_researcher_uses_plain_completion_and_host_report(
+    monkeypatch: Any,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakeAgent:
+        async def ainvoke(self, _state: object, _config: object) -> dict[str, object]:
+            return {"messages": [AIMessage(content="Award A")]}
+
+    def fake_create_agent(**kwargs: Any) -> FakeAgent:
+        captured.update(kwargs)
+        return FakeAgent()
+
+    monkeypatch.setattr(
+        "mast_retrieval.deep_research.harness.create_agent", fake_create_agent
+    )
+    config = load_deep_research_config(Path("configs/browsecomp-deep-agent.yaml"))
+    runnable = _researcher_runnable(
+        original_question="मूल प्रश्न",
+        config=config,
+        model=FakeListChatModel(responses=["unused"]),
+        prompt="Research.",
+        toolset_factory=FakeToolset,
+        semaphore=asyncio.Semaphore(1),
+        event_sink=None,
+    )
+    result = asyncio.run(
+        runnable.ainvoke({"messages": [HumanMessage(content="Find the award")]})
+    )
+
+    assert "response_format" not in captured
+    assert result["structured_response"].proposed_answer == "Award A"
+    assert result["structured_response"].partial is False
+    assert result["structured_response"].remaining_gaps == []
+
+
+def test_focused_researcher_treats_turn_limit_as_partial(
+    monkeypatch: Any,
+) -> None:
+    class FakeAgent:
+        async def ainvoke(self, _state: object, _config: object) -> dict[str, object]:
+            return {
+                "messages": [
+                    AIMessage(
+                        content="Model call limits exceeded: run limit (32/32)"
+                    )
+                ]
+            }
+
+    monkeypatch.setattr(
+        "mast_retrieval.deep_research.harness.create_agent",
+        lambda **_kwargs: FakeAgent(),
+    )
+    config = load_deep_research_config(Path("configs/browsecomp-deep-agent.yaml"))
+    runnable = _researcher_runnable(
+        original_question="मूल प्रश्न",
+        config=config,
+        model=FakeListChatModel(responses=["unused"]),
+        prompt="Research.",
+        toolset_factory=FakeToolset,
+        semaphore=asyncio.Semaphore(1),
+        event_sink=None,
+    )
+    result = asyncio.run(
+        runnable.ainvoke({"messages": [HumanMessage(content="Find the award")]})
+    )
+
+    assert result["structured_response"].proposed_answer is None
+    assert result["structured_response"].partial is True

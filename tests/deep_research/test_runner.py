@@ -1,15 +1,27 @@
 import asyncio
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
 from langchain_core.outputs import LLMResult
 
-from mast_retrieval.deep_research.harness import LeadResearchPacket, ResearchFinding
-from mast_retrieval.deep_research.runner import FinalAnswer, _finalize
+from mast_retrieval.deep_research.harness import (
+    FocusedResearchReport,
+    LeadResearchPacket,
+    ResearchFinding,
+)
+from mast_retrieval.deep_research.runner import (
+    FinalAnswer,
+    _build_lead_packet,
+    _finalize,
+    _recovery_packet,
+    _result_text,
+)
 from mast_retrieval.deep_research.trace import TrajectoryRecorder
 
 
@@ -67,9 +79,9 @@ def test_finalizer_is_tool_free_and_uses_structured_english_answer() -> None:
     assert calls == 1
 
 
-def test_invalid_finalizer_is_retried_once_then_preserves_lead_answer() -> None:
+def test_invalid_finalizer_preserves_lead_answer_without_retry() -> None:
     async def run() -> tuple[FinalAnswer, bool, int]:
-        model = FakeStructuredModel([ValueError("bad schema"), ValueError("bad again")])
+        model = FakeStructuredModel([ValueError("bad schema")])
         packet = LeadResearchPacket(
             proposed_answer="1847",
             findings=[
@@ -89,7 +101,117 @@ def test_invalid_finalizer_is_retried_once_then_preserves_lead_answer() -> None:
     assert answer.exact_answer == "1847"
     assert answer.cited_document_ids == ["doc-7"]
     assert fallback is True
-    assert calls == 2
+    assert calls == 1
+
+
+def test_lead_packet_is_built_deterministically_from_compact_reports() -> None:
+    packet = _build_lead_packet(
+        {
+            "messages": [AIMessage(content="Answer: Award A\nSupported by doc-7.")],
+            "files": {"/research/brief.md": {"content": "Resolved from doc-7."}},
+        },
+        [
+            FocusedResearchReport(
+                objective="Identify the award",
+                findings=[
+                    ResearchFinding(
+                        statement="The funding award is Award A.",
+                        document_ids=["doc-7"],
+                        excerpts=["Funding: Award A"],
+                    )
+                ],
+                attempted_queries=["award paper funding"],
+                remaining_gaps=[],
+                proposed_answer="Award A",
+            )
+        ],
+    )
+    assert packet.proposed_answer == "Award A"
+    assert packet.findings[0].document_ids == ["doc-7"]
+    assert packet.attempted_paths == ["award paper funding"]
+    assert packet.research_brief == "Resolved from doc-7."
+
+
+def test_lead_packet_keeps_all_host_validated_findings() -> None:
+    packet = _build_lead_packet(
+        {"messages": [AIMessage(content="Answer: Award A\nSupported by doc-7.")]},
+        [
+            FocusedResearchReport(
+                objective="Identify the award",
+                findings=[
+                    ResearchFinding(statement="Award A", document_ids=["doc-7"]),
+                    ResearchFinding(statement="Unrelated", document_ids=["doc-9"]),
+                ],
+                proposed_answer="Award A",
+            )
+        ],
+    )
+    assert [finding.document_ids for finding in packet.findings] == [
+        ["doc-7"],
+        ["doc-9"],
+    ]
+
+
+def test_lead_packet_does_not_use_free_form_prose_as_exact_answer() -> None:
+    packet = _build_lead_packet(
+        {"messages": [AIMessage(content="The evidence probably supports Award A.")]},
+        [],
+    )
+    assert packet.proposed_answer == "Unable to determine from the available research."
+
+
+def test_graph_recovery_preserves_reports_and_ignores_tool_call_prose() -> None:
+    class FakeGraph:
+        async def aget_state(self, _config: object) -> object:
+            return SimpleNamespace(
+                values={
+                    "messages": [
+                        AIMessage(content="Earlier conclusion"),
+                        AIMessage(
+                            content="Still looking",
+                            tool_calls=[
+                                {"name": "task", "args": {}, "id": "call-1"}
+                            ],
+                        ),
+                    ]
+                }
+            )
+
+    report = FocusedResearchReport(
+        objective="Identify the award",
+        findings=[
+            ResearchFinding(statement="Award A", document_ids=["doc-7"])
+        ],
+        proposed_answer="Award A",
+    )
+    packet = asyncio.run(
+        _recovery_packet(FakeGraph(), {}, RuntimeError("stopped"), [report])
+    )
+    assert packet.proposed_answer == "Unable to determine from the available research."
+    assert packet.findings[0].document_ids == ["doc-7"]
+    assert "Still looking" not in packet.proposed_answer
+
+
+def test_result_text_uses_only_terminal_tool_free_lead_message() -> None:
+    result = {
+        "messages": [
+            AIMessage(content="Earlier delegation prose"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "task", "args": {}, "id": "call-1"}],
+            ),
+        ]
+    }
+    assert _result_text(result) == ""
+
+
+def test_result_text_rejects_model_limit_control_message() -> None:
+    result = {
+        "messages": [
+            AIMessage(content="Model call limits exceeded: run limit (32/32)")
+        ]
+    }
+    assert _result_text(result) == ""
 
 
 def test_trace_artifact_contains_metadata_but_not_payloads(tmp_path: Path) -> None:
@@ -101,6 +223,16 @@ def test_trace_artifact_contains_metadata_but_not_payloads(tmp_path: Path) -> No
     assert payload["schema"] == "mast-deep-research-trace-v1"
     assert payload["metadata"] == {"case_id": "case-1"}
     assert "question" not in payload
+
+
+def test_live_trace_is_durable_before_final_artifact(tmp_path: Path) -> None:
+    path = tmp_path / "trajectory.events.jsonl"
+    recorder = TrajectoryRecorder(live_event_path=path)
+    recorder.record("research_started", role="research-lead")
+
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert rows[0]["kind"] == "research_started"
+    assert rows[0]["role"] == "research-lead"
 
 
 def test_trace_completion_keeps_role_from_start_event() -> None:
@@ -121,7 +253,7 @@ def test_trace_completion_keeps_role_from_start_event() -> None:
 
 def test_trace_enforces_research_call_reserve_for_finalizer() -> None:
     recorder = TrajectoryRecorder(max_model_calls=3, reserve_finalizer_calls=1)
-    for index in range(2):
+    for _index in range(2):
         recorder.on_chat_model_start(
             {},
             [[]],
@@ -143,7 +275,6 @@ def test_trace_enforces_research_call_reserve_for_finalizer() -> None:
         run_id=uuid4(),
         metadata={"lc_agent_name": "finalizer"},
     )
-
 
 def test_trace_enforces_reported_cost_reserve_for_finalizer() -> None:
     recorder = TrajectoryRecorder(
