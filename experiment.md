@@ -21,6 +21,12 @@ Active or unmerged work is labeled separately.
 - Evidence policy: raw top-100 RAG is the default. Nuggetization is not
   promoted. Evidence-coverage checking is retained only as a future design
   candidate.
+- Submission candidate: the Luna deep-research pipeline uses Luna Pro high for
+  the lead and finalizer, Luna high for focused researchers, Luna medium for
+  isolated document reads, hybrid passage retrieval and reranking, complete
+  document reads, and a one-way English finalizer. Its exact configuration is
+  `configs/browsecomp-deep-agent-luna-spike.yaml`; this is a frozen competition
+  candidate rather than a replacement for every diagnostic baseline.
 
 The embeddings cover the complete released corpus, but the end-to-end answer
 findings are selected diagnostics rather than an organizer-comparable accuracy
@@ -40,8 +46,18 @@ estimate. The final holdout remains unopened.
 | 2026-08-26 | Multilingual raw-query expansion v1 | Retain deeper diagnostic pool | [`reports/experiments/mast-issue14-multilingual-expansion-v1/notes.md`](reports/experiments/mast-issue14-multilingual-expansion-v1/notes.md) |
 | 2026-08-26 | Retrieval attribution v1 | Candidate truncation identified | [`reports/experiments/mast-issue14-retrieval-attribution-v1/notes.md`](reports/experiments/mast-issue14-retrieval-attribution-v1/notes.md) |
 | 2026-08-29 | Evidence-coverage closure spike v1 | Retain as future design candidate | [`reports/experiments/mast-issue14-coverage-controller-closure-v1/notes.md`](reports/experiments/mast-issue14-coverage-controller-closure-v1/notes.md) |
+| 2026-09-26 | Luna agentic deep-research full run v1 | Retain frozen Global and Indic submission candidates | [`reports/experiments/mast-agentic-deep-research-full-v1/notes.md`](reports/experiments/mast-agentic-deep-research-full-v1/notes.md) |
 
-## Active / unmerged
+## Additional retained and active work
+
+- The merged Luna deep-research run produced strict-validator-clean Global
+  and Indic candidates with 1,200 track rows. All 1,200 selected rows resolve
+  to a checksummed private raw trajectory; 96 cross-track selections reuse the
+  same trace, leaving 1,104 unique selected trajectories. The frozen artifacts
+  are submission-ready but still await portal receipts. See the
+  [full-run record](reports/experiments/mast-agentic-deep-research-full-v1/notes.md),
+  [submission ledger](submissions/mast-2026/SUBMISSION_LEDGER.md), and
+  [trace manifest](submissions/mast-2026/agentic-run-traces-20260926/README.md).
 
 - The serverless interactive retrieval contract is now passage-first: retrieve
   128 dense passages and up to 32 positive-scoring BM25 passages, deduplicate
@@ -180,11 +196,10 @@ estimate. The final holdout remains unopened.
 
 ## Next action
 
-Run a bounded non-English native-query pilot using the frozen corpus-only
-default: untouched query, unchanged retrieval/reranking depths, raw top-100
-answer context, and strict corpus citations. Treat it as an engineering and
-failure-attribution check, not an accuracy estimate. Do not enable translation,
-planning, lexical fusion, or agentic follow-up in that first run; introduce at
-most one treatment after the native-query control is recorded. The released
-English questions remain closed for further tuning, and the final holdout stays
-unopened.
+Submit the exact frozen Global and Indic agentic archives without regenerating
+their records, then record observed portal receipts and scores in the
+submission ledger. For analysis and any paper, use the checksummed private
+trace release and sanitized selected-run metrics; distinguish model-reported
+support from external accuracy. Any future rerun must add durable model-call
+caching and bind immutable serving-image and corpus-release digests into every
+case identity before spending provider budget.

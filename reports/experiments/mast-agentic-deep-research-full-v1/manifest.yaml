@@ -1,0 +1,84 @@
+schema: mast-agentic-deep-research-full-v1
+date: 2026-09-26
+status: submission_ready_with_reproducibility_limitations
+merged_revision: 3d327935e7587dee1b4e50120eb1e33d352d617c
+primary_runtime_revision: c9478fa10ca8544d5dba5af865fcbc7d2fb19328
+secondary_selected_revision: 5f07e8b238407fc70c8af7debe35ae60e283afc3
+config: configs/browsecomp-deep-agent-luna-spike.yaml
+result_affecting_config_variants: 1
+endpoint_url_variants: 27
+data:
+  multilingual_queries:
+    dataset: mast-benchmark/multilingual-queries-2026
+    revision: a03771f51db22a0385e1ee36ff2776f11092ec53
+    rows: 750
+    archived_input_sha256: 265dff360d27c7734214ec28da4e206fb55056347986a5615b57f65235e95c4a
+  indic_queries:
+    dataset: mast-benchmark/indic-queries-2026
+    revision: 8136627a451329a860ecde6a67029136c4233f4f
+    rows: 450
+    archived_input_sha256: 44681d6ce474f3640ab7bc0e9853eefcf7882c97d31958ff72678815a59b6fca
+  corpus:
+    dataset: Tevatron/browsecomp-plus-corpus
+    revision: b27b02bc3e45511b8b82a13e6f90ce761df726f6
+models:
+  lead: {id: openai/gpt-6-luna-pro, reasoning: high, max_output_tokens: 65536}
+  researcher: {id: openai/gpt-6-luna, reasoning: high, max_output_tokens: 65536}
+  reader: {id: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
+  finalizer: {id: openai/gpt-6-luna-pro, reasoning: high, max_output_tokens: 65536}
+prompt_sha256:
+  lead: 745077ec50723c5461a81bc4824b7a672adc54e7065a625e4c385b62409c8ba7
+  researcher: 24b283e179efc66987d3a06487c3c0580288989fa84adebdf1651e13d7eca8e2
+  reader_select: 936c35f3d32db35fa64204d8662225dd089d9981deae3d86b4f80169ec186e9b
+  reader_write: 523ee450549d4b6df253d4a695c6d42c3c0ef7a68147a6ca1090918915a736b1
+  finalizer: f12be7df934a6a70ce299c20ba2bb87362e233d62d34042bafcb2ca492e6e7c8
+retrieval:
+  config_fingerprint: 325b1e8f58d500181dd69cbd5aae1332448e86c6355befce6d41b3508fe0ce1e
+  embedding_model: Qwen/Qwen3-Embedding-8B
+  embedding_revision: 1d8ad4ca9b3dd8059ad90a75d4983776a23d44af
+  reranker_model: Qwen/Qwen3-Reranker-0.6B
+  reranker_revision: e61197ed45024b0ed8a2d74b80b4d909f1255473
+  full_run_image_digest_recorded: false
+  full_run_corpus_release_digest_recorded: false
+submissions:
+  global:
+    path: submissions/mast-2026/agentic-global-r1/mast-agentic-global-r1.tar.gz
+    sha256: b752bdd09a39008c9c6e4eb55b52c35a5e452551aad0ed12f0a7721977a7f564
+    rows: 750
+    validation_errors: 0
+    validation_warnings: 0
+  indic:
+    path: submissions/mast-2026/agentic-indic-r2/mast-agentic-indic-r2.tar.gz
+    sha256: 0aa4997cd98bf4aaa5f3bbe9d020beebb81458085ae0e88369884f5260e81341
+    rows: 450
+    validation_errors: 0
+    validation_warnings: 0
+trace_release:
+  tag: mast-agentic-traces-2026-09-26
+  global:
+    asset: mast-agentic-global-complete-traces-20260926.tar.zst
+    sha256: fb529695bc6a011f410a02c7cb6b280ebc506a8f2b6dc138d0a5ceb66df59c74
+    members: 8370
+    uncompressed_bytes: 1292380160
+  indic:
+    asset: mast-agentic-indic-complete-traces-20260926.tar.zst
+    sha256: f717116901c7bd9d9733c809436ccd9a12d2d4ef9920477edc3a40fa0f1cdc2d
+    members: 4015
+    uncompressed_bytes: 995461120
+trace_audit:
+  global_selected: 750
+  global_selected_resolved: 750
+  indic_selected: 450
+  indic_selected_resolved: 450
+  unique_selected_trajectories: 1104
+  duplicate_cross_track_selections: 96
+  finalized_trajectory_files: 1895
+  partial_event_only_streams: 238
+  selected_reported_cost_usd_deduplicated: 302.04906793
+  all_finalized_reported_cost_usd: 349.574701595
+  partial_stream_reported_cost_usd: 39.64932714
+known_limitations:
+  - provider aliases do not expose immutable served-model revisions
+  - full-run Pod image and corpus release digests are absent from case run identity
+  - exact complete intermediate model request and response payloads are not retained
+  - reported cost is trace-derived and is not a provider invoice

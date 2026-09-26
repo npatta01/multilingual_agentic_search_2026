@@ -1,6 +1,7 @@
-# Complete agentic run traces — 2026-09-26
+# Archived agentic run records — 2026-09-26
 
-The full internal Indic and Global research histories are preserved as private GitHub release assets:
+The retained Indic and Global research records are preserved as private GitHub
+release assets:
 
 - [Release: MAST agentic run traces — 2026-09-26](https://github.com/npatta01/multilingual_agentic_search_2026/releases/tag/mast-agentic-traces-2026-09-26)
 - [Global trace archive](https://github.com/npatta01/multilingual_agentic_search_2026/releases/download/mast-agentic-traces-2026-09-26/mast-agentic-global-complete-traces-20260926.tar.zst)
@@ -11,6 +12,12 @@ The release targets commit `0a0ac8742645bf512da376fe7938a6ab430b71e5`.
 ## Contents
 
 The archives preserve complete trajectory JSON, append-only event streams, answers, controller logs, selection manifests, validation artifacts, replay inputs, and partial event logs from optional retries that were interrupted after the submission was frozen. Credentials and secret configuration files are excluded.
+
+Here, “complete trajectory JSON” means a finalized record under the trace-v2
+schema. The trace schema does not preserve the exact complete message payload
+and response text for every intermediate model call, so these assets are not
+verbatim provider transcripts or chain-of-thought records. The detailed audit
+and reproduction boundary are linked below.
 
 Global archive:
 
@@ -40,3 +47,7 @@ The organizer-facing frozen artifacts remain under:
 
 - `submissions/mast-2026/agentic-global-r1`
 - `submissions/mast-2026/agentic-indic-r2`
+
+The clean-download coverage audit, sanitized selected-run metrics, aggregate
+cost/token/latency measurements, and reproduction limits are recorded in
+[`reports/experiments/mast-agentic-deep-research-full-v1/`](../../../reports/experiments/mast-agentic-deep-research-full-v1/).
