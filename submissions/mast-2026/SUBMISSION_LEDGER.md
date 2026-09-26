@@ -142,6 +142,26 @@ stored normalized per-language payloads whose hashes are recorded below.
 | 2 | ta / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/ta.jsonl` | `12e734042331d590567d1ea5bf6875a9a3319c0cc85c09e192b1b70a61a594e3` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/ta.json` | See Indic embedding + Luna V1 portal receipts above. |
 | 2 | te / Indic embedding + Luna V1 | mast-indic-embedding-luna-v1 | submitted | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/submission-files/te.jsonl` | `77098c99ad4c1d5ac461f3dcaefcc6e3243c3871d2fd371066b4093c1624cdde` | 50 | `artifacts/private/runs/mast-indic-embedding-luna-full-merged-v1/validation/te.json` | See Indic embedding + Luna V1 portal receipts above. |
 
+## Agentic deep-research candidates
+
+These candidates are frozen and strict-validator clean but have not yet
+received an organizer portal receipt. Their bytes are immutable while issues
+[#36](https://github.com/npatta01/multilingual_agentic_search_2026/issues/36)
+and
+[#37](https://github.com/npatta01/multilingual_agentic_search_2026/issues/37)
+remain open.
+
+| Priority | Track/config | Run ID | Status | Upload archive | SHA-256 | Rows | Validation evidence | Portal receipt |
+|---:|---|---|---|---|---|---:|---|---|
+| 1 | Multilingual / Luna deep research Global R1 | mast-agentic-global-r1 | validated | `submissions/mast-2026/agentic-global-r1/mast-agentic-global-r1.tar.gz` | `b752bdd09a39008c9c6e4eb55b52c35a5e452551aad0ed12f0a7721977a7f564` | 750 | `submissions/mast-2026/agentic-global-r1/validation.json`; 15 files, 0 errors, 0 warnings | Pending; issue #37. |
+| 1 | Indic / Luna deep research R2 | mast-agentic-indic-r2 | validated | `submissions/mast-2026/agentic-indic-r2/mast-agentic-indic-r2.tar.gz` | `0aa4997cd98bf4aaa5f3bbe9d020beebb81458085ae0e88369884f5260e81341` | 450 | `submissions/mast-2026/agentic-indic-r2/validation/`; 9 files, 0 errors, 0 warnings | Pending; issue #36. |
+
+Run identity, selection rules, trace coverage, cost/token metrics, and known
+reproduction limits are recorded in
+[`reports/experiments/mast-agentic-deep-research-full-v1/`](../../reports/experiments/mast-agentic-deep-research-full-v1/).
+Full private inputs and traces are checksummed through
+[`submissions/mast-2026/agentic-run-traces-20260926/`](agentic-run-traces-20260926/).
+
 ## Contract checks
 
 - Released datasets use string IDs such as `hi-798`; the organizer website
