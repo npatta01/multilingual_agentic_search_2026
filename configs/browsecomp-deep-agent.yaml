@@ -1,8 +1,8 @@
 models:
-  lead: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536}
-  researcher: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
+  lead: {provider: openrouter, model: openai/gpt-6-luna-pro, reasoning: high, max_output_tokens: 65536}
+  researcher: {provider: openrouter, model: openai/gpt-6-luna, reasoning: high, max_output_tokens: 65536}
   reader: {provider: openrouter, model: openai/gpt-6-luna, reasoning: medium, max_output_tokens: 65536}
-  finalizer: {provider: openrouter, model: openai/gpt-6-sol, reasoning: high, max_output_tokens: 65536}
+  finalizer: {provider: openrouter, model: openai/gpt-6-luna-pro, reasoning: high, max_output_tokens: 65536}
 research:
   max_researcher_assignments: 10
   max_parallel_researchers: 2
