@@ -48,6 +48,6 @@ The organizer-facing frozen artifacts remain under:
 - `submissions/mast-2026/agentic-global-r1`
 - `submissions/mast-2026/agentic-indic-r2`
 
-The clean-download coverage audit, sanitized selected-run metrics, aggregate
+The clean-download coverage audit, aggregate selected-run
 cost/token/latency measurements, and reproduction limits are recorded in
 [`reports/experiments/mast-agentic-deep-research-full-v1/`](../../../reports/experiments/mast-agentic-deep-research-full-v1/).

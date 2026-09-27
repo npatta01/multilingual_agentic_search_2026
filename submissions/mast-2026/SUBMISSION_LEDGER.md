@@ -144,8 +144,10 @@ stored normalized per-language payloads whose hashes are recorded below.
 
 ## Agentic deep-research candidates
 
-These candidates are frozen and strict-validator clean but have not yet
-received an organizer portal receipt. Their bytes are immutable while issues
+These candidates are frozen and strict-validator clean. They were emailed to
+the organizers on 2026-09-26 after the extended deadline, but have not yet
+received organizer acceptance or a portal receipt. Their bytes are immutable
+while issues
 [#36](https://github.com/npatta01/multilingual_agentic_search_2026/issues/36)
 and
 [#37](https://github.com/npatta01/multilingual_agentic_search_2026/issues/37)
@@ -153,8 +155,8 @@ remain open.
 
 | Priority | Track/config | Run ID | Status | Upload archive | SHA-256 | Rows | Validation evidence | Portal receipt |
 |---:|---|---|---|---|---|---:|---|---|
-| 1 | Multilingual / Luna deep research Global R1 | mast-agentic-global-r1 | validated | `submissions/mast-2026/agentic-global-r1/mast-agentic-global-r1.tar.gz` | `b752bdd09a39008c9c6e4eb55b52c35a5e452551aad0ed12f0a7721977a7f564` | 750 | `submissions/mast-2026/agentic-global-r1/validation.json`; 15 files, 0 errors, 0 warnings | Pending; issue #37. |
-| 1 | Indic / Luna deep research R2 | mast-agentic-indic-r2 | validated | `submissions/mast-2026/agentic-indic-r2/mast-agentic-indic-r2.tar.gz` | `0aa4997cd98bf4aaa5f3bbe9d020beebb81458085ae0e88369884f5260e81341` | 450 | `submissions/mast-2026/agentic-indic-r2/validation/`; 9 files, 0 errors, 0 warnings | Pending; issue #36. |
+| 1 | Multilingual / Luna deep research Global R1 | mast-agentic-global-r1 | validated | `submissions/mast-2026/agentic-global-r1/mast-agentic-global-r1.tar.gz` | `b752bdd09a39008c9c6e4eb55b52c35a5e452551aad0ed12f0a7721977a7f564` | 750 | `submissions/mast-2026/agentic-global-r1/validation.json`; 15 files, 0 errors, 0 warnings | Emailed 2026-09-26; organizer acceptance/portal receipt pending; issue #37. |
+| 1 | Indic / Luna deep research R2 | mast-agentic-indic-r2 | validated | `submissions/mast-2026/agentic-indic-r2/mast-agentic-indic-r2.tar.gz` | `0aa4997cd98bf4aaa5f3bbe9d020beebb81458085ae0e88369884f5260e81341` | 450 | `submissions/mast-2026/agentic-indic-r2/validation/`; 9 files, 0 errors, 0 warnings | Emailed 2026-09-26; organizer acceptance/portal receipt pending; issue #36. |
 
 Run identity, selection rules, trace coverage, cost/token metrics, and known
 reproduction limits are recorded in

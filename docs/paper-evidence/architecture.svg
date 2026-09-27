@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1050" viewBox="0 0 1600 1050" role="img" aria-labelledby="title desc">
+  <title id="title">MAST 2026 final Deep Agents research architecture</title>
+  <desc id="desc">A persistent lead delegates narrow needs to isolated focused researchers. Researchers search, choose documents, and call isolated readers. Compact findings return to the lead for further waves and one-way finalization.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#081525"/><stop offset="1" stop-color="#111827"/></linearGradient>
+    <linearGradient id="lead" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#4f46e5"/></linearGradient>
+    <linearGradient id="research" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#059669"/></linearGradient>
+    <linearGradient id="reader" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b45309"/><stop offset="1" stop-color="#ea580c"/></linearGradient>
+    <linearGradient id="final" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#c026d3"/></linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#93c5fd"/></marker>
+    <style>
+      .title{font:700 38px Arial,sans-serif;fill:#f8fafc}.subtitle{font:400 18px Arial,sans-serif;fill:#94a3b8}.boxTitle{font:700 22px Arial,sans-serif;fill:white}.body{font:400 16px Arial,sans-serif;fill:#e2e8f0}.small{font:400 14px Arial,sans-serif;fill:#cbd5e1}.label{font:600 14px Arial,sans-serif;fill:#bfdbfe}.arrow{stroke:#93c5fd;stroke-width:3;fill:none;marker-end:url(#arrow)}.return{stroke:#6ee7b7;stroke-width:3;stroke-dasharray:10 8;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1600" height="1050" fill="url(#bg)"/>
+  <text x="80" y="70" class="title">MAST 2026 · final agentic research architecture</text>
+  <text x="80" y="105" class="subtitle">Persistent lead state · isolated research and reading · passage-first retrieval · one-way English finalization</text>
+
+  <g>
+    <rect x="90" y="155" rx="22" width="330" height="125" fill="#1e293b" stroke="#475569"/>
+    <text x="120" y="195" class="boxTitle">Original question</text>
+    <text x="120" y="228" class="body">Untouched source language</text>
+    <text x="120" y="254" class="small">Independent case and trace identity</text>
+    <rect x="520" y="145" rx="24" width="520" height="160" fill="url(#lead)"/>
+    <text x="555" y="190" class="boxTitle">Lead researcher · Luna Pro high</text>
+    <text x="555" y="225" class="body">Persistent LangGraph thread + /research/brief.md</text>
+    <text x="555" y="252" class="small">Resolved findings, uncertainty, attempted paths, open needs</text>
+    <text x="555" y="278" class="small">Delegates one narrow blocking objective at a time</text>
+    <rect x="1160" y="155" rx="22" width="350" height="125" fill="url(#final)"/>
+    <text x="1195" y="195" class="boxTitle">One-way finalizer</text>
+    <text x="1195" y="228" class="body">Luna Pro high · no tools</text>
+    <text x="1195" y="254" class="small">Original question + packet → English answer</text>
+  </g>
+  <path d="M420 217 H510" class="arrow"/><text x="438" y="200" class="label">initialize</text>
+  <path d="M1040 217 H1150" class="arrow"/><text x="1062" y="200" class="label">final packet</text>
+  <path d="M420 170 C650 118 950 118 1160 170" class="arrow"/><text x="705" y="130" class="label">original question · direct</text>
+
+  <text x="80" y="395" class="subtitle">Research wave · isolated focused assignments for independent needs</text>
+  <g>
+    <rect x="90" y="410" rx="24" width="430" height="230" fill="url(#research)"/>
+    <text x="125" y="455" class="boxTitle">Focused researcher · Luna high</text>
+    <text x="125" y="490" class="body">Original question + one focused objective</text>
+    <text x="125" y="522" class="small">Private conversation and tool history</text>
+    <text x="125" y="550" class="small">Inspects every returned snippet</text>
+    <text x="125" y="578" class="small">Chooses documents by evidence need</text>
+    <text x="125" y="606" class="small">Returns compact findings and remaining gaps</text>
+    <rect x="650" y="410" rx="24" width="380" height="230" fill="#163047" stroke="#38bdf8"/>
+    <text x="685" y="455" class="boxTitle">Search service</text>
+    <text x="685" y="490" class="body">RunPod HTTP evidence backend</text>
+    <text x="685" y="522" class="small">Qwen dense + positive BM25 passages</text>
+    <text x="685" y="550" class="small">Deduplicate → Qwen passage reranker</text>
+    <text x="685" y="578" class="small">Group by document after reranking</text>
+    <text x="685" y="606" class="small">Return ranked snippets and stable doc IDs</text>
+    <rect x="1160" y="410" rx="24" width="350" height="230" fill="url(#reader)"/>
+    <text x="1195" y="455" class="boxTitle">Isolated document reader</text>
+    <text x="1195" y="490" class="body">Luna medium · complete document</text>
+    <text x="1195" y="522" class="small">1. Select exact relevant excerpts</text>
+    <text x="1195" y="550" class="small">2. Host resolves excerpts to source</text>
+    <text x="1195" y="578" class="small">3. Write source-close findings</text>
+    <text x="1195" y="606" class="small">Raw document stays inside the reader</text>
+  </g>
+  <path d="M520 475 H640" class="arrow"/><text x="547" y="458" class="label">search(query)</text>
+  <path d="M650 585 H530" class="return"/><text x="535" y="610" class="label">ranked snippets</text>
+  <path d="M520 540 C750 675 980 675 1160 540" class="arrow"/><text x="730" y="686" class="label">read_document(docid, focused question)</text>
+  <path d="M1160 585 C980 755 720 755 520 585" class="return"/><text x="730" y="755" class="label">validated findings + uncertainty</text>
+  <path d="M255 410 C255 330 470 330 620 305" class="return"/><text x="315" y="332" class="label">compact report</text>
+  <path d="M690 305 C625 345 530 350 450 405" class="arrow"/><text x="520" y="370" class="label">next narrow need</text>
+
+  <g>
+    <rect x="90" y="780" rx="22" width="1420" height="175" fill="#111f32" stroke="#334155"/>
+    <text x="125" y="825" class="boxTitle">Context and evidence boundaries</text>
+    <circle cx="150" cy="868" r="8" fill="#60a5fa"/><text x="172" y="874" class="body">Lead sees reports and the compact brief, never documents or researcher transcripts.</text>
+    <circle cx="150" cy="910" r="8" fill="#34d399"/><text x="172" y="916" class="body">Focused researcher sees snippets, local history, and reader findings.</text>
+    <circle cx="850" cy="868" r="8" fill="#fb923c"/><text x="872" y="874" class="body">Reader sees one focused question and the complete document.</text>
+    <circle cx="850" cy="910" r="8" fill="#c084fc"/><text x="872" y="916" class="body">Finalizer cannot request research or modify the lead packet.</text>
+  </g>
+  <text x="80" y="1010" class="small">Hard ceilings force best-effort finalization. Model, tool, report, packet, retry, token, cache, latency, and terminal events are traced.</text>
+</svg>

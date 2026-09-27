@@ -4,6 +4,9 @@
 `npatta01/trec_rag_2026` at commit
 [`4fd3978c8e1efaa991c3a4dccc58b15f73cf1cb8`](https://github.com/npatta01/trec_rag_2026/tree/4fd3978c8e1efaa991c3a4dccc58b15f73cf1cb8).
 
+**MAST organizer contract rechecked:** 2026-09-26 against the current track
+website and official validator.
+
 ## Local repository state
 
 - At the initial inspection of parent commit
@@ -66,25 +69,25 @@ calls, retrieved document IDs for each search round, and the final answer. Its
 example includes `query_id`, `language`, `retriever`, `llm`,
 `tool_call_counts.search`, nested `retrieved_docids`, and typed `result` events
 ([submission format](https://mast-benchmark.github.io/#submission-format)). A
-team may submit at most three output files per language. The documented run
-deadline is **2026-09-15**, followed by results on **2026-09-30**; the working
-note is due **2026-10-15** ([timeline](https://mast-benchmark.github.io/#timeline)).
+team may submit at most three output files per language. Every per-language file
+must cover all 50 official query IDs with constant `language`, `llm`, and
+`retriever` fields. Dataset-form IDs such as `hi-798` and bare numeric IDs are
+both accepted by the official validator.
 
-Each participating team must also submit one working note per entered track in
-ACM two-column format, 2–4 pages excluding references. It must describe the
-system, experiment/training setup, per-language and per-resource-tier results,
-error analysis, limitations, and future work
+The extended run deadline was **2026-09-25, 23:59 AoE**, followed by results on
+**2026-09-30**, camera-ready working notes on **2026-10-15**, and the organizer
+overview paper on **2026-10-30**
+([timeline](https://mast-benchmark.github.io/#timeline)).
+
+Each participating team must submit one working note per entered track in
+CEUR-WS single-column `ceurart` format, 6–10 pages including references. Titles
+must be descriptive and cannot include the team or track name. Each note must
+describe the retriever, LLM, agentic pipeline, experiment/training setup,
+per-language and per-resource-tier results, error analysis, limitations, and
+future directions. At least one author must be registered for FIRE 2026, and
+author names cannot include prefixes such as Dr. or Prof. Teams without a
+working note may be excluded from the final leaderboard
 ([working-note requirements](https://mast-benchmark.github.io/#working-notes)).
-
-Two contract details should remain explicit unknowns until the organizers
-confirm them:
-
-1. Released query IDs are strings such as `hi-798`, while the website example
-   shows a numeric `query_id`. A validator must not silently coerce one into the
-   other.
-2. The website says approximately 100 queries per language, while each released
-   config currently has 50. Planning and row-count validation should follow the
-   pinned releases, while the ledger should preserve room for a later revision.
 
 The BrowseComp-Plus repository linked by the MAST page provides useful baseline
 semantics—successful records have a query ID, tool-call counts, completion
