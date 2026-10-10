@@ -37,8 +37,8 @@ BrowseComp-Plus corpus, and returns an English answer. The one-shot system
 retrieves once, reranks, reads 50 passages, and answers. The Deep Agents system
 uses a lead researcher, focused researchers, isolated document readers, and a
 finalizer to search again when evidence is missing. No task-specific training
-was used. Deep Agents (\TrackDeepRank) strongly outperformed the one-shot runs
-on official EM and recall, at roughly 20 searches per query versus exactly one.
+was used. Deep Agents strongly outperformed the one-shot runs on official EM
+and recall, at roughly 20 searches per query versus exactly one.
 \end{abstract}
 
 \begin{keywords}
@@ -47,16 +47,17 @@ cross-lingual retrieval \sep agentic search \sep question answering \sep evidenc
 
 \maketitle
 
-\section{What we submitted}
+\section{Introduction}
 
 \begin{table}[ht]
-\caption{Submitted runs for this track. One-shot search turns are fixed at 1.00
-by construction. $\dagger$One-shot model calls are the combined two-track mean.}
+\caption{Submitted runs for this track. One-shot issues exactly one search per
+case, so its mean is 1.00. $\dagger$One-shot model calls are the combined
+two-track mean.}
 \label{tab:run-status}
 \centering\small
 \begin{tabular}{llrrr}
 \toprule
-Approach & Receipt & Rows & Searches & Model calls \\
+Approach & Submission & Queries & Searches & Model calls \\
 \midrule
 \TrackApproachRows
 \bottomrule
@@ -99,8 +100,9 @@ case; Lane B repeats after every focused report.
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\linewidth]{retrieval-lanes.png}
-\caption{Retrieval depths are fixed contracts. Lane A feeds the reader; Lane B
-feeds document selection for isolated reads.}
+\caption{Lane A searches once with fixed depths and hands 50 passages to the
+reader. Lane B merges dense and BM25 results, reranks the union, groups
+passages by document, and repeats after every focused report.}
 \label{fig:lanes}
 \end{figure}
 
@@ -129,7 +131,7 @@ supplied handles. No translation, web search, or second query.
 \draw[flowarrow] (rd)--(an);\draw[flowarrow] (an)--(out);
 \draw[flowarrow,dashed,draw=reviewamber] (rd.east)--++(6mm,0)|-node[right,font=\scriptsize]{invalid / no facts: raw top-50} (an.east);
 \end{tikzpicture}
-\caption{One-shot path. Fixed depth, one reader, one answer call. The dashed
+\caption{Single-search path with one reader and one answer call. The dashed
 branch is the validation fallback. Checks prove provenance, not correctness.}
 \label{fig:one-shot}
 \end{figure}
@@ -167,36 +169,35 @@ up; the finalizer cannot open new searches.}
 \label{fig:deep-agents}
 \end{figure}
 
-\subsection{Experimental setup}
+\subsection{Reproducibility}
 
-No task-specific training or fine-tuning was used. Table~\ref{tab:pins} lists
-the pinned revisions that affect results. Retrieval uses exact dot product over
-unit-normalized vectors, not approximate search. Query text stayed in ignored
-private storage; the repository tracks only aggregates and organizer files.
+No task-specific training or fine-tuning was used. Retrieval is exact dot
+product over unit-normalized vectors. Query text stayed in ignored private
+storage; the repository tracks only aggregates and organizer files.
+Table~\ref{tab:pins} pins every result-affecting revision; provider aliases
+have no immutable served revision behind them.
 
 \begin{table}[ht]
-\caption{Pinned data, model, and code identities. Provider aliases lack
-immutable served revisions.}
+\caption{Pinned data, model, and code identities.}
 \label{tab:pins}
-\centering\small
+\centering\footnotesize
 \begin{tabular}{ll}
 \toprule
 Component & Identity \\
 \midrule
-Multilingual queries & \texttt{a03771f51db22a0385e1ee36ff2776f11092ec53} \\
-Indic queries & \texttt{8136627a451329a860ecde6a67029136c4233f4f} \\
+Queries (multilingual / indic) & \texttt{a03771f5} / \texttt{8136627a} \\
 Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
 Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca} \\
 Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
-Indic embedding & \texttt{LingoIITGN/qwen-indic-v1@df0f8b2c} \\
-One-shot reader/answer & \texttt{openai/gpt-5.6-luna-20260709} \\
-Agents lead/finalizer & \texttt{openai/gpt-6-luna-pro}, high reasoning \\
-Validator & \texttt{mast-validate@642724aa}, strict, 0 errors/warnings \\
+Indic embedding & \texttt{qwen-indic-v1@df0f8b2c} \\
+Reader/answer & \texttt{gpt-5.6-luna-20260709} \\
+Agents lead/finalizer & \texttt{gpt-6-luna-pro}, high reasoning \\
+Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Official results}
+\section{Results}
 
 Scores are organizer aggregates. The track covers \TrackTierSummary.
 The release did not include per-language or tier scores, so we report
@@ -257,10 +258,10 @@ provider-reported, not invoices, and cover selected trajectories only.
 
 \TrackSpecificDiscussion
 
-\section{What failed}
+\section{Error analysis}
 
-One search fails in two different places. In a five-case diagnostic, Arabic and
-Urdu missed the known source in the top 500; Bengali retrieved the document at
+Single-search retrieval breaks in two distinct places. In a five-case
+diagnostic, Arabic and Urdu missed the known source in the top 500; Bengali retrieved the document at
 rank 471 but its useful passage fell to reranker rank 129; Tamil recovered from
 rank 496 to answer correctly (Table~\ref{tab:five-cases}). Absent documents need
 better queries; present-but-buried passages need better selection.
