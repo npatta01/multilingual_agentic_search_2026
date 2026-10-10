@@ -6,7 +6,11 @@ Two CEURART single-column drafts, one per entered track:
 - `indic.tex` → `indic.pdf` (6 pages)
 
 Both wrappers include `working-note-body.tex` plus a track-specific official
-results table. The checked-in `ceurart.cls` comes from the CEURART v0.6.4
+results table. References include the MAST site, BrowseComp, BrowseComp-Plus,
+the Qwen3 embedding report, and Hugging Face model cards for Qwen3-Embedding-8B,
+Qwen3-Reranker-0.6B, and (Indic only) qwen-indic-v1. Luna models have no public
+card; they are identified by exact provider alias and reasoning config in the
+pins table. The checked-in `ceurart.cls` comes from the CEURART v0.6.4
 release (2026-07-19); the class identifies itself as v0.6.2, matching the v0.62
 organizer-linked Overleaf template. Its LPPL license is in
 `vendor/CEURART-LICENSE-LPPL.txt`.
@@ -26,8 +30,9 @@ python3 -c "..."  # see working-note-body build; outputs below
 - `figures/official-multilingual.png`
 - `figures/official-indic.png`
 - `figures/turns-vs-em.png`
-- `figures/corpus-build.png` (shared index strip with counts and revisions)
+- `figures/corpus-build.png` (one doc to overlapping passages)
 - `figures/retrieval-lanes.png` (Lane A one-shot depths, Lane B agent depths)
+- `figures/e2e-waves.png` (retained canary wave totals for Appendix A)
 
 The old `luna-reader-baseline-v1.png` / `deep-agent-architecture.png` PNGs are
 superseded and no longer referenced.
