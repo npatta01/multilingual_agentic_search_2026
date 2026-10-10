@@ -1,0 +1,343 @@
+\sloppy
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{tabularx}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\graphicspath{{figures/}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\definecolor{evidenceblue}{HTML}{245B83}
+\definecolor{decisiongreen}{HTML}{28604A}
+\definecolor{reviewamber}{HTML}{785217}
+\tikzset{
+  paperbox/.style={rounded corners=2pt,align=left,font=\small,
+    inner sep=6pt,line width=0.65pt},
+  evidence/.style={paperbox,draw=evidenceblue,fill=evidenceblue!5},
+  decision/.style={paperbox,draw=decisiongreen,fill=decisiongreen!5},
+  review/.style={paperbox,draw=reviewamber,fill=reviewamber!7},
+  flowarrow/.style={-{Latex[length=2mm]},line width=0.75pt}
+}
+
+\begin{document}
+
+\copyrightyear{2026}
+\copyrightclause{Copyright for this paper by its authors. Use permitted under Creative Commons License Attribution 4.0 International (CC BY 4.0).}
+\conference{FIRE 2026: Forum for Information Retrieval Evaluation, December 17--20, 2026, Kolkata, India}
+
+\author[1]{Nidhin Pattaniyil}
+\address[1]{NP Labs, individual participant}
+
+\begin{abstract}
+We compare one search with repeated research for the \TrackName{} task
+(\TrackRows{} questions, \TrackLanguages{} languages). Every run starts from
+the untouched source-language question, searches the fixed English
+BrowseComp-Plus corpus, and returns an English answer. The one-shot system
+retrieves once, reranks, reads 50 passages, and answers. The Deep Agents system
+uses a lead researcher, focused researchers, isolated document readers, and a
+finalizer to search again when evidence is missing. No task-specific training
+was used. Deep Agents (\TrackDeepRank) strongly outperformed the one-shot runs
+on official EM and recall, at roughly 20 searches per query versus exactly one.
+\end{abstract}
+
+\begin{keywords}
+cross-lingual retrieval \sep agentic search \sep question answering \sep evidence provenance
+\end{keywords}
+
+\maketitle
+
+\section{What we submitted}
+
+\begin{table}[ht]
+\caption{Submitted runs for this track. One-shot search turns are fixed at 1.00
+by construction. $\dagger$One-shot model calls are the combined two-track mean.}
+\label{tab:run-status}
+\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Approach & Receipt & Rows & Searches & Model calls \\
+\midrule
+\TrackApproachRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Data used.} Pretrained models only. Released questions plus the
+fixed 100,195-document English corpus (488,083 passages). No test answers used.
+
+\noindent\textbf{What we tried.} \textbf{One-shot:} one native-query search,
+Qwen reranking, Luna reader, Luna answer. \TrackIndicMethodNote{}\textbf{Deep Agents:}
+repeated hybrid search with isolated readers and a finalizer.
+
+\noindent\textbf{What changed.} One-shot turns one packet into an answer. Deep
+Agents can identify a missing clue, search again, and read full documents
+without placing raw text in the lead context.
+
+\noindent\textbf{What we learned.} One valid citation is not complete evidence.
+Repeated research wins on EM but costs roughly 20 searches and 90 model calls
+per case, and can still stop with a hypothesis.
+
+\TrackRunExplanation{}
+
+\section{How the systems work}
+
+The index is built once, offline, and shared by all runs (Figure~\ref{fig:corpus}):
+each document becomes overlapping 2,048-token passages, each embedded once.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{corpus-build.png}
+\caption{One document becomes overlapping passages; each passage gets one
+vector. Full counts and revisions are pinned in Table~\ref{tab:pins}.}
+\label{fig:corpus}
+\end{figure}
+
+Retrieval runs in two lanes (Figure~\ref{fig:lanes}). Lane A fires once per
+case; Lane B repeats after every focused report.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{retrieval-lanes.png}
+\caption{Retrieval depths are fixed contracts. Lane A feeds the reader; Lane B
+feeds document selection for isolated reads.}
+\label{fig:lanes}
+\end{figure}
+
+\subsection{One-shot: retrieve once, read, answer}
+
+Each question is searched once in its source language. Passages use at most
+2,048 Qwen tokens with 256-token overlap. \texttt{Qwen/Qwen3-Embedding-8B}
+embeds passages and query; documents rank by best passage. We keep 500
+documents, at most eight passages each, then the best 500 passages.
+\texttt{Qwen/Qwen3-Reranker-0.6B} reranks against the original
+question~\cite{zhang2025qwen3embedding}. The Luna reader sees the top 50,
+extracts exact spans with hashes and offsets, and records unresolved needs. The
+answer stage receives reader facts, or the raw 50 on failure, and may cite only
+supplied handles. No translation, web search, or second query.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize, node distance=3.5mm]
+\node[evidence,text width=7cm,align=center] (q) {Untouched native-language question $\rightarrow$ one search (Qwen-embed)};
+\node[decision,text width=7cm] (r) [below=of q] {Dense retrieve: 500 docs, up to 8 passages each, best 500 passages};
+\node[decision,text width=7cm] (k) [below=of r] {Qwen rerank: 500 passages $\rightarrow$ top 50};
+\node[review,text width=7cm] (rd) [below=of k] {Luna reader: exact spans + unresolved needs};
+\node[review,text width=7cm] (an) [below=of rd] {Luna answer: cite supplied handles only};
+\node (out) [below=of an] {Organizer row};
+\draw[flowarrow] (q)--(r);\draw[flowarrow] (r)--(k);\draw[flowarrow] (k)--(rd);
+\draw[flowarrow] (rd)--(an);\draw[flowarrow] (an)--(out);
+\draw[flowarrow,dashed,draw=reviewamber] (rd.east)--++(6mm,0)|-node[right,font=\scriptsize]{invalid / no facts: raw top-50} (an.east);
+\end{tikzpicture}
+\caption{One-shot path. Fixed depth, one reader, one answer call. The dashed
+branch is the validation fallback. Checks prove provenance, not correctness.}
+\label{fig:one-shot}
+\end{figure}
+
+The Indic variant changes only the embedding index to
+\texttt{LingoIITGN/qwen-indic-v1}. Chunking, depth, reranker, prompts, reader,
+and output format stay fixed. On development labels its recall@100 lead was
+$+0.22$pp (evidence) and $+0.21$pp (gold); both intervals crossed zero with
+0.978 mean top-100 overlap. A small controlled difference, not a general win.
+
+\subsection{Deep Agents: research in waves}
+
+A lead keeps the question and a compact brief. It delegates one narrow need at
+a time. Each focused researcher runs hybrid dense/BM25 searches, reads the full
+ranked response, picks documents, and calls an isolated reader. Only the reader
+sees the full document; it returns excerpts and source-close findings. The lead
+merges compact reports and can open another wave. A tool-free finalizer writes
+the answer. Lead and finalizer use Luna Pro (high reasoning); researchers use
+Luna (high); readers use Luna (medium). Ceilings: 10 assignments, 120 searches,
+200 reads, 600 calls per case.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize, node distance=4mm]
+\node[evidence,text width=7cm,align=center] (lead) {Lead researcher (Luna Pro): question + brief, one need at a time};
+\node[decision,text width=7cm] (foc) [below=of lead] {Focused researcher (Luna): hybrid search, pick docs};
+\node[decision,text width=7cm] (read) [below=of foc] {Isolated reader (Luna medium): full doc $\rightarrow$ excerpts};
+\node[review,text width=7cm] (fin) [below=of read] {Tool-free finalizer writes the answer};
+\draw[flowarrow] (lead)--(foc);\draw[flowarrow] (foc)--(read);\draw[flowarrow] (read)--(fin);
+\draw[flowarrow] (read.west)--++(-9mm,0)|-node[pos=0.25,left,font=\scriptsize,fill=white,inner sep=1pt]{report} (foc.west);
+\draw[flowarrow] (foc.west)--++(-18mm,0)|-node[pos=0.25,left,font=\scriptsize,fill=white,inner sep=1pt]{next wave / finalize} (lead.west);
+\end{tikzpicture}
+\caption{Deep Agents. Complete documents stay inside reader calls. Reports flow
+up; the finalizer cannot open new searches.}
+\label{fig:deep-agents}
+\end{figure}
+
+\subsection{Experimental setup}
+
+No task-specific training or fine-tuning was used. Table~\ref{tab:pins} lists
+the pinned revisions that affect results. Retrieval uses exact dot product over
+unit-normalized vectors, not approximate search. Query text stayed in ignored
+private storage; the repository tracks only aggregates and organizer files.
+
+\begin{table}[ht]
+\caption{Pinned data, model, and code identities. Provider aliases lack
+immutable served revisions.}
+\label{tab:pins}
+\centering\small
+\begin{tabular}{ll}
+\toprule
+Component & Identity \\
+\midrule
+Multilingual queries & \texttt{a03771f51db22a0385e1ee36ff2776f11092ec53} \\
+Indic queries & \texttt{8136627a451329a860ecde6a67029136c4233f4f} \\
+Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
+Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca} \\
+Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
+Indic embedding & \texttt{LingoIITGN/qwen-indic-v1@df0f8b2c} \\
+One-shot reader/answer & \texttt{openai/gpt-5.6-luna-20260709} \\
+Agents lead/finalizer & \texttt{openai/gpt-6-luna-pro}, high reasoning \\
+Validator & \texttt{mast-validate@642724aa}, strict, 0 errors/warnings \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Official results}
+
+Scores are organizer aggregates. The track covers \TrackTierSummary.
+The release did not include per-language or tier scores, so we report
+what was released and do not reconstruct the missing split.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{\TrackOfficialFigure}
+\caption{Official EM and recall for our runs plus the strongest comparison in
+this track. Deep Agents leads our one-shot runs by a large margin on both
+metrics.}
+\label{fig:official}
+\end{figure}
+
+\TrackResultTable
+
+Table~\ref{tab:leader-context} places our runs against the strongest other
+entries in this track. The gap between Deep Agents and the best baseline is the
+headline: repeated research moves EM by more than 40 points on both tracks,
+while the one-shot runs sit below the best baseline despite higher recall than
+some baselines. LS3's top Multilingual entries reach higher EM at far fewer
+turns, so iteration alone does not explain efficiency.
+
+\begin{table}[ht]
+\caption{Leaderboard context for this track. Official aggregates; turns are
+means per query.}
+\label{tab:leader-context}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Entry & EM (\%) & Recall (\%) & Turns \\
+\midrule
+\TrackLeaderRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deep Agents (\TrackDeepRank) dominates the one-shot runs on EM while also
+leading on recall. The one-shot runs keep recall near 70\% at exactly one
+search, but EM stays far below: retrieval finds related material more often
+than the single packet supports the exact answer.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{turns-vs-em.png}
+\caption{Official cost versus accuracy for NP runs. One search is cheap.
+Repeated research moves EM from 26--42\% to 93--94\%. Points are track
+aggregates, not per-query claims.}
+\label{fig:tradeoff}
+\end{figure}
+
+The gains cost time and calls. Selected Deep Agents trajectories report a median
+of 513\,s (Multilingual) and 603\,s (Indic) elapsed, with means near 93 and 91
+model calls and means near 20 searches and 9 document reads per case. Mean
+reported model cost is \$0.274 and \$0.267 per selected case. The one-shot
+run is far cheaper per case but leaves the EM gap above. Cost figures are
+provider-reported, not invoices, and cover selected trajectories only.
+
+\TrackSpecificDiscussion
+
+\section{What failed}
+
+One search fails in two different places. In a five-case diagnostic, Arabic and
+Urdu missed the known source in the top 500; Bengali retrieved the document at
+rank 471 but its useful passage fell to reranker rank 129; Tamil recovered from
+rank 496 to answer correctly (Table~\ref{tab:five-cases}). Absent documents need
+better queries; present-but-buried passages need better selection.
+
+\begin{table}[ht]
+\caption{Five-case retrieval-versus-selection check. Selected diagnostics, not
+an accuracy estimate.}
+\label{tab:five-cases}
+\centering\small
+\begin{tabular}{lrrl}
+\toprule
+Language & Doc rank & Pass. rank & Outcome \\
+\midrule
+Arabic & absent & -- & wrong answer \\
+Bengali & 471 & 129 & abstention \\
+German & 7 & 5 & expected answer \\
+Tamil & 496 & 58 & expected answer \\
+Urdu & absent & -- & abstention \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The one-shot reader recorded an unresolved need in 653 of 1,050 cases (62.19\%).
+That is a coverage flag, not an error rate: invalid reader outputs have no valid
+assessment, and absence of a flag does not prove completeness.
+
+\subsection{A buried-passage case and a divergent-agent case}
+
+The Bengali diagnostic shows the selection problem concretely. The known source
+reached document rank 471 of 500, so retrieval succeeded, but its useful passage
+fell to reranker rank 129 while the answer boundary stayed at 50. The run
+correctly abstained. Raising the document cutoff would not have helped; the
+evidence was already in the pool and the final selector discarded it. Tamil is
+the mirror image: its source sat at document rank 496 yet its passage reached
+reranker rank 58, inside the packet, and the run answered correctly.
+
+Agent traces show the complementary failure. Overlapping Multilingual/Indic
+cases were run independently per track, and some pairs diverge: one run answers
+while the other ends with a hypothesis, or the two give materially different
+answers. In one recurring pattern both runs retrieved the same source document
+but mapped a translated role term to different people. The document IDs match,
+the final answers do not. Retrieval provenance is therefore necessary but not
+sufficient: finding the right document does not settle semantic interpretation,
+and structurally valid citations can still attach to different claims.
+
+Agent traces show the complementary cost failure. Expensive trajectories can
+still end unresolved, and success-only analysis understates the burden: the
+release holds 1,895 finalized trajectories (693 provider API failures) plus 238
+interrupted streams, while selected rows are completed attempts only.
+
+\section{Limitations and future work}
+
+Internal \texttt{supported}/\texttt{partial}/\texttt{best\_effort} labels are
+not correctness. The five cases and trajectory patterns explain mechanisms, not
+prevalence. Provider aliases lack immutable revisions; traces support audit,
+not byte-identical replay. The one-shot/Agents comparison is end-to-end, not a
+clean ablation: models, retrieval mode, and context policy all change.
+
+Next: use the reader's missing-need flag on a bounded sample. Issue one
+source-language follow-up per explicit need, keep the closed corpus fixed, and
+measure coverage and EM against the frozen one-query control. Separate
+absent-document from buried-passage fixes.
+
+\section{Conclusion}
+
+One search gives an auditable, cheap baseline with 70\% recall but 26--42\% EM.
+The Indic embedding swap changes little. Deep Agents reaches 92--94\% EM and
+93--95\% recall at roughly 20 searches and 90 model calls per case. The extra
+research is what moves exact answers, not just retrieved material.
+
+\begin{aideclaration}
+During preparation of this draft, the author used OpenCode with GPT-5.6 Sol for
+writing, source checks, and LaTeX revision. The author reviewed and edited the
+content and takes responsibility for the publication. Evaluated systems also
+used Luna models as described.
+\end{aideclaration}
+
+\bibliography{references}
+
+\end{document}

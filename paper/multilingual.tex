@@ -1,0 +1,36 @@
+%% FIRE 2026 / MAST Multilingual working-note draft.
+\documentclass[]{ceurart}
+
+\newcommand{\TrackName}{MAST Multilingual}
+\newcommand{\TrackShortName}{Multilingual}
+\title{One Search or Many? Native-Query Research over an English Corpus}
+\newcommand{\TrackLanguages}{15}
+\newcommand{\TrackRows}{750}
+\newcommand{\TrackDataset}{\texttt{mast-benchmark/multilingual-queries-2026}}
+\newcommand{\TrackDatasetRevision}{\texttt{a03771f51db22a0385e1ee36ff2776f11092ec53}}
+\newcommand{\TrackResultTable}{\input{results-multilingual}}
+\newcommand{\TrackTierSummary}{six high-resource, seven mid-resource, and two low-resource languages}
+\newcommand{\TrackSpecificDiscussion}{%
+  The organizer release supplied track-level aggregates only. Per-language and
+  resource-tier scores were not included, so this note reports official
+  aggregates and describes tier composition without inventing a detailed
+  breakdown.}
+\newcommand{\TrackApproachRows}{%
+  One-shot Luna reader & Portal slot 1 & 750 & 1.00 & 2.28$^{\dagger}$ \\
+  Deep Agents & Portal slot 2 & 750 & 20.70 & 93.48 \\
+}
+\newcommand{\TrackOfficialRows}{%
+  One-shot Luna reader & 42.40 & 71.32 & 1.00 \\
+  Deep Agents & 94.27 & 94.76 & 20.70 \\
+}
+\newcommand{\TrackRunExplanation}{The Multilingual note compares the one-shot reader (slot 1) with Deep Agents (slot 2).}
+\newcommand{\TrackIndicMethodNote}{}
+\newcommand{\TrackLeaderRows}{%
+  LS3 slot 2 & 96.27 & 90.27 & 3.38 \\
+  NP Deep Agents & 94.27 & 94.76 & 20.70 \\
+  Best baseline & 49.73 & 66.40 & 21.91 \\
+}
+\newcommand{\TrackOfficialFigure}{official-multilingual.png}
+\newcommand{\TrackDeepRank}{rank 4 of 20 overall; leader LS3 slot 2 at 96.27\% EM}
+
+\input{working-note-body}

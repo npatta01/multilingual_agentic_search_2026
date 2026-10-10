@@ -1,0 +1,39 @@
+%% FIRE 2026 / MAST Indic working-note draft.
+\documentclass[]{ceurart}
+
+\newcommand{\TrackName}{MAST Indic}
+\newcommand{\TrackShortName}{Indic}
+\title{One Search or Many? Native-Script Questions over an English Corpus}
+\newcommand{\TrackLanguages}{9}
+\newcommand{\TrackRows}{450}
+\newcommand{\TrackDataset}{\texttt{mast-benchmark/indic-queries-2026}}
+\newcommand{\TrackDatasetRevision}{\texttt{8136627a451329a860ecde6a67029136c4233f4f}}
+\newcommand{\TrackResultTable}{\input{results-indic}}
+\newcommand{\TrackTierSummary}{six mid-resource and three low-resource languages}
+\newcommand{\TrackSpecificDiscussion}{%
+  The organizer release supplied track-level aggregates only. Per-language and
+  resource-tier scores were not included, so this note reports official
+  aggregates and describes tier composition without inventing a detailed
+  breakdown. Bengali, Hindi, and Tamil also occur in the Multilingual track, but
+  scores are not merged across tracks.}
+\newcommand{\TrackApproachRows}{%
+  One-shot Luna reader & Portal slot 1 & 450 & 1.00 & 2.28$^{\dagger}$ \\
+  Indic embedding + Luna & Portal slot 2 & 450 & 1.00 & 2.33 \\
+  Deep Agents & Portal slot 3 & 450 & 19.86 & 91.19 \\
+}
+\newcommand{\TrackOfficialRows}{%
+  One-shot Luna reader & 27.56 & 69.71 & 1.00 \\
+  Indic embedding + Luna & 26.00 & 70.20 & 1.00 \\
+  Deep Agents & 92.67 & 93.82 & 19.86 \\
+}
+\newcommand{\TrackRunExplanation}{The Indic note compares both one-shot submissions (slots 1--2) with Deep Agents (slot 3).}
+\newcommand{\TrackIndicMethodNote}{\textbf{Indic embedding:} same one-shot pipeline with an Indic-tuned embedding index. }
+\newcommand{\TrackLeaderRows}{%
+  NP Deep Agents & 92.67 & 93.82 & 19.86 \\
+  IBM-Bodhan & 84.22 & 73.34 & 15.69 \\
+  Best baseline & 49.11 & 65.53 & 22.17 \\
+}
+\newcommand{\TrackOfficialFigure}{official-indic.png}
+\newcommand{\TrackDeepRank}{rank 1 of 20 overall; next best IBM-Bodhan at 84.22\% EM}
+
+\input{working-note-body}
