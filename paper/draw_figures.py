@@ -11,7 +11,10 @@ def base(h):
  f,a=plt.subplots(figsize=(7.2,h));f.subplots_adjust(0,0,1,1);a.set(xlim=(0,100),ylim=(0,100));a.axis('off');return f,a
 def t(a,x,y,s,size=9,bold=False):a.text(x,y,s,ha='center',va='center',fontsize=size,color=INK,weight='bold' if bold else 'normal')
 def arrow(a,x,y,u,v):a.annotate('',(u,v),(x,y),arrowprops={'arrowstyle':'->','color':GRAY,'lw':1.1})
-def save(f,n):f.savefig(D/'figures'/f'{n}.pdf');plt.close(f)
+def save(f,n):
+ f.savefig(D/'figures'/f'{n}.pdf')
+ if n == 'recorded-case': f.savefig(D/'figures'/f'{n}.png',dpi=180)
+ plt.close(f)
 f,a=base(2.2)
 t(a,50,91,'SINGLE-PASS RETRIEVAL',9,True)
 for x,s in [(12,'Dense rank\n500 documents'),(38,'≤8 passages/doc\nKeep best 500'),(65,'Qwen passage\nreranker'),(90,'Top 50\npassages')]:t(a,x,68,s,8.5)
@@ -38,8 +41,28 @@ t(a,85,50,'Researcher history',9,True);t(a,85,39,'160k tokens → summarize\nkee
 t(a,85,20,'Tool-result context',9,True);t(a,85,10,'100k tokens → clear older results\nkeep 4 recent results',7.5)
 t(a,34,4,'First search: exact original question · later searches: agent-written',8)
 save(f,'agents-tools-context')
-f,a=base(1.95)
-rows=[('1','Identify the business link','6 findings; address candidate'),('2','Check the building clue','3 findings; conflict remains'),('3','Test the building–address link','14 findings; partial report'),('4','Recheck the remaining constraint','8 findings; uncertainty retained')]
-for y,(num,obj,out) in zip([87,64,41,18],rows):
- t(a,3,y,num,11,True);a.text(9,y,obj,ha='left',va='center',fontsize=9,color=INK);arrow(a,57,y,64,y);a.text(68,y,out,ha='left',va='center',fontsize=8,color=INK)
+# A recorded search trajectory, with author-written paraphrases rather than raw logs.
+from matplotlib.patches import FancyBboxPatch
+f,a=base(5.65)
+def left(x,y,s,size=9,color=INK,bold=False):
+ a.text(x,y,s,ha='left',va='top',fontsize=size,color=color,weight='bold' if bold else 'normal',linespacing=1.35)
+a.add_patch(FancyBboxPatch((0,85),100,15,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf3f7',edgecolor='none'))
+left(3,97,'QUESTION  ·  Which Oscar category and ceremony year?',11,BLUE,True)
+left(3,92,'Match five films using directors’ birthplaces, an animal/creature title pair,\nand two writer–director overlaps.  [Question paraphrased]',9)
+left(10,82,'SEARCH / NEXT ACTION',8,GRAY,True);left(54,82,'WHAT CHANGED',8,GRAY,True)
+a.plot([5,5],[13,77],color='#c4cdd4',lw=2,zorder=0)
+rows=[
+ ('1–11',77,'Start with the original question.\nExplore director / birthplace lists.','No matching five-film slate.\nKeep one lead: Fincher → Colorado.','#a56b32'),
+ ('12–15',65,'Try animal and creature titles.\nExplore alternative film candidates.','Still no matching category or year.\nSecond report returns unresolved.','#a56b32'),
+ ('16',53,'Narrow the search to Fincher’s\nOscar-nominated films.','Use an identified director as the anchor;\nstop repeating broad clue searches.',BLUE),
+ ('17',41,'Search for a complete awards list.\nRead a returned ceremony record.','Turning point: a five-film slate includes\nWar Horse + The Girl with the Dragon Tattoo.',BLUE),
+ ('18–20',29,'Check remaining birthplaces.\nRe-read the slate and ceremony date.','Evidence now points to the category/year.\nOne writer–director overlap still unchecked.','#297567')]
+for n,y,action,evidence,c in rows:
+ a.scatter([5],[y-2],s=150,color=c,zorder=2)
+ left(10,y,n,9,c,True);left(20,y,action,8.5);left(54,y,evidence,8.5)
+ a.plot([10,99],[y-9,y-9],color='#e2e7ea',lw=.65)
+a.add_patch(FancyBboxPatch((0,0),100,15,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf5f1',edgecolor='none'))
+left(3,13,'FINAL ANSWER  ·  Best Cinematography, 2012',11,'#225f51',True)
+left(3,8,'Finalizer cites the matching ceremony record.  20 searches · 22 reads · 3 reports',8.5)
+left(3,4,'Search numbers follow recorded dispatch order; rows group actions, not model calls.',7.5,GRAY)
 save(f,'recorded-case')

@@ -63,6 +63,27 @@ for alias,k in case_map.items():
  v['report_finding_counts']=[len(e['details']['findings']) for e in ev if e['kind']=='researcher_report']
  case_metrics[alias]=v
 summary['illustrative_cases']=case_metrics
+# Additional selected walkthrough: map stays private; public evidence contains only counts.
+walk_map = json.loads((D/'walkthrough-map.json').read_text())
+k = walk_map['awards']; d = trace(selected['global'][k]); ev = d['events']
+searches = [e for e in ev if e['kind'] == 'search_result']
+reports = [e for e in ev if e['kind'] == 'researcher_report']
+final = next(e['details'] for e in reversed(ev) if e['kind'] == 'final_answer')
+cited = set(final['cited_document_ids'])
+first_retrieved = next(n for n,e in enumerate(searches,1) if cited.intersection(e['details']['document_ids']))
+report_at = [sum(e['kind']=='search_result' for e in ev[:ev.index(r)+1]) for r in reports]
+export = ROOT/'submissions/mast-2026/agentic-global-r1/submission-files'/f'{k.split("-")[0]}.jsonl'
+row = next(json.loads(line) for line in export.read_text().splitlines() if str(json.loads(line)['query_id']) in [k,k.split('-')[1]])
+assert row['result'][-1]['output'].rsplit('Exact Answer:',1)[-1].strip() == final['exact_answer'].strip()
+assert [r['details']['partial'] for r in reports] == [True,True,False]
+assert report_at == [11,15,20] and first_retrieved == 17
+summary['awards_walkthrough'] = {
+ 'searches':len(searches), 'reads':sum(e['kind']=='document_read' for e in ev),
+ 'reports':len(reports), 'report_after_search':report_at,
+ 'report_partial':[r['details']['partial'] for r in reports],
+ 'first_final_citation_retrieved_at_search':first_retrieved,
+ 'seconds':max(e['elapsed_seconds'] for e in ev), 'export_matches_trace':True,
+ 'scope':'Selected recorded trajectory; figure uses author-written paraphrases. Academy check is post-run, not agent browsing or organizer judgment.'}
 summary['scope']='Selected exports, not all attempts. Reused cross-track rows counted twice. Case aliases are deidentified; English citations are comparison anchors, not relevance judgments.'
 (ROOT/'paper/evidence/trace-audit-2026-10-10.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Audited',sum(len(v) for v in st.values()),'selected rows; saved sanitized summary.')

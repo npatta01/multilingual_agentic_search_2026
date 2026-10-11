@@ -184,23 +184,42 @@ provider-reported, not invoices, and cover selected trajectories only.
 
 \TrackIndicEvaluation
 
-\section{Error analysis}
+\clearpage
+\section{What happens between the question and answer}
 
-\subsection{A recorded case from question to answer}
-We inspected the selected trajectories for the same historical-address question in English, Welsh, and Swahili. English belongs to the organizer's high-resource tier; Welsh and Swahili belong to its low-resource tier. These labels describe resource groups, not measured strength on this particular question. We omit names, dates, addresses, and answer strings and use the English run's cited documents as comparison anchors, not as independently verified relevance labels.
-
-The question requires linking a family business, a successor, an address, and a building-history clue. In English, the first original-query search returned an archival source that later supported the answer. The first researcher linked the business and successor to an address and returned six findings. The lead then asked whether the building-history clue agreed. A second report added three findings, but a conflict remained. Two further assignments investigated the building/address link and returned 14 and eight findings, both partial reports. The finalizer returned a street name and explicitly retained the unresolved building-history qualification.
+\subsection{Twenty searches: two dead ends, then a matching slate}
+Figure~\ref{fig:recorded-case} follows a selected English awards question through
+three research assignments. The first two returned partial reports. The third
+used a director identified earlier to find a matching five-film nomination list.
+The figure shows recorded actions and author-written paraphrases, not a constructed
+ideal path.
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{recorded-case.pdf}
-\caption{Four recorded researcher reports in the English address case. Each row shows the assignment and what it added to the lead's evidence. Counts are findings per report, not distinct verified facts. The final answer retained an unresolved qualification.}
+\caption{A recorded query trace. Amber marks unresolved paths; blue marks the narrower search and newly found evidence; green marks the exported answer. Search~17 asked about an earlier ceremony but returned the useful later ceremony record: retrieval did not simply follow the query's year. The final answer's category/year agrees with the Academy record~\cite{academy2012}, checked during paper preparation, not by a new agent call.}
 \label{fig:recorded-case}
 \end{figure}
+\FloatBarrier
 
-The complete English run used 11 successful searches, nine document reads, four researcher reports, and 66 completed model calls over 422 seconds. One model call was under a summarization chain. These details show why the later searches were issued: they checked a remaining constraint after a plausible answer had already been located. They do not establish that every additional call was necessary.
+\paragraph{Why another search helped here.}
+The third assignment reused a director clue from the first partial report.
+That narrowed the search enough to expose a matching slate. The run took about
+29 minutes; this does not establish that all 20 searches were necessary.
+One writer--director overlap remained unchecked, and a reader extraction blurred
+winner versus nominees. The final category/year agrees with the Academy record,
+but no organizer per-case judgment is available.
 
 \subsection{The same question in lower-resource languages}
+A separate historical-address case compares English with Welsh and Swahili.
+The question links a family business, its successor, an address, and a building
+clue. English found a useful archival source on its first search and returned a
+street name after four assignments, while retaining a building-history conflict.
+The table follows that source through the other two runs. Names and addresses
+are omitted; the English citation is a comparison anchor, not a relevance label.
+English is in the organizer's high-resource tier; Welsh and Swahili are in its
+low-resource tier. These tiers do not measure performance on this question.
+
 \begin{table}[!htbp]
 \caption{Selected trajectories for the same address question. The source columns refer to a document cited by the English run, not an official relevance judgment. ``Unresolved'' describes the exported answer.}
 \label{tab:paired-case}
@@ -220,7 +239,11 @@ The Welsh and Swahili runs began by investigating the building clue, whereas the
 
 The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Both exported an inability-to-determine response, yet both final traces labeled it \texttt{supported}. The frozen exports preserve those unresolved answers. This is a concrete inconsistency between the model's status label and its answer, so we do not use support status as correctness or completion.
 
-A second paired example shows a different outcome. For a final-film question, English and Welsh reached the same film title and year, apart from Markdown formatting. English used four searches, four reads, and two reports; Welsh used 29 searches, 13 reads, and five reports. The Welsh assignments repeatedly pursued a female-performer interpretation before checking the eventual candidate. Both final explanations retained conflicting biographical clues. Thus a translation-associated detour can increase research effort without changing the final target. These two examples were selected to explain mechanisms; they do not estimate language-level accuracy.
+A second pair shows that extra work need not change the answer: for a final-film
+question, English and Welsh returned the same title and year after four versus
+29 searches. Welsh first pursued a female-performer interpretation. Both answers
+retained conflicting biographical clues. These selected examples explain possible
+failure points; they do not estimate language-level accuracy.
 
 \subsection{What one-shot diagnostics establish}
 The one-shot reader recorded at least one unresolved need in 653 of 1,050 unique query-language cases (62.19\%). Invalid reader outputs have no valid needs assessment, and absence of a flag does not prove complete evidence. Official recall is higher for the agentic submissions by 23.44 points on Multilingual and 24.11 points on Indic relative to slot 1. Because the retrieval configuration also changed, this difference cannot be assigned entirely to searches after the first one.

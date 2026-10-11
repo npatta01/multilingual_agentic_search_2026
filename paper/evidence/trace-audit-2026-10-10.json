@@ -137,5 +137,24 @@
       ]
     }
   },
+  "awards_walkthrough": {
+    "searches": 20,
+    "reads": 22,
+    "reports": 3,
+    "report_after_search": [
+      11,
+      15,
+      20
+    ],
+    "report_partial": [
+      true,
+      true,
+      false
+    ],
+    "first_final_citation_retrieved_at_search": 17,
+    "seconds": 1748.931565,
+    "export_matches_trace": true,
+    "scope": "Selected recorded trajectory; figure uses author-written paraphrases. Academy check is post-run, not agent browsing or organizer judgment."
+  },
   "scope": "Selected exports, not all attempts. Reused cross-track rows counted twice. Case aliases are deidentified; English citations are comparison anchors, not relevance judgments."
 }

@@ -14,7 +14,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the three referenced PDF figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure summarizes the deidentified English address trace. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both current PDFs are eight pages.
+`draw_figures.py` rebuilds the three referenced PDF figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased; no raw query, document excerpt, or trace is included. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is eight pages; the Indic PDF is nine pages, including its embedding evaluation.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.
@@ -49,7 +49,7 @@ Local audit inputs (ignored):
   `artifacts/private/paper-audit/restored/<archive member path>`.
 - Archived `decrypted-queries/*.jsonl` members restored only under
   `decrypted-queries/paper-audit/<path below decrypted-queries/>`.
-- `artifacts/private/paper-audit/case-map.json`: publication aliases mapped to
+- `artifacts/private/paper-audit/case-map.json` and `walkthrough-map.json`: publication aliases mapped to
   benchmark IDs. Kept private to avoid publishing selected query identities.
 
 Run `python paper/audit_traces.py` from the repository root after restoring those

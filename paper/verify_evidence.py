@@ -71,3 +71,11 @@ for metric in ['evidence','gold']:
         assert f'{100*end:+.2f}' in indic_text
 assert body.count('\\begin{figure}')==3
 print('First-query audit, paired case/export checks, Indic recall/intervals and three-figure scope verified.')
+
+walk = audit['awards_walkthrough']
+assert (walk['searches'],walk['reads'],walk['reports']) == (20,22,3)
+assert walk['report_after_search'] == [11,15,20]
+assert walk['report_partial'] == [True,True,False]
+assert walk['first_final_citation_retrieved_at_search'] == 17
+assert walk['export_matches_trace']
+print('Recorded 20-search walkthrough: report boundaries, turning point, counts and export verified.')

@@ -77,3 +77,24 @@ to the paper.
 
 Next action: final author review of the deidentified case paraphrases and publication
 metadata, then any separately authorized submission. No paid inference or remote write.
+
+## Concrete query walkthrough revision
+
+- Replaced the abstract address-report figure with a selected English awards trace:
+  searches 1-11 ended in a partial report, 12-15 in another partial report, and
+  16-20 in a final report with an answer. The cited ceremony record first appeared
+  at search 17. Verified 20 successful searches, 22 reads, three reports and frozen
+  export equality through the extended private audit.
+- Figure uses author-written question/action paraphrases and a small reviewed
+  result illustration; no verbatim benchmark question, raw document excerpt,
+  provider response or trace is committed. Public film/award facts were independently
+  checked against the Academy's 2012 ceremony page during paper preparation.
+- Preserved the distinction between a correct category/year, remaining unchecked
+  clues, and absent organizer per-case judgments. The live Academy page was not an
+  agent tool result. The run only searched the fixed corpus.
+- Removed the duplicated prose walkthrough so the figure carries the sequence.
+  Paired language failure analysis remains alongside the new successful-output case.
+- Final build and evidence checks pass: Multilingual eight pages, Indic nine.
+  Inspected the rendered walkthrough and subsequent tables/references in both
+  PDFs. No body overflow or unresolved references; existing CEUR title warnings
+  remain cosmetic. Query text and raw trace data remain in ignored private paths.
