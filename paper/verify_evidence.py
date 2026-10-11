@@ -37,9 +37,6 @@ global_rows = load(ROOT / 'submissions/mast-2026/agentic-global-r1/manifest.json
 indic_rows = load(ROOT / 'submissions/mast-2026/agentic-indic-r2/manifest.json')['cases']
 counts = [Counter(r['case_id'].split('-')[0] for r in global_rows if r['support_status']=='supported'),Counter(k.split('-')[0] for k,v in indic_rows.items() if v['support_status']=='supported')]
 assert sum(counts[0].values()) == 675 and sum(counts[1].values()) == 407
-for c in counts:
-    line = ' & '.join(str(c[k]) for k in sorted(c))
-    assert line in body, line
 assert len({r['case_id'] for r in global_rows} & set(indic_rows)) == 150
 assert metrics['deduplicated_selected']['unique_trajectories'] == 1104
 assert metrics['deduplicated_selected']['duplicate_track_selections'] == 96
@@ -79,3 +76,13 @@ assert walk['report_partial'] == [True,True,False]
 assert walk['first_final_citation_retrieved_at_search'] == 17
 assert walk['export_matches_trace']
 print('Recorded 20-search walkthrough: report boundaries, turning point, counts and export verified.')
+
+effort=load(PAPER/'evidence/matched-language-effort.json')
+assert effort['n_questions']==50
+for metric,label in [('searches','Median searches'),('reads','Median document reads'),('summaries','Median summarization calls')]:
+    row=label+' & '+' & '.join(f"{effort['languages'][k]['metrics'][metric]['median']:.1f}" for k in ['en','cy','sw'])
+    assert row in body
+assert '24/50 & 26/50' in body
+assert effort['languages']['cy']['metrics']['searches']['more_than_english']==24
+assert effort['languages']['sw']['metrics']['searches']['more_than_english']==26
+print('Matched 50-question language-effort table verified; no self-label accuracy table.')

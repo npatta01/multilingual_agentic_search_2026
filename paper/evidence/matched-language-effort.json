@@ -1,0 +1,141 @@
+{
+  "scope": "50 matched question identities in the selected Multilingual exports; descriptive effort, not correctness or a causal language effect. Successful search_result events; document_read events; model_start under a summarization ancestor.",
+  "n_questions": 50,
+  "languages": {
+    "en": {
+      "name": "English",
+      "metrics": {
+        "searches": {
+          "median": 15.5,
+          "mean": 19.1,
+          "min": 2,
+          "max": 99,
+          "more_than_english": 0,
+          "equal_to_english": 50,
+          "less_than_english": 0,
+          "median_paired_difference": 0.0
+        },
+        "reads": {
+          "median": 7.5,
+          "mean": 9.14,
+          "min": 1,
+          "max": 32,
+          "more_than_english": 0,
+          "equal_to_english": 50,
+          "less_than_english": 0,
+          "median_paired_difference": 0.0
+        },
+        "summaries": {
+          "median": 1.0,
+          "mean": 2.52,
+          "min": 0,
+          "max": 36,
+          "more_than_english": 0,
+          "equal_to_english": 50,
+          "less_than_english": 0,
+          "median_paired_difference": 0.0
+        },
+        "reports": {
+          "median": 4.0,
+          "mean": 4.24,
+          "min": 1,
+          "max": 10,
+          "more_than_english": 0,
+          "equal_to_english": 50,
+          "less_than_english": 0,
+          "median_paired_difference": 0.0
+        }
+      }
+    },
+    "cy": {
+      "name": "Welsh",
+      "metrics": {
+        "searches": {
+          "median": 13.0,
+          "mean": 21.28,
+          "min": 2,
+          "max": 90,
+          "more_than_english": 24,
+          "equal_to_english": 4,
+          "less_than_english": 22,
+          "median_paired_difference": 0.0
+        },
+        "reads": {
+          "median": 7.0,
+          "mean": 10.82,
+          "min": 1,
+          "max": 49,
+          "more_than_english": 22,
+          "equal_to_english": 7,
+          "less_than_english": 21,
+          "median_paired_difference": 0.0
+        },
+        "summaries": {
+          "median": 1.0,
+          "mean": 2.92,
+          "min": 0,
+          "max": 34,
+          "more_than_english": 13,
+          "equal_to_english": 20,
+          "less_than_english": 17,
+          "median_paired_difference": 0.0
+        },
+        "reports": {
+          "median": 3.0,
+          "mean": 4.34,
+          "min": 1,
+          "max": 10,
+          "more_than_english": 14,
+          "equal_to_english": 18,
+          "less_than_english": 18,
+          "median_paired_difference": 0.0
+        }
+      }
+    },
+    "sw": {
+      "name": "Swahili",
+      "metrics": {
+        "searches": {
+          "median": 14.5,
+          "mean": 21.26,
+          "min": 2,
+          "max": 79,
+          "more_than_english": 26,
+          "equal_to_english": 5,
+          "less_than_english": 19,
+          "median_paired_difference": 1.0
+        },
+        "reads": {
+          "median": 8.0,
+          "mean": 9.56,
+          "min": 1,
+          "max": 31,
+          "more_than_english": 21,
+          "equal_to_english": 7,
+          "less_than_english": 22,
+          "median_paired_difference": 0.0
+        },
+        "summaries": {
+          "median": 0.5,
+          "mean": 3.56,
+          "min": 0,
+          "max": 35,
+          "more_than_english": 15,
+          "equal_to_english": 21,
+          "less_than_english": 14,
+          "median_paired_difference": 0.0
+        },
+        "reports": {
+          "median": 3.5,
+          "mean": 4.16,
+          "min": 1,
+          "max": 10,
+          "more_than_english": 15,
+          "equal_to_english": 18,
+          "less_than_english": 17,
+          "median_paired_difference": 0.0
+        }
+      }
+    }
+  }
+}

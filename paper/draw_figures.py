@@ -43,12 +43,13 @@ t(a,34,4,'First search: exact original question · later searches: agent-written
 save(f,'agents-tools-context')
 # A recorded search trajectory, with author-written paraphrases rather than raw logs.
 from matplotlib.patches import FancyBboxPatch
-f,a=base(5.65)
+f,a=base(6.05)
+a.set_ylim(-12,100)
 def left(x,y,s,size=9,color=INK,bold=False):
  a.text(x,y,s,ha='left',va='top',fontsize=size,color=color,weight='bold' if bold else 'normal',linespacing=1.35)
 a.add_patch(FancyBboxPatch((0,85),100,15,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf3f7',edgecolor='none'))
-left(3,97,'QUESTION  ·  Which Oscar category and ceremony year?',11,BLUE,True)
-left(3,92,'Match five films using directors’ birthplaces, an animal/creature title pair,\nand two writer–director overlaps.  [Question paraphrased]',9)
+left(3,97,'QUESTION  ·  Which award links five unnamed films?',11,BLUE,True)
+left(3,92,'No film titles are given. Clues: directors’ birthplaces, animal / creature titles,\nand two writer–director overlaps. Find the category and year. [Paraphrased]',9)
 left(10,82,'SEARCH / NEXT ACTION',8,GRAY,True);left(54,82,'WHAT CHANGED',8,GRAY,True)
 a.plot([5,5],[13,77],color='#c4cdd4',lw=2,zorder=0)
 rows=[
@@ -61,8 +62,10 @@ for n,y,action,evidence,c in rows:
  a.scatter([5],[y-2],s=150,color=c,zorder=2)
  left(10,y,n,9,c,True);left(20,y,action,8.5);left(54,y,evidence,8.5)
  a.plot([10,99],[y-9,y-9],color='#e2e7ea',lw=.65)
-a.add_patch(FancyBboxPatch((0,0),100,15,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf5f1',edgecolor='none'))
+a.add_patch(FancyBboxPatch((0,-12),100,27,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf5f1',edgecolor='none'))
 left(3,13,'FINAL ANSWER  ·  Best Cinematography, 2012',11,'#225f51',True)
-left(3,8,'Finalizer cites the matching ceremony record.  20 searches · 22 reads · 3 reports',8.5)
-left(3,4,'Search numbers follow recorded dispatch order; rows group actions, not model calls.',7.5,GRAY)
+left(3,8,'Winner: Hugo. Other nominees: The Artist, The Girl with the Dragon Tattoo,',8.5)
+left(3,4,'The Tree of Life, and War Horse. Finalizer cites the matching ceremony record.',8.5)
+left(3,-2,'20 searches · 22 reads · 3 reports. Numbers follow recorded search dispatch order.',8)
+left(3,-7,'Rows group actions; a search is not the same as a model call.',7.5,GRAY)
 save(f,'recorded-case')

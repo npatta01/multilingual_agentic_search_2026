@@ -98,3 +98,23 @@ metadata, then any separately authorized submission. No paid inference or remote
   Inspected the rendered walkthrough and subsequent tables/references in both
   PDFs. No body overflow or unresolved references; existing CEUR title warnings
   remain cosmetic. Query text and raw trace data remain in ignored private paths.
+
+## PDF comments: query identity, examples and broader analysis
+
+- Comment 1: clarified that movie titles are unknown in the input. The trace's
+  final panel names Hugo as winner and all four other nominees, keeping discoveries
+  separate from information supplied in the original question.
+- Comment 2: included the original English address query as explicitly requested
+  by the author. Whitespace-normalized text matches the archived first search.
+  This is a scoped exception for one reviewed query, not release of raw inputs.
+- Comments 3-4: replaced the opaque per-language self-support counts with a
+  descriptive analysis of all 50 matched English/Welsh/Swahili question identities.
+  Search medians are 15.5/13/14.5; summary-call medians are 1/1/0.5. Welsh used more
+  searches than English in 24/50 pairs, Swahili in 26/50. Thus the address trace's
+  unusually high effort is not a general shift in these selected runs. No causal
+  or accuracy inference is made. The self-label limitation remains in plain prose.
+- Reproducible aggregate script and table checks added; raw traces stay private.
+- Final evidence checks passed, including exact displayed-query comparison and
+  matched-table values. Rendered and inspected revised figure/query/table pages
+  and following pages in both outputs. Multilingual remains eight pages; Indic
+  remains nine. No new overfull body boxes or unresolved references.
