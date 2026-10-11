@@ -2,8 +2,8 @@
 
 Two CEURART single-column drafts, one per entered track:
 
-- `multilingual.tex` → `multilingual.pdf` (6 pages)
-- `indic.tex` → `indic.pdf` (6 pages)
+- `multilingual.tex` → `multilingual.pdf` (7 pages)
+- `indic.tex` → `indic.pdf` (7 pages)
 
 Both wrappers include `working-note-body.tex` plus a track-specific official
 results table. References include the MAST site, BrowseComp, BrowseComp-Plus,

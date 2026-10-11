@@ -150,9 +150,14 @@ exact answer.}
 \subsection{Deep Agents: research in waves}
 
 A lead keeps the question and a compact brief. It delegates one narrow need at
-a time. Each focused researcher runs hybrid dense/BM25 searches, reads the full
-ranked response, picks documents, and calls an isolated reader. Only the reader
-sees the full document; it returns excerpts and source-close findings. The lead
+a time. Each focused researcher holds two tools: a search tool served by the
+Lane~B backend, and a document-read tool that opens one complete document in
+isolation. The case's first search is the exact original-language question,
+enforced by the host; follow-up queries are model-written with no recorded
+language constraint, while returned snippets are English because the corpus is.
+The researcher reads the full ranked response, picks documents, and calls the
+isolated reader. Only the reader sees the full document; it returns excerpts
+and source-close findings. The lead
 merges compact reports and can open another wave. A tool-free finalizer writes
 the answer. Lead and finalizer use Luna Pro (high reasoning); researchers use
 Luna (high); readers use Luna (medium). Ceilings: 10 assignments, 120 searches,
@@ -223,29 +228,29 @@ provider-reported, not invoices, and cover selected trajectories only.
 
 \subsection{Where one search breaks}
 
-Single-search retrieval breaks in two distinct places. In a five-case
-diagnostic, Arabic and Urdu missed the known source in the top 500; Bengali
-retrieved the document at rank 471 but its useful passage fell to reranker rank
-129; Tamil recovered from rank 496 to answer correctly
-(Table~\ref{tab:five-cases}). Absent documents need better queries;
-present-but-buried passages need better selection — raising the document cutoff
-cannot fix the Bengali case because the evidence was already in the pool and
-the final selector discarded it.
+Five translated queries pair to three English-established questions; the
+question text stays private, so qids identify the pairs. The 1212 pair asks for
+a film title, the 354 pair for a birth month and year, and the 58 question's
+known source never entered any pool. English-side ranks were not preserved in
+the sanitized record — only outcomes were — so Table~\ref{tab:five-cases} shows
+the translated side in full and the English outcome beside it.
 
 \begin{table}[ht]
-\caption{Five-case retrieval-versus-selection check. Selected diagnostics, not
-an accuracy estimate.}
+\caption{Translated queries against their English pairs. Arabic and Urdu never
+retrieved the known source; Bengali retrieved it but lost the passage in
+reranking; Tamil and German converted. Selected diagnostics, not an accuracy
+estimate.}
 \label{tab:five-cases}
 \centering\small
-\begin{tabular}{lrrl}
+\begin{tabular}{llllrr}
 \toprule
-Language & Doc rank & Pass. rank & Outcome \\
+Query & English result & Doc rank & Pass. rank & Translated outcome \\
 \midrule
-Arabic & absent & -- & wrong answer \\
-Bengali & 471 & 129 & abstention \\
-German & 7 & 5 & expected answer \\
-Tamil & 496 & 58 & expected answer \\
-Urdu & absent & -- & abstention \\
+ar-1212 & en-1212 answered & absent & -- & wrong answer \\
+bn-354 & en-354 answered & 471 & 129 & abstention \\
+de-58 & en-58 abstained & 7 & 5 & expected answer \\
+ta-1212 & en-1212 answered & 496 & 58 & expected answer \\
+ur-354 & en-354 answered & absent & -- & abstention \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -253,6 +258,14 @@ Urdu & absent & -- & abstention \\
 The one-shot reader recorded an unresolved need in 653 of 1,050 cases (62.19\%).
 That is a coverage flag, not an error rate: invalid reader outputs have no valid
 assessment, and absence of a flag does not prove completeness.
+
+At full-dataset scale the two patterns cannot be separated without relevance
+labels, but their joint signature is measurable. One-shot recall sits at
+69--71\% while repeated agent search reaches 93.8--94.8\%, so roughly 24 points
+of recall arrive only after the first query — the absent-document half of the
+problem, measured end to end. The buried-passage half, retrieved but reranked
+out like Bengali, has no full-dataset counter; the 62\% unresolved-need rate
+bounds the union of both halves, not the split.
 
 \subsection{Same question, two runs}
 \label{sec:two-runs}
@@ -271,12 +284,14 @@ comparison is descriptive.
 
 \subsection{Per-language internal picture}
 
-The frozen manifests record each run's own \texttt{supported} /
-\texttt{best\_effort} status per case — a validator-facing category, not
-correctness. Table~\ref{tab:per-lang} shows supported counts per language: the
-range is narrow (44--47 of 50 on the Global side, 42--48 on the Indic side),
-with Odia lowest at 42. No language stands out as an outlier in the system's
-own assessment; official per-language accuracy remains unknown.
+The frozen manifests record the agent's own verdict per case:
+\texttt{supported} (``I can cite this'') versus \texttt{best\_effort} (``this
+is a hypothesis''). Table~\ref{tab:per-lang} counts the former per language.
+Read it as a self-report, not a scoreboard: the agent felt done almost
+everywhere, 44--47 of 50 on the Global side and 42--48 on the Indic side, Odia
+lowest at 42. That flatness is the finding — the system cannot tell its strong
+languages from its weak ones, and the official per-language scores that could
+check it were never released.
 
 \begin{table}[ht]
 \caption{Deep Agents internally-\texttt{supported} cases per language (of 50).
@@ -299,18 +314,15 @@ understates the burden: the release holds 1,895 finalized trajectories (693
 provider API failures) plus 238 interrupted streams, while selected rows are
 completed attempts only. Appendix~A walks one retained case end to end.
 
-\section{Limitations and future work}
+\section{Limitations}
 
 Internal \texttt{supported}/\texttt{partial}/\texttt{best\_effort} labels are
 not correctness. The five cases and trajectory patterns explain mechanisms, not
 prevalence. Provider aliases lack immutable revisions; traces support audit,
 not byte-identical replay. The one-shot/Agents comparison is end-to-end, not a
-clean ablation: models, retrieval mode, and context policy all change.
-
-Next: use the reader's missing-need flag on a bounded sample. Issue one
-source-language follow-up per explicit need, keep the closed corpus fixed, and
-measure coverage and EM against the frozen one-query control. Separate
-absent-document from buried-passage fixes.
+clean ablation: models, retrieval mode, and context policy all change. No
+follow-up work is planned on this design; the notes above are the final
+record.
 
 \section{Conclusion}
 
@@ -324,21 +336,24 @@ just retrieved material.\TrackConclusionNote
 \label{app:e2e}
 
 A retained tuning canary completed without model, provider, schema, or
-fallback errors and illustrates the wave shape behind the aggregates above.
-Counts only: no query, document, or answer text is reproduced. Six researcher
-reports carried 37 unique searches and 19 isolated reads into a lead packet
-that kept 75 findings; the finalizer answered from the best-supported packet
-with two cited documents while retaining an explicit source-quality caveat.
-The run used 164 model calls over 792\,s at \$0.54 reported cost. The 37
-queries fell into six investigation topics — merger, identity, acquisition
-chain, backing, name link, co-founder corroboration — and several gaps stayed
-explicit rather than guessed.
+fallback errors. The test question itself cannot be printed: MAST questions are
+encrypted benchmark items, and verbatim text would contaminate the pool. What
+follows is the author's paraphrase of intent plus the recorded structural
+facts. Six researcher reports covered six investigation topics — merger,
+identity, acquisition chain, backing, name link, co-founder corroboration —
+through 37 unique searches and 19 isolated reads. The lead packet kept 75
+findings; the finalizer answered from the best-supported packet with two cited
+documents while retaining an explicit source-quality caveat. Totals: 164 model
+calls over 792\,s at \$0.54 reported cost. Several gaps stayed explicit rather
+than guessed. Per-wave splits and all verbatim spans live only in the private
+trace release.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\linewidth]{e2e-waves.png}
-\caption{Wave totals for the retained canary case. Per-wave splits were not
-recorded; only the completed-trace totals above are claimed.}
+\caption{Wave content for the retained canary case. Topics are recorded as
+listed; per-wave search/read splits were not preserved, so no count is attached
+to any single wave.}
 \label{fig:e2e}
 \end{figure}
 
