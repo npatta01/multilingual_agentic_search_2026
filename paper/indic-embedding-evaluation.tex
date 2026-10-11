@@ -1,0 +1,25 @@
+\subsection{Did Qwen Indic add value?}
+\label{sec:indic-embedding}
+The Indic variant uses \texttt{LingoIITGN/qwen-indic-v1}, a released LoRA adaptation of Qwen3-Embedding-8B. We changed the embedding model and index while holding passage splitting, the 500-document/500-passage retrieval contract, reranker, reader and answer models, and prompts fixed. We did not train this checkpoint.
+
+\begin{table}[!htbp]
+\caption{Embedding comparison on 450 Indic queries. Recall@100 comes from the paired retrieval experiment; EM and submission recall come from official single-pass slots 1 and 2. Deltas are percentage points. The two recall evaluations use different retrieval stages and are not interchangeable.}
+\label{tab:indic-embedding}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Measure & Qwen3 & Qwen Indic & Delta\\
+\midrule
+Evidence recall@100 (\%) & 35.46 & 35.68 & +0.22\\
+Gold recall@100 (\%) & 49.65 & 49.86 & +0.21\\
+Official submission recall (\%) & 69.71 & 70.20 & +0.49\\
+Official EM (\%) & 27.56 & 26.00 & $-1.56$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The paired 95\% intervals for the retrieval deltas are $[-0.27,+0.75]$ points for evidence recall and $[-0.62,+0.98]$ for gold recall, clustered over 50 underlying questions. Both include zero. The mean top-100 document overlap is 97.83\%; the top-ranked document changes on only 4.44\% of queries. Most retrieved candidates therefore remain the same.
+
+The measured evidence-recall changes are mixed across languages: Gujarati gains 0.74 points and Kannada 0.67, while Tamil loses 0.56 and Odia loses 0.42. These small descriptive slices contain 50 queries each. The slight aggregate retrieval gain did not translate into better official answer accuracy. We therefore found no demonstrated end-to-end value from this swap in the submitted pipeline; this is not a claim about every use of the model. No significance estimate is available for the official EM difference.
+
+The published leaderboard labels slot 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy. A 15-query tail also required a larger host request-size ceiling; its model, prompt, passages, and decoding settings were unchanged.

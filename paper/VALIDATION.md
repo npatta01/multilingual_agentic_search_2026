@@ -39,3 +39,41 @@ and AI declaration before submission; this revision does not claim author sign-o
 
 Changes are local; PR #40 and CMT have not been updated remotely. The pre-existing
 ledger edit and older `papers/` drafts remain outside this paper revision.
+
+
+## Follow-up: architecture, compaction, and paired cases
+
+This pass supersedes the earlier statement that private traces were not restored.
+Both trace release archives were downloaded and verified against the ledger SHA-256.
+Only trace/answer records and original inputs needed for this audit were restored;
+query inputs live under ignored `decrypted-queries/`, all other raw data under ignored
+`artifacts/private/`. No benchmark text, named answer, or raw source excerpt is added
+to the paper.
+
+- Original first dispatched query: exact equality in 750/750 Multilingual and 450/450
+  Indic selected rows. First request failed in 3/19 rows; first successful search is
+  not guaranteed original in those rows. Host replaced a proposed query in 479/280 rows.
+- All selected trace configs record researcher thresholds 160k/16 recent messages,
+  100k/4 recent tool results. Lead Deep Agents context management is described separately.
+- Selected English/Welsh/Swahili address case: English 11 searches/9 reads/4 reports;
+  Welsh 90/21/10; Swahili 52/8/5. English-cited documents are comparison anchors,
+  not official relevance labels. Welsh retrieved one but did not read it; Swahili did
+  not retrieve one. Unresolved answers match the frozen exports despite `supported`
+  trace labels. No correctness or prevalence claim is inferred.
+- Film pair: same title/year apart from Markdown formatting, with 4 vs 29 searches;
+  narrative inspection found a female-performer interpretation in Welsh assignments.
+  Counts, source selection, and output text were inspected in the private traces.
+- Qwen Indic has a dedicated section/table: +0.22pp evidence recall@100 and +0.21pp
+  gold recall@100; both clustered intervals include zero. Official EM -1.56pp.
+  The leaderboard model-label mismatch remains disclosed.
+- Reduced six figures to three: retrieval, agents/tools/context, recorded report sequence.
+  Replaced aggregate-only appendix example with the detailed main-text paired case.
+- Validation script covers new trace audit, case/export consistency, Indic recall
+  values/intervals, and three-figure scope. Both PDFs are eight pages.
+- Rendered all pages of both final PDFs and inspected figure labels, tables,
+  pagination, and references. Corrected the finalizer label spacing; no body
+  clipping or unresolved references remain. CEUR title-block warnings remain
+  cosmetic in the inspected output.
+
+Next action: final author review of the deidentified case paraphrases and publication
+metadata, then any separately authorized submission. No paid inference or remote write.

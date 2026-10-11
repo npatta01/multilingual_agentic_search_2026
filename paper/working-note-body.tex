@@ -83,15 +83,9 @@ The agentic submission has higher EM and recall, but uses roughly 20 searches an
 
 \section{How the systems work}
 
-The corpus is prepared offline (Figure~\ref{fig:corpus}). Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Agentic search uses a separate serving release; the Indic embedding variant also has its own index. The shared design does not imply identical deployed artifacts.
+The corpus is prepared offline. Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Agentic search uses a separate serving release; the Indic embedding variant also has its own index. The shared design does not imply identical deployed artifacts.
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\linewidth]{corpus-build.pdf}
-\caption{One document becomes overlapping passages; each passage gets one
-vector. Selected counts and revisions are listed in Table~\ref{tab:pins}.}
-\label{fig:corpus}
-\end{figure}
+
 
 Retrieval runs in two lanes (Figure~\ref{fig:lanes}). Lane A runs once per case; a researcher can call Lane B multiple times before reporting to the lead. Both lanes start from the same
 untouched native-language query text: the agent host enforces that the
@@ -120,30 +114,14 @@ back to organizer document IDs. One malformed-output repair per
 stage; no translation, web search, or second query. Model and reranker
 identities are pinned in Table~\ref{tab:pins}.
 
-\begin{figure}[ht]
-\centering
-\begin{tikzpicture}[font=\footnotesize, node distance=3.5mm]
-\node[evidence,text width=7cm,align=center] (p) {Top-50 packet from Lane A + full question};
-\node[review,text width=7cm] (rd) [below=of p] {Luna reader: exact spans + flag gaps};
-\node[review,text width=7cm] (an) [below=of rd] {Luna answer: cite supplied passages only};
-\node (out) [below=of an] {Submission record (JSONL)};
-\draw[flowarrow] (p)--(rd);
-\draw[flowarrow] (rd)--(an);\draw[flowarrow] (an)--(out);
-\draw[flowarrow,dashed,draw=reviewamber] (rd.east)--++(6mm,0)|-node[right,font=\scriptsize]{invalid / no facts: raw top-50} (an.east);
-\end{tikzpicture}
-\caption{One-shot answer stages. The reader converts the fixed packet into
-source-anchored facts — verbatim spans checked against passage hashes — or
-flags the need as unresolved; the dashed fallback sends the raw packet on. The
-answer may cite only supplied evidence. The submission record is one JSON
-object per query: reasoning steps, tool calls, per-round document IDs, and the
-exact answer.}
-\label{fig:one-shot}
-\end{figure}
+
 
 \TrackIndicNote
 
 \FloatBarrier
 \subsection{Deep Agents: research in waves}
+
+We implement the orchestration with LangChain Deep Agents on LangGraph~\cite{deepagents}. Deep Agents supplies the lead agent, isolated subagent calls, filesystem-backed state, and conversation summarization. Project code supplies the search adapter, document reader, budget accounting, and finalizer.
 
 A lead keeps the question and a compact brief. It delegates one narrow need per assignment, with up to two researchers working concurrently. Each focused researcher uses two evidence tools: a search tool served by the
 Lane~B backend, and a document-read tool that opens one complete document in
@@ -157,30 +135,31 @@ the answer. Lead and finalizer use Luna Pro (high reasoning); researchers use
 Luna (high); readers use Luna (medium). Ceilings: 10 assignments, 120 searches,
 200 reads, 600 calls per case.
 
-\begin{figure}[ht]
+\begin{figure}[!htbp]
 \centering
-\begin{tikzpicture}[font=\footnotesize,node distance=5mm]
-\node[evidence,text width=7cm] (lead) {Lead: original question + brief + open needs};
-\node[decision,text width=7cm,below=of lead] (foc) {Researcher: focused assignment; search and choose documents};
-\node[decision,text width=7cm,below=of foc] (read) {Reader: full document $\rightarrow$ checked excerpts $\rightarrow$ findings};
-\draw[flowarrow] (lead)--(foc);
-\draw[flowarrow] (foc)--(read);
-\draw[flowarrow] (read.east)--++(.9,0)|-node[pos=.25,right,font=\scriptsize]{findings} (foc.east);
-\draw[flowarrow] (foc.west)--++(-.8,0)|-node[pos=.25,left,font=\scriptsize]{report} (lead.west);
-\node[review,text width=7cm,below=12mm of read] (fin) {Finalizer (no tools): packet $\rightarrow$ answer};
-\draw[flowarrow] (lead.east)--++(2.3,0)|-node[pos=.4,right,font=\scriptsize,align=left]{lead stops /\\budget boundary} (fin.east);
-\end{tikzpicture}
-\caption{One research wave and its exit. Reports return to the lead, which
-delegates the next open need or finalizes. Searches inside a wave use Lane B;
-only the first search of a case is guaranteed native-language, follow-up query
-language was not constrained. The finalizer cannot open searches.}
+\includegraphics[width=\linewidth]{agents-tools-context.pdf}
+\caption{Agents, tools, and context boundaries. LangChain Deep Agents manages the lead and isolated assignments. The researcher uses LangChain's agent loop and context middleware. Only the reader receives raw documents. Compaction changes conversation context; it does not perform retrieval or verify evidence.}
 \label{fig:deep-agents}
 \end{figure}
+
+\subsection{Original query first, then focused searches}
+The first retrieval call is part of the agentic run. A shared case state replaces the researcher's first proposed search string with the exact original question. The same hybrid backend handles that search and every later search. There is no separate single-pass baseline run before the agent starts. Later calls use researcher-written queries, with no fixed language constraint.
+
+We checked this rule against the restored traces for all 750 Multilingual and 450 Indic selected rows. All 1,200 first dispatched queries matched their archived original questions exactly. The host replaced a different proposed query in 479 Multilingual and 280 Indic rows. The first attempt failed in 3 and 19 rows, respectively; after a failed attempt, a later query can already be reformulated. These counts refer to selected track rows and include 96 reused trajectories.
+
+\subsection{What compaction keeps}
+The lead maintains \path{/research/brief.md}: findings and document IDs, attempted paths, unresolved needs, and uncertainty. It receives researcher reports rather than researcher transcripts or raw documents. Each researcher starts with a private conversation containing the original question and its focused objective.
+
+Two context operations limit researcher history. At a configured 160,000-token trigger, summarization retains the latest 16 messages alongside a summary of older context. At a 100,000-token tool-context trigger, context editing clears older tool results while retaining the latest four. These are middleware token thresholds, not fixed turn counts. The lead uses Deep Agents' own context management; the researcher thresholds should not be read as lead settings.
+
+In the recorded one-case tuning comparison, summary calls fell from 52 to 8 after increasing context thresholds. Search calls rose from 25 to 37 and document reads from 8 to 19; the final packet retained 75 findings rather than 27. Runtime fell from 899.6 to 792.1 seconds, while model calls rose from 148 to 164. This supports the narrower observation that less frequent compaction left more room for research in that case. Code and prompts also differed, so it is not an isolated accuracy ablation.
+
+
 
 \subsection{Reproducibility}
 
 No task-specific training or fine-tuning was used. Retrieval is exact dot
-product over unit-normalized vectors. Inputs and raw traces are kept in the private research artifacts; this paper does not reproduce question text. Appendix~B lists selected model and data identities. The full experiment manifest records prompt hashes and runtime revisions, but provider aliases and missing per-worker image/corpus digests limit exact replay.
+product over unit-normalized vectors. Inputs and raw traces are kept in the private research artifacts; this paper does not reproduce question text. Appendix~A lists selected model and data identities. The full experiment manifest records prompt hashes and runtime revisions, but provider aliases and missing per-worker image/corpus digests limit exact replay.
 
 \section{Results}
 
@@ -190,14 +169,9 @@ what was released and do not reconstruct the missing split.
 
 \TrackResultTable
 
-Our agentic submission ranks \TrackRank{} and exceeds the slot-1 baseline by \TrackGain{} percentage points in EM. Both tracks show higher recall as well as higher EM. Figure~\ref{fig:tradeoff} places those results beside search use. Different models, retrieval settings, and reading units prevent attributing the gain to extra searches alone.
+Our agentic submission ranks \TrackRank{} and exceeds the slot-1 baseline by \TrackGain{} percentage points in EM. Both tracks show higher recall as well as higher EM. The results table reports search use alongside accuracy. Different models, retrieval settings, and reading units prevent attributing the gain to extra searches alone.
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\linewidth]{turns-vs-em.pdf}
-\caption{Official EM versus mean search turns for NP submissions. Each point is one track-level run; search turns do not measure dollar cost or isolate the effect of iteration.}
-\label{fig:tradeoff}
-\end{figure}
+
 
 The gains cost time and calls. Selected Deep Agents trajectories report a median
 of 513\,s (Multilingual) and 603\,s (Indic) elapsed, with means near 93 and 91
@@ -208,16 +182,48 @@ provider-reported, not invoices, and cover selected trajectories only.
 
 \TrackSpecificDiscussion
 
+\TrackIndicEvaluation
+
 \section{Error analysis}
 
-\subsection{Where one search leaves gaps}
-A fixed passage packet can fail at several stages: the relevant document may not be retrieved, a useful passage may fall below the reranking cutoff, or the answer model may misread the requested relation. The sanitized diagnostic record includes a case in which two runs used the same document but interpreted a translated role term differently. Finding a document therefore does not establish that the answer extracts the right fact.
+\subsection{A recorded case from question to answer}
+We inspected the selected trajectories for the same historical-address question in English, Welsh, and Swahili. English belongs to the organizer's high-resource tier; Welsh and Swahili belong to its low-resource tier. These labels describe resource groups, not measured strength on this particular question. We omit names, dates, addresses, and answer strings and use the English run's cited documents as comparison anchors, not as independently verified relevance labels.
 
-The one-shot reader recorded an unresolved need in 653 of 1,050 cases (62.19\%).
-That is a coverage flag, not an error rate: invalid reader outputs have no valid
-assessment, and absence of a flag does not prove completeness.
+The question requires linking a family business, a successor, an address, and a building-history clue. In English, the first original-query search returned an archival source that later supported the answer. The first researcher linked the business and successor to an address and returned six findings. The lead then asked whether the building-history clue agreed. A second report added three findings, but a conflict remained. Two further assignments investigated the building/address link and returned 14 and eight findings, both partial reports. The finalizer returned a street name and explicitly retained the unresolved building-history qualification.
 
-Official recall is higher for the agentic submissions, by 23.44 points on Multilingual and 24.11 points on Indic relative to slot 1. This difference is measured across complete systems. It does not show how much evidence was found after the first search, because the first-search configuration also changed. The unresolved-need flag is neither an upper nor a lower bound on answer errors or retrieval failures.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{recorded-case.pdf}
+\caption{Four recorded researcher reports in the English address case. Each row shows the assignment and what it added to the lead's evidence. Counts are findings per report, not distinct verified facts. The final answer retained an unresolved qualification.}
+\label{fig:recorded-case}
+\end{figure}
+
+The complete English run used 11 successful searches, nine document reads, four researcher reports, and 66 completed model calls over 422 seconds. One model call was under a summarization chain. These details show why the later searches were issued: they checked a remaining constraint after a plausible answer had already been located. They do not establish that every additional call was necessary.
+
+\subsection{The same question in lower-resource languages}
+\begin{table}[!htbp]
+\caption{Selected trajectories for the same address question. The source columns refer to a document cited by the English run, not an official relevance judgment. ``Unresolved'' describes the exported answer.}
+\label{tab:paired-case}
+\centering\small
+\begin{tabular}{lrrrlll}
+\toprule
+Language & Searches & Reads & Reports & Source found & Source read & Answer\\
+\midrule
+English & 11 & 9 & 4 & First search & Yes & Street named\\
+Welsh & 90 & 21 & 10 & Later & No & Unresolved\\
+Swahili & 52 & 8 & 5 & Never & No & Unresolved\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Welsh and Swahili runs began by investigating the building clue, whereas the English run's first assignment targeted the business relationship. Both lower-resource runs explored a different business candidate but failed to link it to the requested address. Welsh eventually retrieved an English-cited source but did not select it for reading. Swahili never retrieved that source. This separates two observable failure points: finding useful material and choosing to read it. It does not establish whether translation, retrieval ranking, or stochastic planning caused the divergence.
+
+The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Both exported an inability-to-determine response, yet both final traces labeled it \texttt{supported}. The frozen exports preserve those unresolved answers. This is a concrete inconsistency between the model's status label and its answer, so we do not use support status as correctness or completion.
+
+A second paired example shows a different outcome. For a final-film question, English and Welsh reached the same film title and year, apart from Markdown formatting. English used four searches, four reads, and two reports; Welsh used 29 searches, 13 reads, and five reports. The Welsh assignments repeatedly pursued a female-performer interpretation before checking the eventual candidate. Both final explanations retained conflicting biographical clues. Thus a translation-associated detour can increase research effort without changing the final target. These two examples were selected to explain mechanisms; they do not estimate language-level accuracy.
+
+\subsection{What one-shot diagnostics establish}
+The one-shot reader recorded at least one unresolved need in 653 of 1,050 unique query-language cases (62.19\%). Invalid reader outputs have no valid needs assessment, and absence of a flag does not prove complete evidence. Official recall is higher for the agentic submissions by 23.44 points on Multilingual and 24.11 points on Indic relative to slot 1. Because the retrieval configuration also changed, this difference cannot be assigned entirely to searches after the first one.
 
 \subsection{Shared questions and selected attempts}
 \label{sec:two-runs}
@@ -248,12 +254,12 @@ I & bn & gu & hi & kn & ml & or & pa & ta & te & & & & & & \\
 Expensive trajectories can still end unresolved, and success-only analysis
 understates the burden: the release holds 1,895 finalized trajectories (693
 provider API failures) plus 238 interrupted streams, while selected rows are
-completed attempts only. Appendix~A walks one retained case end to end.
+completed attempts only. The paired case analysis above uses selected finalized trajectories.
 
 \section{Limitations}
 
 Internal \texttt{supported}/\texttt{partial}/\texttt{best\_effort} labels are
-not correctness. The selected trajectory patterns illustrate mechanisms, not prevalence. Provider aliases lack immutable revisions; traces support audit,
+not correctness. The paired cases were selected for inspection and illustrate mechanisms, not prevalence. No organizer case-level correctness judgments were available for these comparisons. Provider aliases lack immutable revisions; traces support audit,
 not byte-identical replay. The one-shot/Agents comparison is end-to-end, not a
 clean ablation: models, retrieval mode, and context policy all change. The aggregate leaderboard does not identify which component caused the difference or whether support flags predict correctness.
 
@@ -264,27 +270,6 @@ Deep Agents reaches 92--94\% EM and 93--95\% recall at roughly 20 searches and
 90 model calls per case. The final system improves both answer accuracy and evidence recall, with substantially more tool use. This comparison supports the complete configuration; it does not isolate repeated search from the other changes.\TrackConclusionNote
 
 \appendix
-\section{One case end to end}
-\label{app:e2e}
-
-A retained tuning canary completed without model, provider, schema, or
-fallback errors. The test question itself cannot be printed: MAST questions are
-encrypted benchmark items, and verbatim text would contaminate the pool. The summary below reports only the structural facts retained in the experiment record. Six researcher reports covered six investigation topics — merger,
-identity, acquisition chain, backing, name link, co-founder corroboration —
-through 37 unique searches and 19 isolated reads. The lead packet kept 75
-findings; the finalizer answered from the best-supported packet with two cited
-documents while retaining an explicit source-quality caveat. Totals: 164 model
-calls over 792\,s at \$0.54 reported cost. Several gaps stayed explicit rather
-than guessed. Per-wave splits and all verbatim spans live only in the private
-trace release.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\linewidth]{e2e-summary.pdf}
-\caption{Aggregate activity in the retained tuning canary. These totals do not assign searches or reads to individual waves and are not an accuracy evaluation.}
-\label{fig:e2e}
-\end{figure}
-
 \section{Pinned identities}
 
 Selected data and model identities (shortened checkpoint hashes). The full experiment manifest retains complete hashes, prompts, and runtime revisions; it does not bind every serving worker to an immutable corpus/image digest. Provider aliases expose no
@@ -305,6 +290,7 @@ Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
 Indic embedding & \texttt{qwen-indic-v1@df0f8b2c} \\
 Reader/answer & \texttt{gpt-5.6-luna-20260709} \\
 Agents lead/finalizer & \texttt{openai/gpt-6-luna-pro}, high reasoning \\
+Framework & \texttt{deepagents==0.7.18} on LangChain/LangGraph \\
 Agents researcher / reader & \texttt{openai/gpt-6-luna}, high / medium reasoning \\
 Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
 \bottomrule

@@ -46,3 +46,28 @@ assert metrics['deduplicated_selected']['duplicate_track_selections'] == 96
 assert 'extra research is what moves' not in body
 assert 'bounds the union' not in body
 print('Internal status counts and recorded cross-track reuse verified; no correctness inferred from status.')
+# Detailed trace inspection and paired Indic retrieval comparison.
+audit = load(PAPER / 'evidence/trace-audit-2026-10-10.json')
+for name in ['global','indic']:
+    v=audit['selected_first_search'][name]
+    assert v['rows']==v['matches_original']
+    assert str(v['overrode_agent_request']) in body
+cases=audit['illustrative_cases']
+for lang in ['english','welsh','swahili']:
+    v=cases['address_'+lang]
+    line=f'{lang.capitalize()} & {v["searches"]} & {v["reads"]} & {v["reports"]}'
+    assert line in body
+    assert v['export_matches_trace']
+assert cases['address_welsh']['english_citation_ever_retrieved'] and not cases['address_welsh']['english_citation_ever_read']
+assert not cases['address_swahili']['english_citation_ever_retrieved']
+comp=load(ROOT/'reports/experiments/mast-indic-embedding-luna-v1/retrieval-comparison.json')
+indic_text=(PAPER/'indic-embedding-evaluation.tex').read_text()
+for metric in ['evidence','gold']:
+    v=comp['metrics'][metric]['recall_at_100']
+    assert f'{100*v["qwen"]:.2f}' in indic_text
+    assert f'{100*v["indic"]:.2f}' in indic_text
+    assert f'{100*v["delta"]:.2f}' in indic_text
+    for end in v['clustered_95pct_interval']:
+        assert f'{100*end:+.2f}' in indic_text
+assert body.count('\\begin{figure}')==3
+print('First-query audit, paired case/export checks, Indic recall/intervals and three-figure scope verified.')

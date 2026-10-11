@@ -14,10 +14,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the four referenced PDF figures. Architecture figures
-use the settings documented in the source evidence; the search-turn plot reads
-`evidence/official-leaderboard-2026-10-10.json`. The old PNG assets remain for
-history but are not referenced. Role-flow figures are native TikZ.
+`draw_figures.py` rebuilds the three referenced PDF figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure summarizes the deidentified English address trace. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both current PDFs are eight pages.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.
@@ -39,3 +36,27 @@ verified. Indic slot 2 has an unresolved embedding-label discrepancy between
 local provenance and the official leaderboard. The aggregate release supplies
 no per-language scores for our runs. CMT submission and receipts remain pending.
 No submission or remote publication is performed by this revision.
+
+## Private trace audit
+
+`audit_traces.py` recomputes original-query equality across all 1,200 selected
+track rows, checks researcher compaction settings, and emits deidentified case
+metrics. `evidence/trace-audit-2026-10-10.json` is the sanitized output.
+
+Local audit inputs (ignored):
+- Checksummed release archives under `artifacts/private/paper-audit/`.
+- Finalized `trajectory.json` and `answers.jsonl` archive members preserved under
+  `artifacts/private/paper-audit/restored/<archive member path>`.
+- Archived `decrypted-queries/*.jsonl` members restored only under
+  `decrypted-queries/paper-audit/<path below decrypted-queries/>`.
+- `artifacts/private/paper-audit/case-map.json`: publication aliases mapped to
+  benchmark IDs. Kept private to avoid publishing selected query identities.
+
+Run `python paper/audit_traces.py` from the repository root after restoring those
+inputs. Archive hashes are in the submission trace ledger and were verified before
+inspection. This step makes no model/provider calls. Completed model calls are
+`model_end` events; summary calls are model starts with a summarization ancestor;
+reads are `document_read` events, not reader model calls. Example outputs are also
+checked against the frozen submission JSONL. First-query equality includes failed
+attempts and counts reused cross-track rows twice. The case narrative is an authoring
+paraphrase checked against reports; it is not inferred from counts alone.
