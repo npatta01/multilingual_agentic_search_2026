@@ -1,0 +1,321 @@
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[section]{placeins}
+\usepackage{microtype}
+\usepackage{tabularx}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\graphicspath{{figures/}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\definecolor{evidenceblue}{HTML}{245B83}
+\definecolor{decisiongreen}{HTML}{28604A}
+\definecolor{reviewamber}{HTML}{785217}
+\tikzset{
+  paperbox/.style={rounded corners=2pt,align=left,font=\small,
+    inner sep=6pt,line width=0.65pt},
+  evidence/.style={paperbox,draw=evidenceblue,fill=evidenceblue!5},
+  decision/.style={paperbox,draw=decisiongreen,fill=decisiongreen!5},
+  review/.style={paperbox,draw=reviewamber,fill=reviewamber!7},
+  flowarrow/.style={-{Latex[length=2mm]},line width=0.75pt}
+}
+
+\begin{document}
+
+\copyrightyear{2026}
+\copyrightclause{Copyright for this paper by its authors. Use permitted under Creative Commons License Attribution 4.0 International (CC BY 4.0).}
+\conference{FIRE 2026: Forum for Information Retrieval Evaluation, December 17--20, 2026, Kolkata, India}
+
+\author[1]{Nidhin Pattaniyil}
+\address[1]{NP Labs, individual participant}
+
+\begin{abstract}
+We compare one search with repeated research for the \TrackName{} task
+(\TrackRows{} questions, \TrackLanguages{} languages). Every run starts from
+the untouched source-language question, searches the fixed English
+BrowseComp-Plus corpus, and returns an English answer. The one-shot system
+retrieves once, reranks, reads 50 passages, and answers. The Deep Agents system
+uses a lead researcher, focused researchers, isolated document readers, and a
+finalizer to search again when evidence is missing. No task-specific training was used. The agentic submission achieved \TrackEM{}\% EM and \TrackRecall{}\% recall, compared with \TrackBaselineEM{}\% EM for the single-pass baseline. It used about 20 searches per question. Models, retrieval settings, and reading context also changed, so these results compare complete systems rather than isolate repeated search.
+\end{abstract}
+
+\begin{keywords}
+cross-lingual retrieval \sep agentic search \sep question answering \sep evidence provenance
+\end{keywords}
+
+\maketitle
+
+\section{Introduction}
+
+MAST asks systems to answer questions in multiple languages from a fixed English
+corpus~\cite{mast2026}, building on BrowseComp~\cite{wei2025browsecomp} and its
+fixed-corpus extension BrowseComp-Plus~\cite{chen2026browsecomp}.
+
+\begin{table}[ht]
+\caption{Submitted runs for this track. One-shot issues exactly one search per
+case, so its mean is 1.00. $\dagger$One-shot model calls are means over 1,050 unique query-language cases (shared rows counted once). Searches and calls are per case.}
+\label{tab:run-status}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Approach & Queries & Searches & Model calls \\
+\midrule
+\TrackApproachRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Data used.} Pretrained models only. Released questions plus the
+fixed 100,195-document English corpus (488,083 passages). No task-specific fitting used test answers. Earlier diagnostic checks used known development answers; these were not supplied to the submitted inference pipelines.
+
+\noindent\textbf{What we tried.} \textbf{One-shot:} one native-query search,
+Qwen reranking, Luna reader, Luna answer. \TrackIndicMethodNote{}\textbf{Deep Agents:}
+repeated hybrid search with isolated readers and a finalizer.
+
+\noindent\textbf{What changed.} One-shot turns one packet into an answer. Deep
+Agents can identify a missing clue, search again, and read full documents
+without placing raw text in the lead context.
+
+\noindent\textbf{What we learned.} One valid citation is not complete evidence.
+The agentic submission has higher EM and recall, but uses roughly 20 searches and 90 model calls per case and can still stop with a hypothesis.
+
+\TrackRunExplanation{} The companion working note uses the same method for the other track; the results and embedding comparison are track-specific.
+
+\section{How the systems work}
+
+The corpus is prepared offline (Figure~\ref{fig:corpus}). Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Agentic search uses a separate serving release; the Indic embedding variant also has its own index. The shared design does not imply identical deployed artifacts.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{corpus-build.pdf}
+\caption{One document becomes overlapping passages; each passage gets one
+vector. Selected counts and revisions are listed in Table~\ref{tab:pins}.}
+\label{fig:corpus}
+\end{figure}
+
+Retrieval runs in two lanes (Figure~\ref{fig:lanes}). Lane A runs once per case; a researcher can call Lane B multiple times before reporting to the lead. Both lanes start from the same
+untouched native-language query text: the agent host enforces that the
+first backend search uses the exact original question. The candidate depths differ: Lane B does not use Lane A's 500-document / top-50 settings. Dense
+vectors and rerank scores come from Qwen3-Embedding-8B~\cite{qwen3embcard} and
+Qwen3-Reranker-0.6B~\cite{qwen3rerankercard}~\cite{zhang2025qwen3embedding}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{retrieval-lanes.pdf}
+\caption{Lane A searches once with fixed depths and hands 50 passages to the
+reader. Lane B merges dense and BM25 results, reranks the union, groups
+passages by document, and returns snippets to the researcher. Further searches depend on the remaining evidence gap.}
+\label{fig:lanes}
+\end{figure}
+
+\subsection{One-shot: read the packet, answer}
+
+Lane A ranks 500 documents by their best dense passage, keeps up to eight passages per document, reranks the best 500 retained passages, and hands over the top 50. The agentic lane instead merges 128 dense passages and up to 32 positive-scoring BM25 passages, removes duplicates, reranks, and only then groups documents. It returns up to ten documents with up to three snippets each.
+
+Lane A hands over a fixed top-50 packet. The Luna reader extracts facts with
+exact source spans (passage hash and offsets) and records clues the packet
+leaves unresolved. The answer stage receives reader facts, or the raw 50 on
+failure, and may cite only the supplied passages through opaque handles that map
+back to organizer document IDs. One malformed-output repair per
+stage; no translation, web search, or second query. Model and reranker
+identities are pinned in Table~\ref{tab:pins}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize, node distance=3.5mm]
+\node[evidence,text width=7cm,align=center] (p) {Top-50 packet from Lane A + full question};
+\node[review,text width=7cm] (rd) [below=of p] {Luna reader: exact spans + flag gaps};
+\node[review,text width=7cm] (an) [below=of rd] {Luna answer: cite supplied passages only};
+\node (out) [below=of an] {Submission record (JSONL)};
+\draw[flowarrow] (p)--(rd);
+\draw[flowarrow] (rd)--(an);\draw[flowarrow] (an)--(out);
+\draw[flowarrow,dashed,draw=reviewamber] (rd.east)--++(6mm,0)|-node[right,font=\scriptsize]{invalid / no facts: raw top-50} (an.east);
+\end{tikzpicture}
+\caption{One-shot answer stages. The reader converts the fixed packet into
+source-anchored facts — verbatim spans checked against passage hashes — or
+flags the need as unresolved; the dashed fallback sends the raw packet on. The
+answer may cite only supplied evidence. The submission record is one JSON
+object per query: reasoning steps, tool calls, per-round document IDs, and the
+exact answer.}
+\label{fig:one-shot}
+\end{figure}
+
+\TrackIndicNote
+
+\FloatBarrier
+\subsection{Deep Agents: research in waves}
+
+A lead keeps the question and a compact brief. It delegates one narrow need per assignment, with up to two researchers working concurrently. Each focused researcher uses two evidence tools: a search tool served by the
+Lane~B backend, and a document-read tool that opens one complete document in
+isolation. The case's first search is the exact original-language question,
+enforced by the host; follow-up queries are model-written with no recorded
+language constraint, while returned snippets are English because the corpus is.
+The researcher reads the full ranked response, picks documents, and calls the
+isolated reader. The researcher must read a promising result or explicitly dismiss the result set before searching again. Only the reader sees the full document. It selects excerpts, the host checks them against the source, and a second stage writes findings from those excerpts. Long documents use 48,000-token windows with 2,048-token overlap. The lead
+merges compact reports and can open another wave. A tool-free finalizer writes
+the answer. Lead and finalizer use Luna Pro (high reasoning); researchers use
+Luna (high); readers use Luna (medium). Ceilings: 10 assignments, 120 searches,
+200 reads, 600 calls per case.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize,node distance=5mm]
+\node[evidence,text width=7cm] (lead) {Lead: original question + brief + open needs};
+\node[decision,text width=7cm,below=of lead] (foc) {Researcher: focused assignment; search and choose documents};
+\node[decision,text width=7cm,below=of foc] (read) {Reader: full document $\rightarrow$ checked excerpts $\rightarrow$ findings};
+\draw[flowarrow] (lead)--(foc);
+\draw[flowarrow] (foc)--(read);
+\draw[flowarrow] (read.east)--++(.9,0)|-node[pos=.25,right,font=\scriptsize]{findings} (foc.east);
+\draw[flowarrow] (foc.west)--++(-.8,0)|-node[pos=.25,left,font=\scriptsize]{report} (lead.west);
+\node[review,text width=7cm,below=12mm of read] (fin) {Finalizer (no tools): packet $\rightarrow$ answer};
+\draw[flowarrow] (lead.east)--++(2.3,0)|-node[pos=.4,right,font=\scriptsize,align=left]{lead stops /\\budget boundary} (fin.east);
+\end{tikzpicture}
+\caption{One research wave and its exit. Reports return to the lead, which
+delegates the next open need or finalizes. Searches inside a wave use Lane B;
+only the first search of a case is guaranteed native-language, follow-up query
+language was not constrained. The finalizer cannot open searches.}
+\label{fig:deep-agents}
+\end{figure}
+
+\subsection{Reproducibility}
+
+No task-specific training or fine-tuning was used. Retrieval is exact dot
+product over unit-normalized vectors. Inputs and raw traces are kept in the private research artifacts; this paper does not reproduce question text. Appendix~B lists selected model and data identities. The full experiment manifest records prompt hashes and runtime revisions, but provider aliases and missing per-worker image/corpus digests limit exact replay.
+
+\section{Results}
+
+Scores come from the October 5 organizer leaderboard, rechecked October 10~\cite{official2026}. The organizers report using Opus 5 as judge. EM measures normalized answer agreement with judge adjudication of semantic equivalents; recall measures retrieved evidence coverage. Search turns are mean search calls, not monetary cost. Ranks refer to the 20 full-coverage submissions per track, not distinct teams. The track covers \TrackTierSummary.
+The release did not include per-language or tier scores, so we report
+what was released and do not reconstruct the missing split.
+
+\TrackResultTable
+
+Our agentic submission ranks \TrackRank{} and exceeds the slot-1 baseline by \TrackGain{} percentage points in EM. Both tracks show higher recall as well as higher EM. Figure~\ref{fig:tradeoff} places those results beside search use. Different models, retrieval settings, and reading units prevent attributing the gain to extra searches alone.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{turns-vs-em.pdf}
+\caption{Official EM versus mean search turns for NP submissions. Each point is one track-level run; search turns do not measure dollar cost or isolate the effect of iteration.}
+\label{fig:tradeoff}
+\end{figure}
+
+The gains cost time and calls. Selected Deep Agents trajectories report a median
+of 513\,s (Multilingual) and 603\,s (Indic) elapsed, with means near 93 and 91
+model calls and means near 20 searches and 9 document reads per case. Mean
+reported model cost is \$0.274 and \$0.267 per selected case. The one-shot
+run is far cheaper per case but leaves the EM gap above. Cost figures are
+provider-reported, not invoices, and cover selected trajectories only.
+
+\TrackSpecificDiscussion
+
+\section{Error analysis}
+
+\subsection{Where one search leaves gaps}
+A fixed passage packet can fail at several stages: the relevant document may not be retrieved, a useful passage may fall below the reranking cutoff, or the answer model may misread the requested relation. The sanitized diagnostic record includes a case in which two runs used the same document but interpreted a translated role term differently. Finding a document therefore does not establish that the answer extracts the right fact.
+
+The one-shot reader recorded an unresolved need in 653 of 1,050 cases (62.19\%).
+That is a coverage flag, not an error rate: invalid reader outputs have no valid
+assessment, and absence of a flag does not prove completeness.
+
+Official recall is higher for the agentic submissions, by 23.44 points on Multilingual and 24.11 points on Indic relative to slot 1. This difference is measured across complete systems. It does not show how much evidence was found after the first search, because the first-search configuration also changed. The unresolved-need flag is neither an upper nor a lower bound on answer errors or retrieval failures.
+
+\subsection{Shared questions and selected attempts}
+\label{sec:two-runs}
+Bengali, Hindi, and Tamil share 150 query-language identities across the tracks. Of the 1,200 exported rows, 96 reuse the same trajectory, leaving 1,104 unique selected trajectories. Other overlapping cases use different attempts. These are selected outputs, not a controlled repeated-run experiment: Global selection prefers exportable, non-abstaining, supported, non-fallback outputs, with later repairs preferred; Indic selection retains completed exportable candidates and prefers supported, non-fallback, later-priority outputs. The Indic manifest records 32 rejected candidates. Neither policy uses official correctness labels. Cross-track agreement cannot estimate the reliability of an arbitrary rerun without accounting for selection and reuse.
+
+\subsection{Per-language internal picture}
+
+The frozen manifests record the agent's own verdict per case:
+\texttt{supported} (``I can cite this'') versus \texttt{best\_effort\_hypothesis} (``this is a hypothesis''). Table~\ref{tab:per-lang} counts the former per language.
+These counts are model judgments, not answer scores. They range from 44--47 of 50 on Multilingual and 42--48 on Indic. Without per-case correctness labels, their calibration and ability to distinguish language-level performance cannot be assessed.
+
+\begin{table}[ht]
+\caption{Deep Agents internally-\texttt{supported} cases per language (of 50).
+Internal status only; not answer accuracy.}
+\label{tab:per-lang}
+\centering\footnotesize
+\begin{tabular}{lrrrrrrrrrrrrrrr}
+\toprule
+G & ar & bn & cy & de & en & es & fi & fr & hi & ru & sw & ta & th & ur & zh \\
+  & 45 & 46 & 45 & 44 & 47 & 45 & 44 & 45 & 44 & 45 & 44 & 47 & 44 & 46 & 44 \\
+\midrule
+I & bn & gu & hi & kn & ml & or & pa & ta & te & & & & & & \\
+  & 46 & 45 & 45 & 45 & 46 & 42 & 45 & 48 & 45 & & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Expensive trajectories can still end unresolved, and success-only analysis
+understates the burden: the release holds 1,895 finalized trajectories (693
+provider API failures) plus 238 interrupted streams, while selected rows are
+completed attempts only. Appendix~A walks one retained case end to end.
+
+\section{Limitations}
+
+Internal \texttt{supported}/\texttt{partial}/\texttt{best\_effort} labels are
+not correctness. The selected trajectory patterns illustrate mechanisms, not prevalence. Provider aliases lack immutable revisions; traces support audit,
+not byte-identical replay. The one-shot/Agents comparison is end-to-end, not a
+clean ablation: models, retrieval mode, and context policy all change. The aggregate leaderboard does not identify which component caused the difference or whether support flags predict correctness.
+
+\section{Conclusion}
+
+One search gives an auditable, cheap baseline with 70\% recall but 26--42\% EM.
+Deep Agents reaches 92--94\% EM and 93--95\% recall at roughly 20 searches and
+90 model calls per case. The final system improves both answer accuracy and evidence recall, with substantially more tool use. This comparison supports the complete configuration; it does not isolate repeated search from the other changes.\TrackConclusionNote
+
+\appendix
+\section{One case end to end}
+\label{app:e2e}
+
+A retained tuning canary completed without model, provider, schema, or
+fallback errors. The test question itself cannot be printed: MAST questions are
+encrypted benchmark items, and verbatim text would contaminate the pool. The summary below reports only the structural facts retained in the experiment record. Six researcher reports covered six investigation topics — merger,
+identity, acquisition chain, backing, name link, co-founder corroboration —
+through 37 unique searches and 19 isolated reads. The lead packet kept 75
+findings; the finalizer answered from the best-supported packet with two cited
+documents while retaining an explicit source-quality caveat. Totals: 164 model
+calls over 792\,s at \$0.54 reported cost. Several gaps stayed explicit rather
+than guessed. Per-wave splits and all verbatim spans live only in the private
+trace release.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{e2e-summary.pdf}
+\caption{Aggregate activity in the retained tuning canary. These totals do not assign searches or reads to individual waves and are not an accuracy evaluation.}
+\label{fig:e2e}
+\end{figure}
+
+\section{Pinned identities}
+
+Selected data and model identities (shortened checkpoint hashes). The full experiment manifest retains complete hashes, prompts, and runtime revisions; it does not bind every serving worker to an immutable corpus/image digest. Provider aliases expose no
+immutable served revision behind them.
+
+\begin{table}[ht]
+\caption{Pinned data, model, and code identities.}
+\label{tab:pins}
+\centering\footnotesize
+\begin{tabular}{ll}
+\toprule
+Component & Identity \\
+\midrule
+Queries (multilingual / indic) & \texttt{a03771f5} / \texttt{8136627a} \\
+Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
+Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca} \\
+Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
+Indic embedding & \texttt{qwen-indic-v1@df0f8b2c} \\
+Reader/answer & \texttt{gpt-5.6-luna-20260709} \\
+Agents lead/finalizer & \texttt{openai/gpt-6-luna-pro}, high reasoning \\
+Agents researcher / reader & \texttt{openai/gpt-6-luna}, high / medium reasoning \\
+Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{aideclaration}
+During preparation of this draft, the author used OpenCode with GPT-5.6 Sol for
+writing, source checks, and LaTeX revision. OpenAI Codex assisted with the subsequent evidence audit, wording, diagrams, and build verification. Final author review of this revision remains pending. Evaluated systems also used Luna models as described.
+\end{aideclaration}
+
+\bibliography{references}
+
+\end{document}

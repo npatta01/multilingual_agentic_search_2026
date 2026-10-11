@@ -1,0 +1,48 @@
+"""Check published numbers against the saved leaderboard and frozen manifests.
+
+Reads no query text, source documents, provider responses, or answer content.
+"""
+from pathlib import Path
+from collections import Counter
+import json
+import re
+import subprocess
+ROOT = Path(__file__).resolve().parent.parent
+PAPER = ROOT / 'paper'
+load = lambda path: json.loads(path.read_text())
+scores = load(PAPER / 'evidence/official-leaderboard-2026-10-10.json')
+metrics = load(ROOT / 'reports/experiments/mast-agentic-deep-research-full-v1/metrics.json')
+body = (PAPER / 'working-note-body.tex').read_text()
+for name, tab, key, expected_slot in [('multilingual','Multilingual Track','global','2'),('indic','Indic Track','indic','3')]:
+    rows = scores['tracks'][tab]['values'][1:21]
+    assert len(rows) == 20
+    team = [r for r in rows if r[1] == 'NP']
+    agent = next(r for r in team if r[2] == expected_slot)
+    baseline = next(r for r in team if r[2] == '1')
+    table = (PAPER / f'results-{name}.tex').read_text()
+    for row in team:
+        for value in row[8:11]:
+            assert value in table, (name, row[2], value)
+    wrapper = (PAPER / f'{name}.tex').read_text()
+    for macro, value in [('TrackEM',agent[8]),('TrackRecall',agent[9]),('TrackRank',agent[0]),('TrackGain',f'{float(agent[8])-float(baseline[8]):.2f}')]:
+        assert f'\\newcommand{{\\{macro}}}{{{value}}}' in wrapper
+    assert round(metrics[key]['searches']['mean'],2) == float(agent[10])
+    assert metrics[key]['selected_rows'] == int(agent[11])
+    info = subprocess.check_output(['pdfinfo',str(PAPER / f'{name}.pdf')], text=True)
+    pages = int(re.search(r'Pages:\s+(\d+)',info)[1]); assert 6 <= pages <= 10
+    log = (PAPER / f'{name}.log').read_text()
+    assert 'undefined' not in log and 'Fatal error' not in log
+    print(f'{name}: scores, deltas, mean searches, coverage and {pages}-page PDF verified')
+global_rows = load(ROOT / 'submissions/mast-2026/agentic-global-r1/manifest.json')['selected']
+indic_rows = load(ROOT / 'submissions/mast-2026/agentic-indic-r2/manifest.json')['cases']
+counts = [Counter(r['case_id'].split('-')[0] for r in global_rows if r['support_status']=='supported'),Counter(k.split('-')[0] for k,v in indic_rows.items() if v['support_status']=='supported')]
+assert sum(counts[0].values()) == 675 and sum(counts[1].values()) == 407
+for c in counts:
+    line = ' & '.join(str(c[k]) for k in sorted(c))
+    assert line in body, line
+assert len({r['case_id'] for r in global_rows} & set(indic_rows)) == 150
+assert metrics['deduplicated_selected']['unique_trajectories'] == 1104
+assert metrics['deduplicated_selected']['duplicate_track_selections'] == 96
+assert 'extra research is what moves' not in body
+assert 'bounds the union' not in body
+print('Internal status counts and recorded cross-track reuse verified; no correctness inferred from status.')
