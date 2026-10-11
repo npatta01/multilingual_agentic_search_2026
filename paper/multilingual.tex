@@ -14,7 +14,7 @@
   One-shot Luna reader & 750 & 1.00 & 2.28$^{\dagger}$ \\
   Deep Agents & 750 & 20.70 & 93.48 \\
 }
-\newcommand{\TrackRunExplanation}{The Multilingual note compares the one-shot reader (slot 1) with Deep Agents (slot 2).}
+\newcommand{\TrackRunExplanation}{We submitted a one-shot reader and a Deep Agents system to the Multilingual track.}
 \newcommand{\TrackIndicMethodNote}{}
 \newcommand{\TrackIndicNote}{}
 \newcommand{\TrackConclusionNote}{}
@@ -25,5 +25,7 @@
 \newcommand{\TrackRank}{4}
 \newcommand{\TrackGain}{51.87}
 \newcommand{\TrackIndicEvaluation}{\subsection{Companion Indic embedding experiment}
-The companion Indic run replaced Qwen3-Embedding-8B with qwen-indic-v1 while retaining the single-pass reader pipeline. On 450 Indic queries, evidence recall@100 rose by 0.22 percentage points with an interval crossing zero; official EM fell from 27.56\% to 26.00\%. It did not demonstrate an answer-quality benefit in that setting. This variant was not entered in the Multilingual track.}
+The Indic-only embedding swap to qwen-indic-v1 raised evidence recall@100 by 0.22 percentage points on 450 queries, with an interval crossing zero. Official EM fell from 27.56\% to 26.00\%. It did not demonstrate an answer-quality benefit; the companion note gives the full evaluation.}
+\newcommand{\TrackEffortFigure}{language-effort.pdf}
+\newcommand{\TrackEffortSummary}{Across all 750 Multilingual runs, the median is 14 searches; 90\% use at most 50. Seventy-eight runs use 50 or more searches, and the maximum is 100. Language medians range from 11 (Tamil) to 18 (Hindi). Figure~\ref{fig:language-effort} includes all 15 languages, rather than only the three in the address example.}
 \input{working-note-body}

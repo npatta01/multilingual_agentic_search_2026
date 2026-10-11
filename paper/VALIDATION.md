@@ -150,3 +150,30 @@ avoids claiming tool-use necessity or treating partial reports as useless.
 Both builds and evidence checks pass; exact query and matched-language calculations
 were rerun. Rendered pages inspected (8 Multilingual, 9 Indic), including figures,
 Indic intervals, appendix and references. No unresolved references or body overflow.
+
+## October 11: annotated-PDF revision closeout
+
+All 18 author annotations addressed in the shared source and track wrappers.
+Redrawn retrieval/agent figures, explicit original-search step and complete
+awards clues, all-language effort charts, and simpler audit prose. Removed
+introductory diagnostic aside, recheck date, slot jargon, “Best” baseline label,
+and the historical compaction paragraph. The Indic embedding evaluation remains.
+
+Recomputed statistics from restored selected traces include cached search
+responses, matching the submission serializer. Multilingual: median 14, P90 50,
+maximum 100, 78/750 runs at 50+. Indic: median 14, P90 47, maximum 87, 41/450
+runs at 50+. Charts cover every language and reconcile with official mean turns.
+First-search ADMISSION_FULL errors affect 22 submission rows but 19 distinct
+runs: three failing runs were reused across tracks. The serving code maps this
+to HTTP 429 capacity admission failure, not an empty retrieved result.
+The Welsh address example has 90 successful, distinct queries and no search
+failures; its 21 reads are separate events.
+
+Two additional read-only Sol advisor passes reviewed the comment responses;
+the second identified the cache-hit and duplicate-row corrections above.
+Both PDFs rebuilt successfully (8/9 pages), all final pages visually inspected,
+with detailed inspection of architecture, awards trace, and effort chart.
+Evidence verifier passes, including cached-turn reconciliation, all-language
+distributions, failure deduplication, official scores, Qwen intervals, and
+selected example counts. No model inference or benchmark rerun was performed.
+Changes remain local; no submission or remote publication.

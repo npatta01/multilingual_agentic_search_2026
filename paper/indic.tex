@@ -15,7 +15,7 @@
   Indic embedding + Luna & 450 & 1.00 & 2.33 \\
   Deep Agents & 450 & 19.86 & 91.19 \\
 }
-\newcommand{\TrackRunExplanation}{The Indic note compares both one-shot submissions (slots 1--2) with Deep Agents (slot 3).}
+\newcommand{\TrackRunExplanation}{We submitted two one-shot readers, using the base and Indic-tuned embeddings, and a Deep Agents system to the Indic track.}
 \newcommand{\TrackIndicMethodNote}{\textbf{Indic embedding:} same one-shot pipeline with an Indic-tuned embedding index. }
 \newcommand{\TrackIndicNote}{The second one-shot run replaces the embedding model with \texttt{LingoIITGN/qwen-indic-v1}~\cite{qwenindicv1}. Section~\ref{sec:indic-embedding} evaluates that change.}
 \newcommand{\TrackIndicEvaluation}{\input{indic-embedding-evaluation}}
@@ -26,4 +26,6 @@
 \newcommand{\TrackBaselineEM}{27.56}
 \newcommand{\TrackRank}{1}
 \newcommand{\TrackGain}{65.11}
+\newcommand{\TrackEffortFigure}{language-effort-indic.pdf}
+\newcommand{\TrackEffortSummary}{Across all 450 Indic runs, the median is 14 searches; 90\% use at most 47. Forty-one runs use 50 or more searches, and the maximum is 87. Language medians range from 11.5 (Malayalam and Tamil) to 16 (Telugu). Figure~\ref{fig:language-effort} includes all nine Indic languages. The 90-search address example above belongs to the separate Multilingual submission.}
 \input{working-note-body}

@@ -72,3 +72,37 @@ were forbidden by the runner. Data class: private. Training-use permission: fals
 for every lane. No public/provider-reuse basis was used or needed. OpenCode lanes
 were not invoked; their cleanup is not applicable. Private result files and frozen
 packets were removed after synthesis. This record contains only sanitized findings.
+
+## October 11: 18 annotated PDF comments
+
+Scope: revise the existing two track notes; keep official scores unchanged.
+
+- [x] Remove introductory development-answer aside and leaderboard recheck date;
+  replace slot labels with system names and use “Organizer baseline.”
+- [x] Redraw retrieval and agent diagrams with connected data flow; simplify
+  index differences, original-query policy, support labels, and trajectory reuse.
+- [x] Show all award-query constraints and separate search 1 from searches 2–11.
+- [x] Recompute first-search failure categories from all selected private traces:
+  3 Multilingual + 19 Indic affected rows (19 distinct runs), mapped to HTTP 429 capacity
+  admission failures in serving/app.py. No empty-result or deadline error inferred.
+- [x] Verify Welsh address: 90 successful responses, 90 distinct query strings,
+  no search_failure events, 21 reads. Blocked read-or-dismiss calls excluded.
+- [x] Recompute and chart all 15 Multilingual / 9 Indic language distributions,
+  median/P90/max and pooled tail counts. No per-language correctness inferred.
+- [x] Remove confounded historical compaction paragraph from manuscript; prior
+  evidence remains in the repository records.
+- [x] Independent read-only Sol advisor first pass: content hierarchy and concrete
+  replacements. Follow-up pass reviews revised claims and figures.
+- [x] Final rendered-page QA and evidence-check closeout: 8-page Multilingual
+  and 9-page Indic PDFs; no body overflow or unresolved citations.
+
+This follow-up uses a built-in Sol advisor, not a fresh external four-model panel.
+The earlier panel record above remains the record of those separate passes.
+
+Second follow-up advisor pass caught omitted search-cache hits and cross-track
+double-counting of three failed runs. Both are corrected. Successful search
+counts now include cache hits, exactly matching submission.py and rounded
+official means (20.70 / 19.86). Updated Multilingual P90 is 50, maximum 100,
+and 78 runs use at least 50 searches; Indic has 41 runs at 50+. Welsh exceeds
+English in 25/50 matched cases (median paired difference 0.5). All changes
+were checked from the private traces; only aggregate statistics were added.

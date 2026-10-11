@@ -84,8 +84,37 @@ for language in effort['languages'].values():
     for metric in language['metrics'].values():
         xs=[int(x) for x,n in metric['frequencies'].items() for _ in range(n)]
         assert len(xs)==50 and statistics.median(xs)==metric['median']
-assert '24/50' in body and '26/50' in body
-assert 'language-effort.pdf' in body
-assert effort['languages']['cy']['metrics']['searches']['more_than_english']==24
+assert '25/50' in body and '26/50' in body
+assert r'\TrackEffortFigure' in body
+assert effort['languages']['cy']['metrics']['searches']['more_than_english']==25
 assert effort['languages']['sw']['metrics']['searches']['more_than_english']==26
-print('Matched 50-question language-effort chart inputs verified; no self-label accuracy table.')
+assert len(effort['languages'])==15
+assert effort['first_search_failure_categories']=={'ADMISSION_FULL':3}
+indic_effort=load(PAPER/'evidence/indic-language-effort.json')
+assert len(indic_effort['languages'])==9 and indic_effort['first_search_failure_categories']=={'ADMISSION_FULL':19}
+for track_data in [effort,indic_effort]:
+    pooled=[]
+    for language in track_data['languages'].values():
+        for key,metric in language['metrics'].items():
+            xs=sorted(int(x) for x,n in metric['frequencies'].items() for _ in range(n))
+            assert len(xs)==50 and statistics.median(xs)==metric['median']
+            assert xs[44]==metric['p90'] and max(xs)==metric['max']
+            if key=='searches':pooled.extend(xs)
+    aggregate=track_data['pooled_searches']
+    assert statistics.median(pooled)==aggregate['median']
+    assert sorted(pooled)[int(.9*len(pooled))-1]==aggregate['p90']
+    assert max(pooled)==aggregate['max']
+    assert sum(x>=50 for x in pooled)==aggregate['at_least_50']
+assert 'ADMISSION' in body and '1,104 distinct runs' in body
+assert 'Historical compaction diagnostic' not in body
+print('All-language distributions, pooled tails and first-request capacity failures verified.')
+
+for track_data,expected_mean in [(effort,20.70),(indic_effort,19.86)]:
+    total=sum(int(x)*n for v in track_data['languages'].values() for x,n in v['metrics']['searches']['frequencies'].items())
+    assert round(total/track_data['pooled_searches']['n'],2)==expected_mean
+print('Chart means reconcile with official search-turn totals, including cached responses.')
+
+failure_summary=load(PAPER/'evidence/first-search-failures.json')
+assert failure_summary=={'affected_submission_rows':22,'distinct_runs':19,'reused_rows':3}
+assert '19 distinct runs' in body and '22 submitted' in body
+print('First-search failure counts distinguish submitted rows from distinct runs.')

@@ -3,7 +3,7 @@
 The Indic variant uses \texttt{LingoIITGN/qwen-indic-v1}, a released LoRA adaptation of Qwen3-Embedding-8B. We changed the embedding model and index while holding passage splitting, the 500-document/500-passage retrieval contract, reranker, reader and answer models, and prompts fixed. We did not train this checkpoint.
 
 \begin{table}[!htbp]
-\caption{Embedding comparison on 450 Indic queries. Recall@100 comes from the paired retrieval experiment; EM and submission recall come from official single-pass slots 1 and 2. Deltas are percentage points. Each recall@100 measures positive documents recovered in the top 100 retrieved document IDs before answer generation, divided by all positive documents in its respective evidence or gold relevance set. Official recall is a different evaluation stage; these values are not interchangeable.}
+\caption{Embedding comparison on 450 Indic queries. Recall@100 comes from the paired retrieval experiment; EM and submission recall come from official base and Indic-embedding submissions. Deltas are percentage points. Each recall@100 measures positive documents recovered in the top 100 retrieved document IDs before answer generation, divided by all positive documents in its respective evidence or gold relevance set. Official recall is a different evaluation stage; these values are not interchangeable.}
 \label{tab:indic-embedding}
 \centering\small
 \begin{tabular}{lrrrr}
@@ -25,4 +25,4 @@ The retrieval intervals use 1,000 bootstrap resamples of the 50 underlying quest
 
 The measured evidence-recall changes are mixed across languages: Gujarati gains 0.74 points and Kannada 0.67, while Tamil loses 0.56 and Odia loses 0.42. These small descriptive slices contain 50 queries each. The slight aggregate retrieval gain did not translate into better official answer accuracy. We therefore found no demonstrated end-to-end value from this swap in the submitted pipeline; this is not a claim about every use of the model. No significance estimate is available for the official EM difference.
 
-The published leaderboard labels slot 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy. A 15-query tail also required a larger host request-size ceiling; its model, prompt, passages, and decoding settings were unchanged.
+The published leaderboard labels submission 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy. A 15-query tail also required a larger host request-size ceiling; its model, prompt, passages, and decoding settings were unchanged.

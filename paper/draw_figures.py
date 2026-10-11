@@ -15,96 +15,101 @@ def save(f,n):
  f.savefig(D/'figures'/f'{n}.pdf')
  if n == 'recorded-case': f.savefig(D/'figures'/f'{n}.png',dpi=180)
  plt.close(f)
-f,a=base(3.1)
-a.set_ylim(0,145)
-t(a,50,136,'OFFLINE: documents → passages → Qwen embeddings → index',9,True)
-t(a,50,121,'Fixed English corpus · distinct deployed indexes and retrieval settings',8)
-t(a,50,105,'INPUT: original-language question',8,True)
-t(a,50,91,'SINGLE-PASS RETRIEVAL',9,True)
-for x,s in [(12,'Dense rank\n500 documents'),(38,'≤8 passages/doc\nKeep best 500'),(65,'Qwen passage\nreranker'),(90,'Top 50 passages\n→ one-shot reader')]:t(a,x,68,s,8.5)
-for x,u in [(24,26),(50,53),(77,81)]:arrow(a,x,68,u,68)
-a.plot([0,100],[49,49],color='#c4cdd4',lw=.7)
-t(a,50,38,'AGENTIC RETRIEVAL · CALLED AS NEEDED',9,True)
-for x,s in [(13,'128 dense +\n≤32 BM25 passages'),(39,'Deduplicate'),(65,'Qwen passage\nreranker'),(90,'≤10 docs\n≤3 snippets/doc\n→ researcher')]:t(a,x,15,s,8.5)
-for x,u in [(25,28),(50,53),(77,80)]:arrow(a,x,15,u,15)
+from matplotlib.patches import FancyBboxPatch, Rectangle
+
+def card(a,x,y,w,h,title,detail='',color=BLUE):
+ a.add_patch(FancyBboxPatch((x,y),w,h,boxstyle='round,pad=0,rounding_size=1.1',facecolor='#f5f8fa',edgecolor=color,linewidth=.8))
+ t(a,x+w/2,y+h*(.70 if detail else .5),title,9,True)
+ if detail:t(a,x+w/2,y+h*.31,detail,8)
+
+def label(a,x,y,s,size=9,color=INK,bold=False):
+ a.text(x,y,s,ha='left',va='center',fontsize=size,color=color,weight='bold' if bold else 'normal')
+
+# Explicit indexing and runtime data objects, aligned for comparison.
+f,a=base(3.8)
+label(a,1,97,'Offline: build an index for each system',10,BLUE,True)
+card(a,0,73,19,17,'English corpus','documents')
+card(a,25,73,24,17,'Passages','2,048 tokens\n256-token overlap')
+card(a,55,73,23,17,'Qwen embeddings','passage vectors')
+card(a,84,73,16,17,'Dense index','per system')
+for x,u in [(19,25),(49,55),(78,84)]:arrow(a,x,81,u,81)
+label(a,26,66,'Passage text also supplies the agentic BM25 index.',8,GRAY)
+a.plot([0,100],[61,61],color='#ccd4da',lw=.7)
+label(a,1,55,'A  One-shot: one retrieval, then an answer',10,BLUE,True)
+for args in [(0,33,21,16,'Original question','query embedding'),(26,33,22,16,'Dense retrieval','500 documents'),(53,33,21,16,'Rerank passages','top 50'),(79,33,21,16,'Read → answer','fixed packet')]:card(a,*args)
+for x,u in [(21,26),(48,53),(74,79)]:arrow(a,x,41,u,41)
+label(a,1,24,'B  Agentic tool: repeat retrieval when more evidence is needed',10,BLUE,True)
+for args in [(0,2,21,16,'Search query','original, then focused'),(26,2,22,16,'Dense + BM25','128 + ≤32 passages'),(53,2,21,16,'Merge → rerank','remove duplicates'),(79,2,21,16,'Document snippets','≤10 docs; ≤3 each')]:card(a,*args)
+for x,u in [(21,26),(48,53),(74,79)]:arrow(a,x,10,u,10)
 save(f,'retrieval-lanes')
-# Agent graph and context controls: distinct roles, explicit tool boundary.
-f,a=base(3.4)
-a.axvline(70,color='#ccd4da',lw=.8)
-t(a,34,96,'LANGCHAIN DEEP AGENTS / LANGGRAPH',9,True)
-t(a,85,96,'CONTEXT',9,True)
-t(a,16,82,'Lead agent',11,True);t(a,16,70,'task → focused objective\nread/write research brief',8.5)
-t(a,50,82,'Researcher',11,True);t(a,50,68,'search(query)\nread_document(id, question)\ndismiss_search_results(reason)',8)
-arrow(a,28,83,37,83);arrow(a,38,58,26,58);t(a,32,51,'findings + gaps',7.5)
-t(a,17,35,'Finalizer · no tools',10,True);t(a,17,24,'lead packet →\nEnglish answer',8)
-arrow(a,16,61,16,43);t(a,6,51,'stop',8)
-t(a,51,35,'Isolated reader',10,True);t(a,51,23,'full document → exact excerpts\nsource-location check → findings',8)
-arrow(a,45,56,45,42);arrow(a,60,42,60,56)
-t(a,85,80,'Lead state',9,True);t(a,85,70,'brief.md + conversation\nDeep Agents compaction',8)
-t(a,85,50,'Researcher history',9,True);t(a,85,39,'160k tokens → summarize\nkeep 16 recent messages',8)
-t(a,85,20,'Tool-result context',9,True);t(a,85,10,'100k tokens → clear older results\nkeep 4 recent results',7.5)
-t(a,34,4,'First search: exact original question · later searches: agent-written',8)
+
+# Roles and exchanged evidence, not a list of framework components.
+f,a=base(3.1)
+label(a,1,97,'Agentic research with LangChain Deep Agents / LangGraph',10,BLUE,True)
+card(a,0,60,25,27,'Lead agent','question + brief\nchoose next evidence need')
+card(a,37,60,28,27,'Researcher','one focused assignment\nup to 2 active at a time')
+card(a,78,60,22,27,'Search tool','hybrid retrieval\nranked snippets')
+arrow(a,25,79,37,79);t(a,31,84,'assign',7.5)
+arrow(a,37,66,25,66);t(a,31,58,'findings\n+ gaps',7.5)
+arrow(a,65,79,78,79);t(a,71.5,84,'query',7.5)
+arrow(a,78,66,65,66);t(a,71.5,70,'snippets',7.5)
+card(a,0,22,25,22,'Finalizer','brief → English answer\nno tools')
+arrow(a,12.5,60,12.5,44);t(a,20,51,'finish',7.5)
+card(a,37,22,63,22,'Isolated document reader','full document → exact excerpts → source-location check → findings')
+arrow(a,44,60,44,44);t(a,58,50,'read_document(id, question)',7)
+t(a,82,49,'findings',7.5)
+arrow(a,91,44,91,54);a.plot([91,64],[54,54],color=GRAY,lw=1.1);arrow(a,64,54,64,60)
+label(a,1,13,'Before searching again, the researcher reads or dismisses the current results.',8,GRAY)
+a.plot([0,100],[8,8],color='#ccd4da',lw=.7)
+label(a,1,3,'Researcher history: 160k tokens → summary + 16 recent messages',8,BLUE)
+label(a,1,-3,'Tool context: 100k tokens → clear old results, retain 4 recent results',8,BLUE)
+a.set_ylim(-6,100)
 save(f,'agents-tools-context')
-# A recorded search trajectory, with author-written paraphrases rather than raw logs.
-from matplotlib.patches import FancyBboxPatch
-f,a=base(6.05)
-a.set_ylim(-12,100)
+
+# Recorded actions; clue card is an author-written paraphrase of the full question.
+f,a=base(6.15)
 def left(x,y,s,size=9,color=INK,bold=False):
- a.text(x,y,s,ha='left',va='top',fontsize=size,color=color,weight='bold' if bold else 'normal',linespacing=1.35)
-a.add_patch(FancyBboxPatch((0,85),100,15,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf3f7',edgecolor='none'))
-left(3,97,'QUESTION  ·  Which award links five unnamed films?',11,BLUE,True)
-left(3,92,'No film titles are given. Clues: directors’ birthplaces, animal / creature titles,\nand two writer–director overlaps. Find the category and year. [Paraphrased]',9)
-left(10,82,'SEARCH / NEXT ACTION',8,GRAY,True);left(54,82,'WHAT CHANGED',8,GRAY,True)
-a.plot([5,5],[13,77],color='#c4cdd4',lw=2,zorder=0)
+ a.text(x,y,s,ha='left',va='top',fontsize=size,color=color,weight='bold' if bold else 'normal',linespacing=1.3)
+a.add_patch(FancyBboxPatch((0,75),100,25,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf3f7',edgecolor='none'))
+left(2,98,'QUESTION  ·  Find the Oscar category and ceremony year',11,BLUE,True)
+left(2,93,'Five films in one category, 1980–2020; no film titles are supplied.',9)
+left(2,88.5,'Director birthplaces: winner → New York; nominees → France, Colorado,',9)
+left(2,85,'Illinois, Ohio. Two films have the same person as writer and director.',9)
+left(2,80.5,'One title contains an animal, another a mythical creature. [Clues paraphrased]',9)
+left(2,72,'SEARCH',8,GRAY,True);left(15,72,'ACTION',8,GRAY,True);left(56,72,'EVIDENCE / NEXT DECISION',8,GRAY,True)
 rows=[
- ('1–11',77,'Start with the original question.\nExplore director / birthplace lists.','No matching five-film slate.\nKeep one lead: Fincher → Colorado.','#a56b32'),
- ('12–15',65,'Try animal and creature titles.\nExplore alternative film candidates.','Still no matching category or year.\nSecond report returns unresolved.','#a56b32'),
- ('16',53,'Narrow the search to Fincher’s\nOscar-nominated films.','Use an identified director as the anchor;\nstop repeating broad clue searches.',BLUE),
- ('17',41,'Search for a complete awards list.\nRead a returned ceremony record.','Turning point: a five-film slate includes\nWar Horse + The Girl with the Dragon Tattoo.',BLUE),
- ('18–20',29,'Check remaining birthplaces.\nRe-read the slate and ceremony date.','Evidence now points to the category/year.\nOne writer–director overlap still unchecked.','#297567')]
+ ('1',67,'Submit the complete original question.','Read a director list and an Oscar record.\nNo matching film group yet.',BLUE),
+ ('2–11',58,'Explore director / birthplace clues.','Retain Fincher → Colorado.\nFirst report is incomplete.','#a56b32'),
+ ('12–15',49,'Try animal and creature titles.','No matching category or year.\nSecond report is incomplete.','#a56b32'),
+ ('16',40,'Search Fincher’s Oscar-nominated films.','Use a director from the earlier report\nto narrow the next search.',BLUE),
+ ('17',31,'Search for a complete ceremony list;\nread a returned ceremony record.','Find the five-film group: War Horse +\nThe Girl with the Dragon Tattoo.',BLUE),
+ ('18–20',22,'Check birthplaces, films and date.','Category/year identified; one writer–\ndirector overlap still unchecked.','#297567')]
 for n,y,action,evidence,c in rows:
- a.scatter([5],[y-2],s=150,color=c,zorder=2)
- left(10,y,n,9,c,True);left(20,y,action,8.5);left(54,y,evidence,8.5)
- a.plot([10,99],[y-9,y-9],color='#e2e7ea',lw=.65)
-a.add_patch(FancyBboxPatch((0,-12),100,27,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf5f1',edgecolor='none'))
-left(3,13,'EXPORTED ANSWER  ·  Best Cinematography, 2012',11,'#225f51',True)
-left(3,8,'Winner: Hugo. Other nominees: The Artist, The Girl with the Dragon Tattoo,',8.5)
-left(3,4,'The Tree of Life, and War Horse. Finalizer cites the matching ceremony record.',8.5)
-left(3,-2,'20 searches · 22 reads · 3 reports. Numbers follow recorded search dispatch order.',8)
-left(3,-7,'Category/year checked after the run; one writer–director clue remained unchecked.',7.5,GRAY)
+ left(2,y,n,9,c,True);left(15,y,action,8.5);left(56,y,evidence,8.5)
+ a.plot([1,99],[y-7,y-7],color='#dce3e8',lw=.65)
+a.add_patch(FancyBboxPatch((0,0),100,12,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf5f1',edgecolor='none'))
+left(2,11,'ANSWER  ·  Best Cinematography, 2012',11,'#225f51',True)
+left(2,6.5,'Winner: Hugo. Nominees: The Artist, The Girl with the Dragon Tattoo,',8.5)
+left(2,3,'The Tree of Life, War Horse. 20 searches · 22 reads · 3 research reports.',8.5)
 save(f,'recorded-case')
 
-# Distribution and paired comparison: aggregate frequencies, no query identities.
-effort=json.loads((D/'evidence/matched-language-effort.json').read_text())
-case=json.loads((D/'evidence/trace-audit-2026-10-10.json').read_text())['illustrative_cases']
-f,(ax,bx)=plt.subplots(2,1,figsize=(7.2,5.1),gridspec_kw={'height_ratios':[1.65,1]})
-f.subplots_adjust(left=.14,right=.98,top=.82,bottom=.12,hspace=.85)
-f.suptitle('The expensive address case is not the typical run',x=.02,ha='left',fontsize=12,fontweight='bold',color=INK)
-for axis in [ax,bx]:
- axis.spines[['top','right','left']].set_visible(False)
- axis.spines['bottom'].set_color('#a7b2bb');axis.tick_params(axis='both',labelsize=9,length=0,pad=6)
- axis.set_axisbelow(True);axis.grid(axis='x',color='#e6eaed',lw=.7)
-ax.set_title('A  Search effort across all 50 matched questions',loc='left',fontsize=10,color=INK,pad=15)
-for y,(lang,name) in enumerate([('en','English'),('cy','Welsh'),('sw','Swahili')]):
- m=effort['languages'][lang]['metrics']['searches']
- for x,n in m['frequencies'].items():
-  offsets=[(j-(n-1)/2)*.085 for j in range(n)]
-  ax.scatter([int(x)]*n,[y+o for o in offsets],s=11,color=BLUE,alpha=.75,edgecolors='none')
- median=m['median'];ax.plot([median,median],[y-.32,y+.32],color=INK,lw=2)
- ax.text(102,y,f'median {median:g}',va='center',fontsize=8,color=INK)
- address=case['address_'+name.lower()]['searches']
- ax.scatter([address],[y],s=85,facecolors='none',edgecolors='#9b631d',linewidths=1.7,zorder=4)
- ax.annotate(f'{address}',(address,y),xytext=(7,8),textcoords='offset points',fontsize=8,color='#875416')
-ax.set(yticks=[0,1,2],yticklabels=['English','Welsh','Swahili'],xlim=(-1,118),ylim=(2.55,-.55),xticks=[0,20,40,60,80,100],xlabel='Successful searches per selected run')
-ax.text(0,1.04,'Each dot = one run    | = median    outlined circle = address example',transform=ax.transAxes,fontsize=8,color=GRAY)
-bx.set_title('B  Compared with English on the same question',loc='left',fontsize=10,color=INK,pad=24)
-colors=['#a4bbc4','#e2e6e9','#dfb78d'];labels=['Fewer searches','Same','More searches']
-for y,lang in enumerate(['cy','sw']):
- m=effort['languages'][lang]['metrics']['searches'];start=0
- for key,color,label in zip(['less_than_english','equal_to_english','more_than_english'],colors,labels):
-  n=m[key];bx.barh(y,n,left=start,height=.48,color=color,label=label if y==0 else None)
-  bx.text(start+n/2,y,str(n),ha='center',va='center',fontsize=10,color=INK,fontweight='bold')
-  start+=n
-bx.set(yticks=[0,1],yticklabels=['Welsh','Swahili'],xlim=(0,50),ylim=(1.55,-.55),xticks=[0,10,20,30,40,50],xlabel='Number of matched questions (50 per comparison)')
-bx.legend(loc='lower left',bbox_to_anchor=(0,1.0),ncol=3,frameon=False,fontsize=8,handlelength=1.3,columnspacing=2)
-f.savefig(D/'figures/language-effort.pdf');f.savefig(D/'figures/language-effort.png',dpi=180);plt.close(f)
+# All languages in each track: full distributions and directly labelled summaries.
+for track,filename,out in [('Multilingual','matched-language-effort.json','language-effort'),('Indic','indic-language-effort.json','language-effort-indic')]:
+ effort=json.loads((D/'evidence'/filename).read_text());langs=list(effort['languages'].items());n=len(langs)
+ f,ax=plt.subplots(figsize=(7.2,1.05+n*.245))
+ f.subplots_adjust(left=.145,right=.99,top=.83,bottom=.12)
+ ax.spines[['top','right','left']].set_visible(False)
+ ax.spines['bottom'].set_color('#a7b2bb');ax.tick_params(axis='both',labelsize=9,length=0,pad=5)
+ ax.set_axisbelow(True);ax.grid(axis='x',color='#e6eaed',lw=.6)
+ f.suptitle(f'Search effort across all {n} {track} languages',x=.015,ha='left',fontsize=11,fontweight='bold',color=INK)
+ f.text(.145,.89,'Each dot = one run    dark bar = median    50 runs per language',fontsize=8,color=GRAY)
+ for y,(lang,v) in enumerate(langs):
+  m=v['metrics']['searches']
+  for x,count in m['frequencies'].items():
+   offsets=[(j-(count-1)/2)*.067 for j in range(count)]
+   ax.scatter([int(x)]*count,[y+o for o in offsets],s=9,color=BLUE,alpha=.65,edgecolors='none')
+  ax.plot([m['median']]*2,[y-.29,y+.29],color=INK,lw=2)
+  for pos,key in [(109,'median'),(122,'p90'),(134,'max')]:ax.text(pos,y,f'{m[key]:g}',ha='center',va='center',fontsize=8,color=INK)
+ for pos,title in [(109,'Median'),(122,'P90'),(134,'Max')]:ax.text(pos,-.8,title,ha='center',va='bottom',fontsize=8,color=INK,fontweight='bold')
+ ax.set(yticks=range(n),yticklabels=[v['name'] for _,v in langs],xlim=(-1,141),ylim=(n-.4,-.8),xticks=[0,20,40,60,80,100],xlabel='Successful search calls per selected run')
+ f.savefig(D/'figures'/f'{out}.pdf');f.savefig(D/'figures'/f'{out}.png',dpi=180);plt.close(f)

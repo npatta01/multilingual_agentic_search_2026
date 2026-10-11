@@ -54,13 +54,12 @@ one retrieved passage packet. Deep Agents uses intermediate findings to direct
 further searches and full-document reads.
 
 We use pretrained models and the released English corpus, with no task-specific
-training or fitting on test answers. Earlier diagnostic checks used known
-development answers; submitted inference did not receive them.
+training or fitting on test answers.
 \TrackRunExplanation{} The companion note uses the same approach for the other
 track, with track-specific results and embedding evaluation.
 
 \section{Official results}
-Scores come from the October 5 organizer leaderboard, rechecked October 10~\cite{official2026}.
+Table~\ref{tab:official-results} reports the official MAST leaderboard scores~\cite{official2026}.
 The organizers report using Opus 5 as judge. EM measures normalized answer
 agreement with judge adjudication of semantic equivalents; recall measures
 retrieved evidence coverage. Turns are mean search calls. Each submitted run
@@ -77,16 +76,18 @@ per-language or tier scores. Execution statistics appear in Appendix~\ref{sec:au
 
 \section{How the systems work}
 
-The corpus is prepared offline. Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Agentic search uses a separate serving release; the Indic embedding variant also has its own index. The shared design does not imply identical deployed artifacts.
+The corpus is prepared offline. Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Each system uses its own built index. The agentic service adds BM25 retrieval; the Indic variant re-embeds the passages with its alternative embedding model. We compare these complete retrieval configurations, rather than assuming they use identical index files.
 
 
 
-Figure~\ref{fig:lanes} compares the retrieval contracts. The base one-shot and agentic systems use dense vectors
+Figure~\ref{fig:lanes} shows how passages become evidence for each system. The base one-shot and agentic systems use dense vectors
 from Qwen3-Embedding-8B~\cite{qwen3embcard} and passage scores from
 Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
 The Indic one-shot variant replaces the embedding model. The base one-shot
 path uses dense retrieval alone; the agentic tool combines dense and BM25
-candidates. The one-shot path returns passages; the agentic tool returns document
+candidates. For one-shot retrieval, documents are ranked by their best dense passage. We
+keep up to eight passages per retrieved document and rerank the best 500
+passages to select the final 50. The one-shot path returns passages; the agentic tool returns document
 snippets that guide subsequent full-document reads.
 
 \begin{figure}[ht]
@@ -106,29 +107,29 @@ the raw packet if extraction fails, and cites only supplied passages mapped
 back to organizer document IDs. Each stage permits one malformed-output repair.
 There is no translation, web search or second query.
 
-In diagnostics, the reader flagged at least one unresolved need in 653 of 1,050
-unique query-language cases (62.19\%). This is a model-reported evidence gap,
-not a correctness judgment; invalid reader outputs have no valid assessment.
+The reader also records which clues the passage packet leaves unanswered. The
+one-shot system still answers from that packet; it cannot search for the missing
+evidence. This is the main motivation for the agentic approach.
 
 \TrackIndicNote
 
 \FloatBarrier
 \subsection{Deep Agents: research in waves}
 
-We implement the orchestration with LangChain Deep Agents on LangGraph~\cite{deepagents}. Deep Agents supplies the lead agent, isolated subagent calls, filesystem-backed state, and conversation summarization. Project code supplies the search adapter, document reader, budget accounting, and finalizer.
+We use LangChain Deep Agents on LangGraph~\cite{deepagents} for the lead,
+isolated assignments, filesystem state, and conversation summarization.
+Our code supplies retrieval, document reading, budgets, and finalization.
 
-A lead holds the question and a compact research brief. Each assignment targets one narrow
-evidence need, with up to two researchers active concurrently. The researcher
-sees ranked snippets and either calls \texttt{read\_document} on a promising
-result or explicitly dismisses the results before searching again. Only the isolated reader sees a full document.
-It selects exact excerpts; the host checks their source locations, then a second
-model stage writes findings. Source matching checks provenance, not whether a
-claim follows from an excerpt.
+The lead keeps a research brief and assigns narrow evidence needs to up to two
+researchers at a time. Researchers search, then read a promising document or
+dismiss the results before searching again. Only the isolated reader sees full
+documents. It extracts excerpts; the host checks their source locations before a second
+model stage produces findings. Matching a source location does not prove that the excerpt supports
+the claim.
 
-The researcher reports findings, document IDs and remaining gaps to the lead.
-The lead can commission another assignment or send the accumulated evidence to
-a tool-free finalizer. Figure~\ref{fig:deep-agents} shows the evidence and context
-boundaries. Model identities, reading windows and run ceilings are in Appendix~\ref{sec:audit}.
+Researchers return findings, document IDs, and gaps. The lead then assigns more
+research or sends its evidence to a tool-free finalizer (Figure~\ref{fig:deep-agents}).
+Appendix~\ref{sec:audit} gives model identities and run ceilings.
 
 \begin{figure}[!htbp]
 \centering
@@ -138,21 +139,24 @@ boundaries. Model identities, reading windows and run ceilings are in Appendix~\
 \end{figure}
 
 \subsection{Original query first, then focused searches}
-A shared case state forces the first dispatched search to use the exact original
-question, once per case. This search is already inside the agentic loop; there
-is no preliminary one-shot run. Later queries are researcher-written with no
-fixed language constraint. The same hybrid backend serves every call. The audit
-confirmed original-query equality in all 1,200 selected rows; 22 first requests
-failed, after which a reformulated query could become the first successful search
-(Appendix~\ref{sec:audit}).
+The first search uses the original question exactly as submitted, in its original
+language. Researchers can then write focused follow-up queries in any language.
+This first search belongs to the agentic run; we do not run the one-shot system
+before it. Every search uses the same hybrid retrieval tool.
+
+In 19 distinct runs, the first search attempt was rejected because the retrieval
+worker was at capacity. Three runs were used in both tracks, so 22 submitted
+answers were affected. These were capacity errors, not empty search results.
+The agent could continue with a follow-up query (Appendix~\ref{sec:audit}).
 
 \subsection{What compaction keeps}
 The lead's \path{/research/brief.md} retains findings, document IDs, attempted
 paths and unresolved needs. Researchers have separate conversations. Figure~\ref{fig:deep-agents}
-shows their summarization and tool-result retention settings; the lead uses
-Deep Agents' own context management. These operations change available context,
-not retrieved evidence or its validity. A historical tuning case is documented
-in Appendix~\ref{sec:audit}.
+shows where those conversations sit. At 160,000 tokens, researcher history is
+summarized while retaining the 16 most recent messages. Older tool results are
+cleared at 100,000 tokens, keeping four recent results. The lead uses Deep
+Agents' own context management. These operations change available context,
+not retrieved evidence or its validity.
 
 \TrackIndicEvaluation
 
@@ -219,38 +223,41 @@ Swahili & 52 & 8 & 5 & Never & No & Unresolved\\
 
 The Welsh and Swahili runs began by investigating the building clue, whereas the English run's first assignment targeted the business relationship. Both lower-resource runs explored a different business candidate but failed to link it to the requested address. Welsh eventually retrieved an English-cited source but did not select it for reading. Swahili never retrieved that source. This separates two observable failure points: finding useful material and choosing to read it. It does not establish whether translation, retrieval ranking, or stochastic planning caused the divergence.
 
-The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Both exported an inability-to-determine response, yet both final traces labeled it \texttt{supported}. The frozen exports preserve those unresolved answers. This is a concrete inconsistency between the model's status label and its answer, so we do not use support status as correctness or completion.
+The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Neither produced a street name. The finalizer also assigns an internal label indicating whether it considers its answer supported by the evidence. It labeled both unresolved answers \texttt{supported}, illustrating why this self-assessment cannot substitute for an external correctness judgment.
 
-\subsection{Does the extra work persist across questions?}
-The address case is unusually expensive; it does not describe the typical
-Welsh or Swahili run. We compared all 50 matched question identities across
-English, Welsh, and Swahili in the selected Multilingual submissions
-(Figure~\ref{fig:language-effort}). Each language answers the same set of questions.
+\subsection{How many searches do runs use?}
+A search count is the number of successful responses from the retrieval tool,
+including responses served from its cache;
+it excludes capacity errors and calls blocked by the read-or-dismiss rule.
+The Welsh address run made 90 successful searches with 90 distinct query
+strings and no search-failure events. It also made 21 document reads: most
+search results were dismissed rather than opened. This is a long run, not a
+typical Welsh question.
+
+\TrackEffortSummary
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{language-effort.pdf}
-\caption{Successful-search counts in the selected Multilingual submissions, across the same
-50 question identities in each language. Top: every run, with the address example
-outlined; vertical ticks mark medians. Dots stack vertically when counts coincide.
-Bottom: paired counts against English. Welsh uses more searches in 24/50 cases,
-Swahili in 26/50. These are effort measures, not correctness scores.}
+\includegraphics[width=\linewidth]{\TrackEffortFigure}
+\caption{Search effort across every language in the \TrackShortName{} submission,
+50 questions per language. Each dot is one selected run; the dark bar marks the
+median. The right-hand columns show the median, 90th percentile, and maximum.
+The 90th percentile is the 45th sorted value of 50. These are tool-use counts,
+not language-level accuracy scores.}
 \label{fig:language-effort}
 \end{figure}
 \FloatBarrier
 
-The paired median search difference is zero for Welsh and one additional search
-for Swahili. Only 13 Welsh and 15 Swahili runs used more summarization calls than
-their English counterpart. Thus the address example's 34 and 24 summarization
-calls are not a general shift toward more compaction in these two languages.
-These are descriptive comparisons of selected attempts; translation, planning,
-retrieval and attempt selection are not isolated. Without per-question correctness
-labels, similar effort cannot establish similar accuracy.
+For the matched Multilingual questions, Welsh uses more searches than English
+in 25/50 cases and Swahili in 26/50. Their median paired differences are 0.5
+and one search, respectively. The address example therefore shows a particular
+failure to find or read useful evidence, rather than a general increase in
+search effort for these two languages. Without per-question correctness labels,
+similar effort cannot establish similar accuracy.
 
 \section{Limitations}
 
-Internal \texttt{supported}/\texttt{partial}/\texttt{best\_effort} labels are
-not correctness. The paired cases were selected for inspection and illustrate mechanisms, not prevalence. No organizer case-level correctness judgments were available for these comparisons. Provider aliases lack immutable revisions; traces support audit,
+The finalizer's own evidence-support labels are not correctness judgments. The paired cases were selected for inspection and illustrate mechanisms, not prevalence. No organizer case-level correctness judgments were available for these comparisons. Provider aliases lack immutable revisions; traces support audit,
 not byte-identical replay. The one-shot/Agents comparison is end-to-end, not a
 clean ablation: models, retrieval mode, and context policy all change. The aggregate leaderboard does not identify which component caused the difference or whether support flags predict correctness.
 
@@ -314,19 +321,28 @@ mean model costs were \$0.274 and \$0.267 respectively; these are selected-run
 estimates, not invoices or totals including failed attempts.
 
 \paragraph{First-query audit.}
-All 750 Multilingual and 450 Indic first dispatched queries matched their
-original inputs. The host replaced a proposed query in 479 and 280 rows,
-respectively. First attempts failed in 3 and 19 rows; a later successful call
-could therefore use a reformulation. Counts include 96 reused trajectories.
-\paragraph{Shared questions and selected attempts.}
-\label{sec:two-runs}
-Bengali, Hindi, and Tamil share 150 query-language identities across tracks.
-Of 1,200 exported rows, 96 reuse a trajectory, leaving 1,104 unique trajectories.
-These are selected attempts, not controlled reruns: selection favors exportable,
-supported, non-fallback answers, with track-specific retry preferences. It does
-not use official correctness labels. Cross-track agreement therefore cannot
-estimate arbitrary-rerun reliability.
+All 750 Multilingual and 450 Indic runs attempted the original question first.
+To enforce this rule, the host replaced a researcher-proposed first query with
+the original input in 479 Multilingual and 280 Indic cases. Later searches
+could use the researchers' own queries.
 
+Three Multilingual and 19 Indic submission rows record a first-search \texttt{ADMISSION\_FULL} error. The three Multilingual rows reuse runs also
+present in Indic, so these are 19 distinct failed attempts.
+The retrieval service uses this error when a worker cannot admit another search
+within its capacity-wait limit (HTTP 429). No search result was returned for
+those calls; this is different from searching successfully and finding no
+matching documents. Because the original question had already been attempted,
+a follow-up query could become the first successful search.
+
+\paragraph{Shared questions and repeated attempts.}
+\label{sec:two-runs}
+The tracks overlap on 150 Bengali, Hindi, and Tamil question-language pairs.
+For 96 of these, we used the same recorded run in both submissions. Thus the
+1,200 submitted answers come from 1,104 distinct runs, not 1,200 independent
+executions. Where several attempts existed, the export process preferred valid,
+non-fallback answers that the model labeled supported. It did not use official
+correctness judgments. These are submission-selected runs, so their comparison
+does not measure what would happen in a fresh rerun.
 
 \paragraph{Reproducibility.}
 
@@ -334,12 +350,6 @@ Retrieval uses exact dot products of unit-normalized vectors. The manifest
 records prompt hashes and runtime revisions; immutable provider and per-worker
 image/corpus identities remain incomplete. Raw inputs and traces stay private,
 except for the author-selected English query reproduced here.
-
-\paragraph{Historical compaction diagnostic.}
-After a context-policy change, one recorded case used 8 rather than 52 summary
-calls, while searches rose from 25 to 37 and reads from 8 to 19. Code and prompts
-also differed, so this does not isolate the effect of compaction or establish
-an accuracy benefit.
 
 \begin{aideclaration}
 OpenCode (GPT-5.6 Sol) and OpenAI Codex assisted drafting, evidence checks,
