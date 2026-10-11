@@ -59,9 +59,9 @@ case, so its mean is 1.00. $\dagger$One-shot model calls are the combined
 two-track mean.}
 \label{tab:run-status}
 \centering\small
-\begin{tabular}{llrrr}
+\begin{tabular}{lrrr}
 \toprule
-Approach & Submission & Queries & Searches & Model calls \\
+Approach & Queries & Searches & Model calls \\
 \midrule
 \TrackApproachRows
 \bottomrule
@@ -184,29 +184,9 @@ language was not constrained. The finalizer cannot open searches.}
 
 No task-specific training or fine-tuning was used. Retrieval is exact dot
 product over unit-normalized vectors. Query text stayed in ignored private
-storage; the repository tracks only aggregates and organizer files.
-Table~\ref{tab:pins} pins every result-affecting revision; provider aliases
-have no immutable served revision behind them.
-
-\begin{table}[ht]
-\caption{Pinned data, model, and code identities.}
-\label{tab:pins}
-\centering\footnotesize
-\begin{tabular}{ll}
-\toprule
-Component & Identity \\
-\midrule
-Queries (multilingual / indic) & \texttt{a03771f5} / \texttt{8136627a} \\
-Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
-Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca} \\
-Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
-Indic embedding & \texttt{qwen-indic-v1@df0f8b2c} \\
-Reader/answer & \texttt{gpt-5.6-luna-20260709} \\
-Agents lead/finalizer & \texttt{gpt-6-luna-pro}, high reasoning \\
-Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
-\bottomrule
-\end{tabular}
-\end{table}
+storage; the repository tracks only aggregates and organizer files. Model
+names below are the exact pinned revisions; Appendix~B lists every
+result-affecting identity.
 
 \section{Results}
 
@@ -361,6 +341,31 @@ explicit rather than guessed.
 recorded; only the completed-trace totals above are claimed.}
 \label{fig:e2e}
 \end{figure}
+
+\section{Pinned identities}
+
+Every result-affecting revision in one place. Provider aliases expose no
+immutable served revision behind them.
+
+\begin{table}[ht]
+\caption{Pinned data, model, and code identities.}
+\label{tab:pins}
+\centering\footnotesize
+\begin{tabular}{ll}
+\toprule
+Component & Identity \\
+\midrule
+Queries (multilingual / indic) & \texttt{a03771f5} / \texttt{8136627a} \\
+Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
+Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca} \\
+Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed} \\
+Indic embedding & \texttt{qwen-indic-v1@df0f8b2c} \\
+Reader/answer & \texttt{gpt-5.6-luna-20260709} \\
+Agents lead/finalizer & \texttt{gpt-6-luna-pro}, high reasoning \\
+Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{aideclaration}
 During preparation of this draft, the author used OpenCode with GPT-5.6 Sol for
