@@ -69,3 +69,38 @@ left(3,4,'The Tree of Life, and War Horse. Finalizer cites the matching ceremony
 left(3,-2,'20 searches · 22 reads · 3 reports. Numbers follow recorded search dispatch order.',8)
 left(3,-7,'Rows group actions; a search is not the same as a model call.',7.5,GRAY)
 save(f,'recorded-case')
+
+# Distribution and paired comparison: aggregate frequencies, no query identities.
+effort=json.loads((D/'evidence/matched-language-effort.json').read_text())
+case=json.loads((D/'evidence/trace-audit-2026-10-10.json').read_text())['illustrative_cases']
+f,(ax,bx)=plt.subplots(2,1,figsize=(7.2,5.1),gridspec_kw={'height_ratios':[1.65,1]})
+f.subplots_adjust(left=.14,right=.98,top=.82,bottom=.12,hspace=.85)
+f.suptitle('The expensive address case is not the typical run',x=.02,ha='left',fontsize=12,fontweight='bold',color=INK)
+for axis in [ax,bx]:
+ axis.spines[['top','right','left']].set_visible(False)
+ axis.spines['bottom'].set_color('#a7b2bb');axis.tick_params(axis='both',labelsize=9,length=0,pad=6)
+ axis.set_axisbelow(True);axis.grid(axis='x',color='#e6eaed',lw=.7)
+ax.set_title('A  Search effort across all 50 matched questions',loc='left',fontsize=10,color=INK,pad=15)
+for y,(lang,name) in enumerate([('en','English'),('cy','Welsh'),('sw','Swahili')]):
+ m=effort['languages'][lang]['metrics']['searches']
+ for x,n in m['frequencies'].items():
+  offsets=[(j-(n-1)/2)*.085 for j in range(n)]
+  ax.scatter([int(x)]*n,[y+o for o in offsets],s=11,color=BLUE,alpha=.75,edgecolors='none')
+ median=m['median'];ax.plot([median,median],[y-.32,y+.32],color=INK,lw=2)
+ ax.text(102,y,f'median {median:g}',va='center',fontsize=8,color=INK)
+ address=case['address_'+name.lower()]['searches']
+ ax.scatter([address],[y],s=85,facecolors='none',edgecolors='#9b631d',linewidths=1.7,zorder=4)
+ ax.annotate(f'{address}',(address,y),xytext=(7,8),textcoords='offset points',fontsize=8,color='#875416')
+ax.set(yticks=[0,1,2],yticklabels=['English','Welsh','Swahili'],xlim=(-1,118),ylim=(2.55,-.55),xticks=[0,20,40,60,80,100],xlabel='Successful searches per selected run')
+ax.text(0,1.04,'Each dot = one run    | = median    outlined circle = address example',transform=ax.transAxes,fontsize=8,color=GRAY)
+bx.set_title('B  Compared with English on the same question',loc='left',fontsize=10,color=INK,pad=24)
+colors=['#a4bbc4','#e2e6e9','#dfb78d'];labels=['Fewer searches','Same','More searches']
+for y,lang in enumerate(['cy','sw']):
+ m=effort['languages'][lang]['metrics']['searches'];start=0
+ for key,color,label in zip(['less_than_english','equal_to_english','more_than_english'],colors,labels):
+  n=m[key];bx.barh(y,n,left=start,height=.48,color=color,label=label if y==0 else None)
+  bx.text(start+n/2,y,str(n),ha='center',va='center',fontsize=10,color=INK,fontweight='bold')
+  start+=n
+bx.set(yticks=[0,1],yticklabels=['Welsh','Swahili'],xlim=(0,50),ylim=(1.55,-.55),xticks=[0,10,20,30,40,50],xlabel='Number of matched questions (50 per comparison)')
+bx.legend(loc='lower left',bbox_to_anchor=(0,1.0),ncol=3,frameon=False,fontsize=8,handlelength=1.3,columnspacing=2)
+f.savefig(D/'figures/language-effort.pdf');f.savefig(D/'figures/language-effort.png',dpi=180);plt.close(f)

@@ -14,7 +14,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the three referenced PDF figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is eight pages; the Indic PDF is nine pages, including its embedding evaluation.
+`draw_figures.py` rebuilds the four referenced PDF figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is nine pages; the Indic PDF is ten pages, including its embedding evaluation.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.
@@ -69,3 +69,8 @@ English/Welsh/Swahili cover the same 50 question identities, and emits only
 aggregate effort metrics to `evidence/matched-language-effort.json`. It also
 checks the author-requested English query quotation against its recorded search.
 Counts describe selected runs, not answer correctness or causal language effects.
+
+The language-effort figure replaces the median table with a distribution of all
+50 selected runs per language and a paired fewer/equal/more comparison. Public
+chart inputs are frequency counts and paired aggregate counts; no query IDs or
+raw answers are needed to rebuild it. `draw_figures.py` exports PDF and PNG.

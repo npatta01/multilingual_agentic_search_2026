@@ -252,26 +252,19 @@ The Welsh run used all ten researcher assignments and made 34 summarization call
 The address case is unusually expensive; it does not describe the typical
 Welsh or Swahili run. We compared all 50 matched question identities across
 English, Welsh, and Swahili in the selected Multilingual submissions
-(Table~\ref{tab:language-effort}). Each language answers the same set of questions.
+(Figure~\ref{fig:language-effort}). Each language answers the same set of questions.
 
-\begin{table}[ht]
-\caption{Research effort across 50 matched questions per language.
-Medians describe a typical selected run; the last row counts paired questions,
-not correct answers. Summarization calls are model calls under the context-summary
-step. All counts come from recorded traces.}
-\label{tab:language-effort}
-\centering\small
-\begin{tabular}{lrrr}
-\toprule
-Measure & English & Welsh & Swahili\\
-\midrule
-Median searches & 15.5 & 13.0 & 14.5\\
-Median document reads & 7.5 & 7.0 & 8.0\\
-Median summarization calls & 1.0 & 1.0 & 0.5\\
-Questions using more searches than English & --- & 24/50 & 26/50\\
-\bottomrule
-\end{tabular}
-\end{table}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{language-effort.pdf}
+\caption{Search effort in the selected Multilingual submissions, across the same
+50 question identities in each language. Top: every run, with the address example
+outlined; vertical ticks mark medians. Dots stack vertically when counts coincide.
+Bottom: paired counts against English. Welsh uses more searches in 24/50 cases,
+Swahili in 26/50. These are effort measures, not correctness scores.}
+\label{fig:language-effort}
+\end{figure}
+\FloatBarrier
 
 The paired median search difference is zero for Welsh and one additional search
 for Swahili. Only 13 Welsh and 15 Swahili runs used more summarization calls than

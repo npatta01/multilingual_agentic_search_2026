@@ -118,3 +118,18 @@ metadata, then any separately authorized submission. No paid inference or remote
   matched-table values. Rendered and inspected revised figure/query/table pages
   and following pages in both outputs. Multilingual remains eight pages; Indic
   remains nine. No new overfull body boxes or unresolved references.
+
+## Language-effort charts
+
+- Replaced the language-effort table with two quantitative panels: dot distributions
+  of successful searches for all 50 runs per language, and matched fewer/equal/more
+  search counts versus English. Highlighted address-case counts come from the
+  separate trace audit. Medians use all 50 runs; distributions retain the full tail.
+- Extended aggregate evidence with per-metric frequency counts. Checks expand
+  frequencies, verify 50 observations and recompute medians. Paired counts are
+  computed before dropping question identities. No run-level raw records published.
+- The plot uses common axes, explicit counts/denominators, full language names,
+  median marks and outlined case points. Direct labels complement color encoding.
+- Both builds and evidence checks pass. Inspected charts and subsequent pages in
+  the final PDFs: nine pages Multilingual, ten Indic. No clipping, unresolved
+  references or new body overflow. Existing CEUR title warnings remain cosmetic.

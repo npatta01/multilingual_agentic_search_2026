@@ -35,7 +35,7 @@ for lang,name in languages.items():
  for metric in ['searches','reads','summaries','reports']:
   xs=[values[lang][q][metric] for q in ids[lang]]
   ds=[values[lang][q][metric]-values['en'][q][metric] for q in ids[lang]]
-  result['languages'][lang]['metrics'][metric]={'median':statistics.median(xs),'mean':statistics.mean(xs),'min':min(xs),'max':max(xs),'more_than_english':sum(x>0 for x in ds),'equal_to_english':sum(x==0 for x in ds),'less_than_english':sum(x<0 for x in ds),'median_paired_difference':statistics.median(ds)}
+  result['languages'][lang]['metrics'][metric]={'frequencies':{str(x):xs.count(x) for x in sorted(set(xs))},'median':statistics.median(xs),'mean':statistics.mean(xs),'min':min(xs),'max':max(xs),'more_than_english':sum(x>0 for x in ds),'equal_to_english':sum(x==0 for x in ds),'less_than_english':sum(x<0 for x in ds),'median_paired_difference':statistics.median(ds)}
 (ROOT/'paper/evidence/matched-language-effort.json').write_text(json.dumps(result,indent=2)+'\n')
 for lang,v in result['languages'].items():print(lang,{m:(z['median'],z['more_than_english'],z['median_paired_difference']) for m,z in v['metrics'].items()})
 

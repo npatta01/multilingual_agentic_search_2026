@@ -66,8 +66,8 @@ for metric in ['evidence','gold']:
     assert f'{100*v["delta"]:.2f}' in indic_text
     for end in v['clustered_95pct_interval']:
         assert f'{100*end:+.2f}' in indic_text
-assert body.count('\\begin{figure}')==3
-print('First-query audit, paired case/export checks, Indic recall/intervals and three-figure scope verified.')
+assert body.count('\\begin{figure}')==4
+print('First-query audit, paired case/export checks, Indic recall/intervals and four-figure scope verified.')
 
 walk = audit['awards_walkthrough']
 assert (walk['searches'],walk['reads'],walk['reports']) == (20,22,3)
@@ -79,10 +79,13 @@ print('Recorded 20-search walkthrough: report boundaries, turning point, counts 
 
 effort=load(PAPER/'evidence/matched-language-effort.json')
 assert effort['n_questions']==50
-for metric,label in [('searches','Median searches'),('reads','Median document reads'),('summaries','Median summarization calls')]:
-    row=label+' & '+' & '.join(f"{effort['languages'][k]['metrics'][metric]['median']:.1f}" for k in ['en','cy','sw'])
-    assert row in body
-assert '24/50 & 26/50' in body
+import statistics
+for language in effort['languages'].values():
+    for metric in language['metrics'].values():
+        xs=[int(x) for x,n in metric['frequencies'].items() for _ in range(n)]
+        assert len(xs)==50 and statistics.median(xs)==metric['median']
+assert '24/50' in body and '26/50' in body
+assert 'language-effort.pdf' in body
 assert effort['languages']['cy']['metrics']['searches']['more_than_english']==24
 assert effort['languages']['sw']['metrics']['searches']['more_than_english']==26
-print('Matched 50-question language-effort table verified; no self-label accuracy table.')
+print('Matched 50-question language-effort chart inputs verified; no self-label accuracy table.')
