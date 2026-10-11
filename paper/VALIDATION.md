@@ -133,3 +133,20 @@ metadata, then any separately authorized submission. No paid inference or remote
 - Both builds and evidence checks pass. Inspected charts and subsequent pages in
   the final PDFs: nine pages Multilingual, ten Indic. No clipping, unresolved
   references or new body overflow. Existing CEUR title warnings remain cosmetic.
+
+## Multi-pass clarity revision
+
+Two standard advisor passes completed with Sol, Astra and Gemini; Claude failed
+in pass 1 and was interrupted as the sole remaining call in pass 2. See
+`ADVISOR-REVISION-PLAN.md` for sanitized review and provider accounting.
+
+Official results now appear first; method figures have explicit offline preparation,
+retrieval handovers and evidence boundaries. Runtime/audit details move to the
+appendix. The Indic comparison groups paired retrieval and official outcomes,
+shows intervals beside deltas, and defines positive-document recall and clustered
+bootstrap resampling from the existing evaluation implementation. Edited wording
+avoids claiming tool-use necessity or treating partial reports as useless.
+
+Both builds and evidence checks pass; exact query and matched-language calculations
+were rerun. Rendered pages inspected (8 Multilingual, 9 Indic), including figures,
+Indic intervals, appendix and references. No unresolved references or body overflow.
