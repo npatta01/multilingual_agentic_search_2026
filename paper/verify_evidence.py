@@ -118,3 +118,17 @@ failure_summary=load(PAPER/'evidence/first-search-failures.json')
 assert failure_summary=={'affected_submission_rows':22,'distinct_runs':19,'reused_rows':3}
 assert '19 distinct runs' in body and '22 submitted' in body
 print('First-search failure counts distinguish submitted rows from distinct runs.')
+
+# Author-highlighted maxima are trace-checked unresolved outputs, not score labels.
+outliers=load(PAPER/'evidence/effort-outliers.json')['cases']
+for label,lang,searches,reads in [('A','en',100,6),('B','bn',98,29)]:
+    case=outliers[label]
+    assert case['language']==lang and case['search_calls']==searches
+    assert case['reads']==reads and case['reports']==10
+    assert case['backend_searches']+case['cache_hits']==searches
+    assert case['cache_hits']==1 and case['search_failures']==0
+    assert case['outcome']=='unresolved' and case['export_matches_trace']
+    assert effort['languages'][lang]['metrics']['searches']['max']==searches
+multi_text=(PAPER/'multilingual.tex').read_text()
+assert 'English, 100 searches' in multi_text and 'Bengali, 98 searches' in multi_text
+print('Highlighted English/Bengali maxima, read counts and unresolved exports verified.')

@@ -83,3 +83,8 @@ raw answers are needed to rebuild it. `draw_figures.py` exports PDF and PNG.
 rejected recommendations, reviewer availability, data-use boundaries, and the
 final source/render verification. Results now precede methods; detailed audits
 and execution settings are retained in the appendix.
+
+`python paper/audit_effort_outliers.py` verifies the author-highlighted English
+and Bengali maxima against private traces and frozen submitted answers. It emits
+only counts and unresolved-outcome flags to `evidence/effort-outliers.json`;
+Figure 4 uses those inputs for its A/B highlights.

@@ -96,8 +96,10 @@ save(f,'recorded-case')
 # All languages in each track: full distributions and directly labelled summaries.
 for track,filename,out in [('Multilingual','matched-language-effort.json','language-effort'),('Indic','indic-language-effort.json','language-effort-indic')]:
  effort=json.loads((D/'evidence'/filename).read_text());langs=list(effort['languages'].items());n=len(langs)
- f,ax=plt.subplots(figsize=(7.2,1.05+n*.245))
- f.subplots_adjust(left=.145,right=.99,top=.83,bottom=.12)
+ highlights=json.loads((D/'evidence/effort-outliers.json').read_text())['cases'] if track=='Multilingual' else {}
+ by_language={v['language']:(label,v) for label,v in highlights.items()}
+ f,ax=plt.subplots(figsize=(7.2,1.05+n*.245+(.38 if highlights else 0)))
+ f.subplots_adjust(left=.145,right=.99,top=.83,bottom=.20 if highlights else .12)
  ax.spines[['top','right','left']].set_visible(False)
  ax.spines['bottom'].set_color('#a7b2bb');ax.tick_params(axis='both',labelsize=9,length=0,pad=5)
  ax.set_axisbelow(True);ax.grid(axis='x',color='#e6eaed',lw=.6)
@@ -109,7 +111,16 @@ for track,filename,out in [('Multilingual','matched-language-effort.json','langu
    offsets=[(j-(count-1)/2)*.067 for j in range(count)]
    ax.scatter([int(x)]*count,[y+o for o in offsets],s=9,color=BLUE,alpha=.65,edgecolors='none')
   ax.plot([m['median']]*2,[y-.29,y+.29],color=INK,lw=2)
-  for pos,key in [(109,'median'),(122,'p90'),(134,'max')]:ax.text(pos,y,f'{m[key]:g}',ha='center',va='center',fontsize=8,color=INK)
+  for pos,key in [(109,'median'),(122,'p90'),(134,'max')]:
+   highlighted=key=='max' and lang in by_language
+   value=f'{m[key]:g}'+(' '+by_language[lang][0] if highlighted else '')
+   ax.text(pos,y,value,ha='center',va='center',fontsize=8,color='#94421b' if highlighted else INK,weight='bold' if highlighted else 'normal',bbox=dict(boxstyle='round,pad=.22',facecolor='#fff0df',edgecolor='none') if highlighted else None)
+  if lang in by_language:
+   ax.scatter([m['max']],[y],s=55,facecolors='none',edgecolors='#94421b',linewidths=1.3,zorder=5)
  for pos,title in [(109,'Median'),(122,'P90'),(134,'Max')]:ax.text(pos,-.8,title,ha='center',va='bottom',fontsize=8,color=INK,fontweight='bold')
  ax.set(yticks=range(n),yticklabels=[v['name'] for _,v in langs],xlim=(-1,141),ylim=(n-.4,-.8),xticks=[0,20,40,60,80,100],xlabel='Successful search calls per selected run')
+ if highlights:
+  for y,label in [(.055,'A'),(.017,'B')]:
+   v=highlights[label];name='English' if v['language']=='en' else 'Bengali'
+   f.text(.015,y,f"{label}  {name}: {v['search_calls']} searches → {v['reads']} reads → no answer found",fontsize=8.5,color='#94421b',weight='bold')
  f.savefig(D/'figures'/f'{out}.pdf');f.savefig(D/'figures'/f'{out}.png',dpi=180);plt.close(f)

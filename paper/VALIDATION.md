@@ -177,3 +177,16 @@ Evidence verifier passes, including cached-turn reconciliation, all-language
 distributions, failure deduplication, official scores, Qwen intervals, and
 selected example counts. No model inference or benchmark rerun was performed.
 Changes remain local; no submission or remote publication.
+
+## October 11: highlight the 100/98-search outliers
+
+The author requested emphasis on the English and Bengali maxima in Figure 4.
+`audit_effort_outliers.py` selects each language maximum from the frozen traces
+and checks its final answer against the submitted JSONL. Both are unresolved:
+English 100 calls (99 backend + 1 cache), 6 reads, 10 reports; Bengali 98 calls
+(97 backend + 1 cache), 29 reads, 10 reports. Neither has a search_failure event.
+No organizer correctness label is inferred. The chart now rings the two points,
+labels their maxima A/B, and states each read count and unresolved outcome.
+The accompanying paragraph summarizes the requested entities and missing links
+without publishing raw query text, source documents, or trace IDs.
+Rebuilt PDFs remain 8/9 pages. Evidence checks and rendered-page inspection pass.

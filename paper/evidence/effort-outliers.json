@@ -1,0 +1,27 @@
+{
+  "scope": "Selected Multilingual language maxima; unresolved means the exported answer does not identify the requested entity, not an organizer correctness label.",
+  "cases": {
+    "A": {
+      "language": "en",
+      "search_calls": 100,
+      "backend_searches": 99,
+      "cache_hits": 1,
+      "reads": 6,
+      "reports": 10,
+      "search_failures": 0,
+      "outcome": "unresolved",
+      "export_matches_trace": true
+    },
+    "B": {
+      "language": "bn",
+      "search_calls": 98,
+      "backend_searches": 97,
+      "cache_hits": 1,
+      "reads": 29,
+      "reports": 10,
+      "search_failures": 0,
+      "outcome": "unresolved",
+      "export_matches_trace": true
+    }
+  }
+}
