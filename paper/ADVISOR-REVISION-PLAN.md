@@ -106,3 +106,28 @@ official means (20.70 / 19.86). Updated Multilingual P90 is 50, maximum 100,
 and 78 runs use at least 50 searches; Indic has 41 runs at 50+. Welsh exceeds
 English in 25/50 matched cases (median paired difference 0.5). All changes
 were checked from the private traces; only aggregate statistics were added.
+
+## October 12: 22 readability annotations
+
+Objective: simplify the working notes and make methods visible without losing
+core retrieval, reader, agent, and context behavior.
+
+- [x] Plain track titles; team NP identified; mean and maximum search counts.
+- [x] Remove training aside, baseline-gain claim, redundant source-check caveat,
+  run time, internal cache/counting prose, retry/capacity discussion, repeated
+  attempt/reproducibility sections, and detailed AI-tool attribution from paper.
+- [x] Retain these engineering facts in local validation/evidence records.
+- [x] Interleave retrieval figure with short prose; add one-shot reader/fallback
+  and compaction diagrams; redraw tool scope with all three researcher tools.
+- [x] Simplify original-query sequence, Indic conclusion, and address comparison.
+- [x] Analyze when final cited documents first appeared after median14: 73/366
+  longer runs gained at least one final-cited source;214 already had all cited
+  sources by14;79 ended without citations. No early-stop accuracy claim.
+- [x] Close retry-policy investigation and final rendered-page verification.
+  Client retries were already enabled; logical failures are not individual HTTP
+  attempts. Eight/nine-page PDFs pass evidence checks and rendered inspection.
+
+Read-only advisor follow-up verified retry layers and reviewed the new evidence
+claim. The chart explicitly says “cited” rather than “used” to avoid claiming
+that a citation changed or correctly supported the answer. No controlled
+early-stop accuracy evaluation was run.

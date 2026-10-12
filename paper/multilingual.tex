@@ -3,7 +3,7 @@
 
 \newcommand{\TrackName}{MAST Multilingual}
 \newcommand{\TrackShortName}{Multilingual}
-\title{One Search or Many? Native-Query Research over an English Corpus}
+\title{Team NP at MAST 2026: Multilingual Track}
 \newcommand{\TrackLanguages}{15}
 \newcommand{\TrackRows}{750}
 \newcommand{\TrackDataset}{\texttt{mast-benchmark/multilingual-queries-2026}}
@@ -25,7 +25,7 @@
 \newcommand{\TrackRank}{4}
 \newcommand{\TrackGain}{51.87}
 \newcommand{\TrackIndicEvaluation}{\subsection{Companion Indic embedding experiment}
-The Indic-only embedding swap to qwen-indic-v1 raised evidence recall@100 by 0.22 percentage points on 450 queries, with an interval crossing zero. Official EM fell from 27.56\% to 26.00\%. It did not demonstrate an answer-quality benefit; the companion note gives the full evaluation.}
+The Indic-only embedding swap to qwen-indic-v1 raised evidence recall@100 by 0.22 percentage points on 450 queries, with an interval crossing zero. Official EM fell from 27.56\% to 26.00\%. The embedding swap did not improve the official answer score. The Indic note reports the full comparison.}
 \newcommand{\TrackEffortFigure}{language-effort.pdf}
 \newcommand{\TrackEffortSummary}{Across all 750 Multilingual runs, the median is 14 searches; 90\% use at most 50. Seventy-eight runs use 50 or more searches, and the maximum is 100. Language medians range from 11 (Tamil) to 18 (Hindi). Figure~\ref{fig:language-effort} includes all 15 languages, rather than only the three in the address example.}
 \newcommand{\TrackOutlierCaption}{Highlighted A and B are unresolved high-effort runs, described below. }
@@ -36,7 +36,8 @@ Only six documents were read; the writer was never verified.
 \textbf{B (Bengali, 98 searches)} sought an academic's identity from degree,
 book, consortium-service, and event clues. It read 29 documents, but never
 linked the clues to one person. Both used ten research assignments and exported
-an inability-to-determine answer. Each count includes one cache hit; neither
-run recorded a search-service failure. More searching did not resolve the
+an inability-to-determine answer. More searching did not resolve the
 missing links in these two cases.}
+\newcommand{\TrackMeanSearch}{20.70}
+\newcommand{\TrackMaxSearch}{100}
 \input{working-note-body}

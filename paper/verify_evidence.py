@@ -48,7 +48,7 @@ audit = load(PAPER / 'evidence/trace-audit-2026-10-10.json')
 for name in ['global','indic']:
     v=audit['selected_first_search'][name]
     assert v['rows']==v['matches_original']
-    assert str(v['overrode_agent_request']) in body
+    assert v['overrode_agent_request'] <= v['rows']
 cases=audit['illustrative_cases']
 for lang in ['english','welsh','swahili']:
     v=cases['address_'+lang]
@@ -66,8 +66,8 @@ for metric in ['evidence','gold']:
     assert f'{100*v["delta"]:.2f}' in indic_text
     for end in v['clustered_95pct_interval']:
         assert f'{100*end:+.2f}' in indic_text
-assert body.count('\\begin{figure}')==4
-print('First-query audit, paired case/export checks, Indic recall/intervals and four-figure scope verified.')
+assert body.count('\\begin{figure}')==7
+print('First-query audit, paired case/export checks, Indic recall/intervals and seven-figure scope verified.')
 
 walk = audit['awards_walkthrough']
 assert (walk['searches'],walk['reads'],walk['reports']) == (20,22,3)
@@ -105,7 +105,7 @@ for track_data in [effort,indic_effort]:
     assert sorted(pooled)[int(.9*len(pooled))-1]==aggregate['p90']
     assert max(pooled)==aggregate['max']
     assert sum(x>=50 for x in pooled)==aggregate['at_least_50']
-assert 'ADMISSION' in body and '1,104 distinct runs' in body
+assert 'ADMISSION' not in body and 'Shared questions and repeated attempts' not in body
 assert 'Historical compaction diagnostic' not in body
 print('All-language distributions, pooled tails and first-request capacity failures verified.')
 
@@ -116,7 +116,7 @@ print('Chart means reconcile with official search-turn totals, including cached 
 
 failure_summary=load(PAPER/'evidence/first-search-failures.json')
 assert failure_summary=={'affected_submission_rows':22,'distinct_runs':19,'reused_rows':3}
-assert '19 distinct runs' in body and '22 submitted' in body
+assert 'capacity errors' not in body
 print('First-search failure counts distinguish submitted rows from distinct runs.')
 
 # Author-highlighted maxima are trace-checked unresolved outputs, not score labels.
@@ -132,3 +132,24 @@ for label,lang,searches,reads in [('A','en',100,6),('B','bn',98,29)]:
 multi_text=(PAPER/'multilingual.tex').read_text()
 assert 'English, 100 searches' in multi_text and 'Bengali, 98 searches' in multi_text
 print('Highlighted English/Bengali maxima, read counts and unresolved exports verified.')
+
+late=load(PAPER/'evidence/late-cited-evidence.json')
+assert late['threshold_searches']==effort['pooled_searches']['median']==14
+assert late['counts']=={'above_median':366,'all_cited_sources_early':214,'late_cited_source':73,'no_citations':79}
+assert sum(late['counts'][key] for key in ['all_cited_sources_early','late_cited_source','no_citations'])==366
+assert sum(n for v in effort['languages'].values() for x,n in v['metrics']['searches']['frequencies'].items() if int(x)>14)==366
+assert round(100*73/366)==20
+for text in ['73','214','79','366']:
+    assert text in body
+assert 'stopped at search 14' in body
+assert 'OpenCode' not in body and 'Gemini' not in body
+print('Post-median cited-evidence counts and narrowed AI declaration verified.')
+
+for track,mean,maximum in [('multilingual','20.70',100),('indic','19.86',87)]:
+    wrapper=(PAPER/f'{track}.tex').read_text()
+    assert f'\\newcommand{{\\TrackMeanSearch}}{{{mean}}}' in wrapper
+    assert f'\\newcommand{{\\TrackMaxSearch}}{{{maximum}}}' in wrapper
+    assert 'Team NP at MAST 2026:' in wrapper
+for removed in ['No task-specific training was used','The run took about','Matching a source location does not prove','This first search belongs','\\paragraph{Reproducibility.}']:
+    assert removed not in body
+print('Simple team titles, mean/max search wording and requested removals verified.')

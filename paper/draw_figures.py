@@ -43,28 +43,67 @@ for args in [(0,2,21,16,'Search query','original, then focused'),(26,2,22,16,'De
 for x,u in [(21,26),(48,53),(74,79)]:arrow(a,x,10,u,10)
 save(f,'retrieval-lanes')
 
-# Roles and exchanged evidence, not a list of framework components.
-f,a=base(3.1)
-label(a,1,97,'Agentic research with LangChain Deep Agents / LangGraph',10,BLUE,True)
-card(a,0,60,25,27,'Lead agent','question + brief\nchoose next evidence need')
-card(a,37,60,28,27,'Researcher','one focused assignment\nup to 2 active at a time')
-card(a,78,60,22,27,'Search tool','hybrid retrieval\nranked snippets')
-arrow(a,25,79,37,79);t(a,31,84,'assign',7.5)
-arrow(a,37,66,25,66);t(a,31,58,'findings\n+ gaps',7.5)
-arrow(a,65,79,78,79);t(a,71.5,84,'query',7.5)
-arrow(a,78,66,65,66);t(a,71.5,70,'snippets',7.5)
-card(a,0,22,25,22,'Finalizer','brief → English answer\nno tools')
-arrow(a,12.5,60,12.5,44);t(a,20,51,'finish',7.5)
-card(a,37,22,63,22,'Isolated document reader','full document → exact excerpts → source-location check → findings')
-arrow(a,44,60,44,44);t(a,58,50,'read_document(id, question)',7)
-t(a,82,49,'findings',7.5)
-arrow(a,91,44,91,54);a.plot([91,64],[54,54],color=GRAY,lw=1.1);arrow(a,64,54,64,60)
-label(a,1,13,'Before searching again, the researcher reads or dismisses the current results.',8,GRAY)
-a.plot([0,100],[8,8],color='#ccd4da',lw=.7)
-label(a,1,3,'Researcher history: 160k tokens → summary + 16 recent messages',8,BLUE)
-label(a,1,-3,'Tool context: 100k tokens → clear old results, retain 4 recent results',8,BLUE)
-a.set_ylim(-6,100)
+# Role scopes: tool names stay inside the researcher boundary.
+f,a=base(3.25)
+label(a,1,98,'Who can do what?',11,BLUE,True)
+card(a,0,48,27,41,'Lead agent','sees question + brief\nassigns research tasks\nupdates findings and gaps')
+a.add_patch(FancyBboxPatch((39,48),61,41,boxstyle='round,pad=0,rounding_size=1',facecolor='#eef4f8',edgecolor=BLUE,lw=.8))
+t(a,69.5,83,'Researcher · sees snippets and findings',9,True)
+t(a,69.5,71,'search(query) → ranked snippets',9)
+t(a,69.5,62,'read_document(id, question)   |   dismiss_search_results(reason)',8)
+t(a,69.5,52,'Read or dismiss results before the next search',7.5)
+arrow(a,27,80,39,80);t(a,33,85,'task',8)
+arrow(a,39,55,27,55);t(a,33,43,'report',8)
+card(a,0,1,27,28,'Finalizer','sees evidence brief\nno tools → English answer')
+arrow(a,13.5,48,13.5,29)
+card(a,39,1,61,28,'Isolated reader · full document stays here','extract excerpts → check source locations → write findings')
+arrow(a,50,48,50,29);t(a,65,40,'document ID + focused question',8)
+arrow(a,92,29,92,48);t(a,85,35,'findings',7.5)
 save(f,'agents-tools-context')
+
+# Two-stage one-shot reader with the actual fallback shown.
+f,a=base(1.65)
+card(a,0,45,24,42,'50 passages','fixed retrieved packet')
+card(a,34,45,28,42,'Luna reader','facts + source spans\nunresolved clues')
+card(a,74,45,26,42,'Answer stage','English answer\nsource citations')
+arrow(a,24,66,34,66);arrow(a,62,66,74,66)
+a.plot([12,12,87],[45,17,17],color=GRAY,lw=1)
+arrow(a,87,17,87,45)
+t(a,50,7,'If extraction fails: send the original passage packet to the answer stage',8)
+save(f,'one-shot-reader')
+
+# Before/after compaction, separated from retrieval/agent tool scope.
+f,a=base(2.05)
+label(a,1,96,'Separate researcher conversation',10,BLUE,True)
+label(a,1,72,'Messages',9,INK,True)
+for x in range(21,47,5):
+ a.add_patch(Rectangle((x,61),3.5,20,facecolor='#cad7e0',edgecolor='white'))
+arrow(a,49,71,65,71);t(a,57,88,'160k tokens',8)
+card(a,67,55,33,30,'Summary + recent messages','retain the latest 16')
+label(a,1,25,'Tool results',9,INK,True)
+for x in range(21,47,5):
+ a.add_patch(Rectangle((x,15),3.5,20,facecolor='#ccdcd3',edgecolor='white'))
+arrow(a,49,25,65,25);t(a,57,42,'100k tokens',8)
+card(a,67,9,33,30,'Recent tool results','retain the latest 4')
+save(f,'context-compaction')
+
+# Additional evidence after the pooled median, not counterfactual accuracy.
+late=json.loads((D/'evidence/late-cited-evidence.json').read_text())
+c=late['counts'];total=c['above_median']
+f,a=base(1.55)
+label(a,0,94,'Did later searches find sources cited in the final answer?',10,BLUE,True)
+items=[('late_cited_source','Yes: new cited source','#367c80'),('all_cited_sources_early','All cited sources found by 14','#adbcc7'),('no_citations','No final citations','#d5c6b1')]
+x=0
+for key,title,color in items:
+ width=100*c[key]/total
+ a.add_patch(Rectangle((x,42),width,33,facecolor=color,edgecolor='white',lw=1))
+ a.text(x+width/2,58,f'{c[key]} ({100*c[key]/total:.0f}%)',ha='center',va='center',fontsize=10,weight='bold',color='white' if key=='late_cited_source' else INK)
+ x+=width
+for x,(key,title,color) in zip([0,32,76],items):
+ a.add_patch(Rectangle((x,14),2,9,facecolor=color,edgecolor='none'))
+ label(a,x+3,18,title,7.8)
+label(a,0,3,'366 runs continued beyond the median of 14 searches; final citations checked against traces.',8,GRAY)
+save(f,'late-evidence')
 
 # Recorded actions; clue card is an author-written paraphrase of the full question.
 f,a=base(6.15)

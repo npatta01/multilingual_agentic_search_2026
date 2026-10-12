@@ -190,3 +190,43 @@ labels their maxima A/B, and states each read count and unresolved outcome.
 The accompanying paragraph summarizes the requested entities and missing links
 without publishing raw query text, source documents, or trace IDs.
 Rebuilt PDFs remain 8/9 pages. Evidence checks and rendered-page inspection pass.
+
+## October 12: simplified method narrative and post-median evidence
+
+All 22 annotations addressed. Plain team/track titles, explicit team NP identity,
+mean and maximum search counts in abstract. Removed baseline-gain rhetoric,
+training aside, elapsed-time prose, redundant provenance caveat, capacity/retry
+paragraphs, shared-attempt and reproducibility sections, and detailed AI-tool
+attribution from the manuscript. Internal evidence remains in these records.
+
+Methods now interleave seven compact figures: retrieval, one-shot reader with
+fallback, agent/tool scope, context compaction, awards trace, language effort,
+and late cited evidence. No changes to official scores or frozen submissions.
+The read-or-dismiss rule remains visible within researcher tool scope.
+
+`analyze_late_evidence.py` checks all 750 selected Multilingual trajectories.
+Of 366 exceeding median 14 successful search calls, 73 first retrieve at least
+one final-cited source after 14; 214 already have all final-cited sources by 14;
+79 end without citations. Every cited ID was located in search results. This
+is additional cited evidence, not an accuracy gain or an early-stop experiment.
+The new count check agrees with the all-language distribution.
+
+Retry clarification (read-only advisor source/trace audit): the client schedule
+is three retries after the initial HTTP request, with waits 5/10/20 seconds.
+The runner does not override it. Capacity admission failures are retryable
+HTTP 429. The 19 distinct failing first logical searches are not 19 isolated
+HTTP attempts. Afterward, 17 succeeded on the next logical search and 2 had
+one further logical capacity failure. First successful calls repeat the
+original question in 5 runs and reformulate it in 14. Successful-call telemetry
+shows multiple HTTP attempts in 17/19, confirming active adapter retrying.
+Failed calls do not retain each HTTP attempt, so the exact failed-attempt count
+is unknown. Historical traces identify runtime c9478f; serving image digest
+is absent from the full-run manifest. See integrations/browsecomp_plus.py
+(retry schedule and loop), deep_research/tools.py (logical error/first-query
+state), serving/app.py (capacity error), and run_browsecomp_deep_agent.py
+(adapter construction). No code or experiment behavior was changed.
+
+Evidence verifier passes; final PDFs remain 8/9 pages, with no unresolved
+references or new body overflow. All pages inspected, including new figures.
+Multilingual extracted text is about 2,942 words (including figure labels and
+references), reduced from the preceding draft despite added analysis.

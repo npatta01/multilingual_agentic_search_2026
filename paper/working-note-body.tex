@@ -36,7 +36,7 @@ the untouched source-language question, searches the fixed English
 BrowseComp-Plus corpus, and returns an English answer. The one-shot system
 retrieves once, reranks, reads 50 passages, and answers. The Deep Agents system
 uses a lead researcher, focused researchers, isolated document readers, and a
-finalizer to search again when evidence is missing. No task-specific training was used. The agentic submission achieved \TrackEM{}\% EM and \TrackRecall{}\% recall, compared with \TrackBaselineEM{}\% EM for the single-pass baseline. It used about 20 searches per question. Models, retrieval settings, and reading context also changed, so these results compare complete systems rather than isolate repeated search.
+finalizer to search again when evidence is missing. The agentic submission achieved \TrackEM{}\% EM and \TrackRecall{}\% recall, compared with \TrackBaselineEM{}\% EM for the single-pass baseline. It averaged \TrackMeanSearch{} searches per question, with a maximum of \TrackMaxSearch{}. Models, retrieval settings, and reading context also changed, so these results compare complete systems rather than isolate repeated search.
 \end{abstract}
 
 \begin{keywords}
@@ -48,13 +48,12 @@ cross-lingual retrieval \sep agentic search \sep question answering \sep evidenc
 \section{Introduction}
 MAST asks systems to answer questions in multiple languages from a fixed English
 corpus~\cite{mast2026}, building on BrowseComp~\cite{wei2025browsecomp} and
-BrowseComp-Plus~\cite{chen2026browsecomp}. Both systems start with the original
-source-language question and return an English answer. One-shot answers from
-one retrieved passage packet. Deep Agents uses intermediate findings to direct
-further searches and full-document reads.
+BrowseComp-Plus~\cite{chen2026browsecomp}. We participated as \textbf{team NP},
+with a one-shot reference system and an agentic system. The one-shot system
+answers from a single set of retrieved passages. The agentic system uses
+intermediate findings to guide further searches and document reads. Each starts
+with the original source-language question and returns an English answer.
 
-We use pretrained models and the released English corpus, with no task-specific
-training or fitting on test answers.
 \TrackRunExplanation{} The companion note uses the same approach for the other
 track, with track-specific results and embedding evaluation.
 
@@ -67,96 +66,79 @@ covers \TrackRows{} questions in \TrackLanguages{} languages.
 
 \TrackResultTable
 
-Our agentic submission ranks \TrackRank{} among 20 full-coverage submissions and
-exceeds the one-shot baseline by \TrackGain{} percentage points in EM. This is a
-complete-system comparison: retrieval settings, models, reading units and
-context policies also changed. The gain therefore cannot be assigned to repeated
-search alone. The track covers \TrackTierSummary; the release provides no
-per-language or tier scores. Execution statistics appear in Appendix~\ref{sec:audit}.
+The one-shot run is a simple reference, not a controlled comparison of agentic
+search alone: models, retrieval settings, and reading context also differ.
+The track covers \TrackTierSummary. The released scores do not include a
+per-language breakdown.
 
 \section{How the systems work}
 
-The corpus is prepared offline. Documents become 2,048-token passages with 256-token overlap. The baseline index contains 100,195 documents and 488,083 passages. Each system uses its own built index. The agentic service adds BM25 retrieval; the Indic variant re-embeds the passages with its alternative embedding model. We compare these complete retrieval configurations, rather than assuming they use identical index files.
-
-
-
-Figure~\ref{fig:lanes} shows how passages become evidence for each system. The base one-shot and agentic systems use dense vectors
-from Qwen3-Embedding-8B~\cite{qwen3embcard} and passage scores from
+We split the English corpus into overlapping passages and index them before
+answering questions (Figure~\ref{fig:lanes}). The base embedding model is
+Qwen3-Embedding-8B~\cite{qwen3embcard}; both approaches rerank passages with
 Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
-The Indic one-shot variant replaces the embedding model. The base one-shot
-path uses dense retrieval alone; the agentic tool combines dense and BM25
-candidates. For one-shot retrieval, documents are ranked by their best dense passage. We
-keep up to eight passages per retrieved document and rerank the best 500
-passages to select the final 50. The one-shot path returns passages; the agentic tool returns document
-snippets that guide subsequent full-document reads.
+The Indic variant replaces the embedding model.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\linewidth]{retrieval-lanes.pdf}
-\caption{Single-pass retrieval (top) searches once with fixed depths and hands 50 passages to the
-reader. Agentic retrieval (bottom) merges dense and BM25 results, reranks the union, groups
-passages by document, and returns snippets to the researcher. Further searches depend on the remaining evidence gap.}
+\caption{From corpus to retrieved evidence. The one-shot path uses dense retrieval;
+the agentic tool adds BM25 keyword retrieval. Each system has its own index.
+One-shot documents are ranked by their best passage; up to eight passages per
+document enter the pool, and the best 500 are reranked to 50.}
 \label{fig:lanes}
 \end{figure}
 
 \subsection{One-shot: read the packet, answer}
 
-The Luna reader extracts facts and source spans from the fixed top-50 packet,
-and records clues left unresolved. The answer stage receives those facts, or
-the raw packet if extraction fails, and cites only supplied passages mapped
-back to organizer document IDs. Each stage permits one malformed-output repair.
-There is no translation, web search or second query.
+The Luna reader turns the 50 passages into facts, source spans, and unresolved
+clues. The answer stage uses this evidence to answer and cite the supplied
+sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing clues.
 
-The reader also records which clues the passage packet leaves unanswered. The
-one-shot system still answers from that packet; it cannot search for the missing
-evidence. This is the main motivation for the agentic approach.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{one-shot-reader.pdf}
+\caption{The one-shot reader and answer stages. If fact extraction fails, the answer
+stage receives the original passage packet. Each stage permits one output repair.}
+\label{fig:one-shot-reader}
+\end{figure}
 
 \TrackIndicNote
 
-\FloatBarrier
+\clearpage
 \subsection{Deep Agents: research in waves}
 
-We use LangChain Deep Agents on LangGraph~\cite{deepagents} for the lead,
-isolated assignments, filesystem state, and conversation summarization.
-Our code supplies retrieval, document reading, budgets, and finalization.
-
-The lead keeps a research brief and assigns narrow evidence needs to up to two
-researchers at a time. Researchers search, then read a promising document or
-dismiss the results before searching again. Only the isolated reader sees full
-documents. It extracts excerpts; the host checks their source locations before a second
-model stage produces findings. Matching a source location does not prove that the excerpt supports
-the claim.
-
-Researchers return findings, document IDs, and gaps. The lead then assigns more
-research or sends its evidence to a tool-free finalizer (Figure~\ref{fig:deep-agents}).
-Appendix~\ref{sec:audit} gives model identities and run ceilings.
+We use LangChain Deep Agents on LangGraph~\cite{deepagents} to coordinate
+focused research assignments. Figure~\ref{fig:deep-agents} shows what each role
+can access. The lead keeps a research brief, assigns up to two researchers at a
+time, and passes their findings to the finalizer.
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{agents-tools-context.pdf}
-\caption{Agents, tools, and context boundaries. LangChain Deep Agents manages the lead and isolated assignments. The researcher uses LangChain's agent loop and context middleware. Only the reader receives raw documents. Compaction changes conversation context; it does not perform retrieval or verify evidence.}
+\caption{Tool scope and evidence flow. Researchers receive snippets and use three
+retrieval tools. Full documents stay inside the isolated reader, which extracts
+source spans and returns findings. The finalizer has no tools.}
 \label{fig:deep-agents}
 \end{figure}
 
-\subsection{Original query first, then focused searches}
-The first search uses the original question exactly as submitted, in its original
-language. Researchers can then write focused follow-up queries in any language.
-This first search belongs to the agentic run; we do not run the one-shot system
-before it. Every search uses the same hybrid retrieval tool.
+\paragraph{Original question, then follow-up searches.}
+The agent's first search uses the original question in its original language.
+Later searches use focused queries written by the researchers, in any language.
 
-In 19 distinct runs, the first search attempt was rejected because the retrieval
-worker was at capacity. Three runs were used in both tracks, so 22 submitted
-answers were affected. These were capacity errors, not empty search results.
-The agent could continue with a follow-up query (Appendix~\ref{sec:audit}).
+\subsection{Keeping useful context}
+The lead's research brief keeps findings, source IDs, and remaining gaps.
+Each researcher has a separate conversation; older messages and tool results
+are shortened as shown in Figure~\ref{fig:compaction}.
 
-\subsection{What compaction keeps}
-The lead's \path{/research/brief.md} retains findings, document IDs, attempted
-paths and unresolved needs. Researchers have separate conversations. Figure~\ref{fig:deep-agents}
-shows where those conversations sit. At 160,000 tokens, researcher history is
-summarized while retaining the 16 most recent messages. Older tool results are
-cleared at 100,000 tokens, keeping four recent results. The lead uses Deep
-Agents' own context management. These operations change available context,
-not retrieved evidence or its validity.
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{context-compaction.pdf}
+\caption{Researcher context management. Summarization keeps a summary and recent
+messages; tool-result clearing removes older outputs. The lead maintains its
+own brief and uses Deep Agents' context management.}
+\label{fig:compaction}
+\end{figure}
 
 \TrackIndicEvaluation
 
@@ -181,8 +163,7 @@ ideal path.
 
 \paragraph{Why another search helped here.}
 The third assignment reused a director clue from the first partial report.
-That narrowed the search enough to expose a matching slate. The run took about
-29 minutes; this does not establish that all 20 searches were necessary.
+That narrowed the search enough to expose a matching slate.
 One writer--director overlap remained unchecked, and a reader extraction blurred
 winner versus nominees. The final category/year agrees with the Academy record,
 but no organizer per-case judgment is available.
@@ -221,18 +202,18 @@ Swahili & 52 & 8 & 5 & Never & No & Unresolved\\
 \end{tabular}
 \end{table}
 
-The Welsh and Swahili runs began by investigating the building clue, whereas the English run's first assignment targeted the business relationship. Both lower-resource runs explored a different business candidate but failed to link it to the requested address. Welsh eventually retrieved an English-cited source but did not select it for reading. Swahili never retrieved that source. This separates two observable failure points: finding useful material and choosing to read it. It does not establish whether translation, retrieval ranking, or stochastic planning caused the divergence.
+The English run followed the father--son business clue and found a source it
+later cited. Welsh and Swahili instead pursued the building clue and a different
+business candidate. Welsh eventually retrieved the English-cited source but did
+not open it. Swahili never retrieved it. The difference here is between
+finding a source and choosing to read it.
 
 The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Neither produced a street name. The finalizer also assigns an internal label indicating whether it considers its answer supported by the evidence. It labeled both unresolved answers \texttt{supported}, illustrating why this self-assessment cannot substitute for an external correctness judgment.
 
 \subsection{How many searches do runs use?}
-A search count is the number of successful responses from the retrieval tool,
-including responses served from its cache;
-it excludes capacity errors and calls blocked by the read-or-dismiss rule.
-The Welsh address run made 90 successful searches with 90 distinct query
-strings and no search-failure events. It also made 21 document reads: most
-search results were dismissed rather than opened. This is a long run, not a
-typical Welsh question.
+Figure~\ref{fig:language-effort} shows how many searches each submitted run used.
+The Welsh address example used 90 searches but only 21 document reads; most
+results were dismissed. It was a long run, not a typical Welsh question.
 
 \TrackEffortSummary
 
@@ -255,6 +236,27 @@ in 25/50 cases and Swahili in 26/50; median paired differences are 0.5 and one
 search. The address example is not a general increase in effort for those
 languages. Similar effort does not establish similar accuracy.
 
+\subsection{Did searches beyond the median add evidence?}
+Across the 750 Multilingual runs, the median is 14 searches. Of the 366 runs
+that continued beyond 14, 73 first retrieved at least one source cited in their
+final answer after that point (Figure~\ref{fig:late-evidence}). The awards example
+shows this concretely: its final ceremony source first appeared at search 17.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{late-evidence.pdf}
+\caption{When final cited sources first appeared, for the 366 Multilingual runs
+with more than 14 searches. ``New'' means absent from the first 14 search results.
+The counts describe cited evidence, not answer correctness.}
+\label{fig:late-evidence}
+\end{figure}
+\FloatBarrier
+
+For 214 runs, all final cited sources had appeared by search 14; 79 ended with
+no citations. Later searches therefore added cited sources in 20\% of these
+longer runs. We did not evaluate answers stopped at search 14, so this does not
+show how much those extra searches changed accuracy.
+
 \section{Limitations}
 
 The finalizer's own evidence-support labels are not correctness judgments. The paired cases were selected for inspection and illustrate mechanisms, not prevalence. No organizer case-level correctness judgments were available for these comparisons. Provider aliases lack immutable revisions; traces support audit,
@@ -271,8 +273,7 @@ useful evidence transition and unresolved answers despite long searches.\TrackCo
 \appendix
 \section{Pinned identities}
 
-Selected data and model identities (shortened checkpoint hashes). The full experiment manifest retains complete hashes, prompts, and runtime revisions; it does not bind every serving worker to an immutable corpus/image digest. Provider aliases expose no
-immutable served revision behind them.
+Model and dataset identifiers used in the experiments.
 
 \begin{table}[ht]
 \caption{Pinned data, model, and code identities.}
@@ -315,47 +316,8 @@ and readers use Luna (medium). Long documents use 48,000-token windows with
 2,048-token overlap. Per-case ceilings are 10 assignments, 120 searches,
 200 reads and 600 model calls.
 
-Selected agentic runs had median elapsed times of 513\,s (Multilingual) and
-603\,s (Indic), with roughly nine document reads per case. Provider-reported
-mean model costs were \$0.274 and \$0.267 respectively; these are selected-run
-estimates, not invoices or totals including failed attempts.
-
-\paragraph{First-query audit.}
-All 750 Multilingual and 450 Indic runs attempted the original question first.
-To enforce this rule, the host replaced a researcher-proposed first query with
-the original input in 479 Multilingual and 280 Indic cases. Later searches
-could use the researchers' own queries.
-
-Three Multilingual and 19 Indic submission rows record a first-search \texttt{ADMISSION\_FULL} error. The three Multilingual rows reuse runs also
-present in Indic, so these are 19 distinct failed attempts.
-The retrieval service uses this error when a worker cannot admit another search
-within its capacity-wait limit (HTTP 429). No search result was returned for
-those calls; this is different from searching successfully and finding no
-matching documents. Because the original question had already been attempted,
-a follow-up query could become the first successful search.
-
-\paragraph{Shared questions and repeated attempts.}
-\label{sec:two-runs}
-The tracks overlap on 150 Bengali, Hindi, and Tamil question-language pairs.
-For 96 of these, we used the same recorded run in both submissions. Thus the
-1,200 submitted answers come from 1,104 distinct runs, not 1,200 independent
-executions. Where several attempts existed, the export process preferred valid,
-non-fallback answers that the model labeled supported. It did not use official
-correctness judgments. These are submission-selected runs, so their comparison
-does not measure what would happen in a fresh rerun.
-
-\paragraph{Reproducibility.}
-
-Retrieval uses exact dot products of unit-normalized vectors. The manifest
-records prompt hashes and runtime revisions; immutable provider and per-worker
-image/corpus identities remain incomplete. Raw inputs and traces stay private,
-except for the author-selected English query reproduced here.
-
 \begin{aideclaration}
-OpenCode (GPT-5.6 Sol) and OpenAI Codex assisted drafting, evidence checks,
-figures and LaTeX revision. GPT-6 Sol, GPT-6 Astra and Gemini 3.8 Flash supplied
-editorial feedback. Final author review remains pending. Evaluated systems
-used Luna models as described.
+OpenAI Codex assisted with drafting, evidence checks, figures, and LaTeX revision.
 \end{aideclaration}
 
 \bibliography{references}

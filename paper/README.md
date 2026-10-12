@@ -14,7 +14,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the four figures in each note (five assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is eight pages; the Indic PDF is nine pages, including its embedding evaluation.
+`draw_figures.py` rebuilds the seven figures in each note (eight assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is eight pages; the Indic PDF is nine pages, including its embedding evaluation.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.
@@ -88,3 +88,11 @@ and execution settings are retained in the appendix.
 and Bengali maxima against private traces and frozen submitted answers. It emits
 only counts and unresolved-outcome flags to `evidence/effort-outliers.json`;
 Figure 4 uses those inputs for its A/B highlights.
+
+`python paper/analyze_late_evidence.py` measures when final cited sources first
+appear for selected Multilingual runs above the 14-search median. The output
+`evidence/late-cited-evidence.json` contains aggregate counts only. This analysis
+does not score intermediate answers or estimate an early-stopping accuracy gain.
+The methods now interleave retrieval, one-shot reader/fallback, tool scope, and
+context-compaction figures. Internal retry/counting details remain in the
+validation records, not the manuscript.
