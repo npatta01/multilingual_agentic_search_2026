@@ -252,3 +252,23 @@ or experiment was changed. The Codex declaration now includes code generation.
 
 Both manuscripts compile and the evidence verifier passes (8/9 pages).
 Rendered method and appendix pages checked for legibility and clipping.
+
+## October 12: compact style alternatives
+
+Compared editorial strips, a route map, and a monochrome schematic using the
+same retrieval stages and settings. Selected the editorial strips: pale bands
+and color identify index preparation, one-shot retrieval, and repeated agent
+retrieval; labels also identify every lane without relying on color.
+
+Four method figure canvases total 5.29 inches in height, down from 8.35
+(36.6% reduction), at the same 7.2-inch width. Individual heights are retrieval
+2.05, role scope 1.85, one-shot reader 0.56, and compaction 0.83 inches.
+Reduced the recorded case from 6.15 to 4.5 inches without deleting trace rows
+or clues. Tool scope, source isolation, read-or-dismiss behavior, retained
+context thresholds, fallback frequency, and all retrieval limits remain stated.
+
+Removed forced breaks between methods and between the recorded cases; float
+barriers keep scope and compaction beside their explanations. Final builds are
+8 pages for each track (Indic previously 9). Evidence checks and source diff
+checks pass. All rendered pages inspected via contact sheets; changed method
+and recorded-case pages inspected individually for overlap and clipping.

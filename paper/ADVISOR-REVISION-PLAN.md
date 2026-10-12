@@ -131,3 +131,18 @@ Read-only advisor follow-up verified retry layers and reviewed the new evidence
 claim. The chart explicitly says “cited” rather than “used” to avoid claiming
 that a citation changed or correctly supported the answer. No controlled
 early-stop accuracy evaluation was run.
+
+## Compact visual styles — October 12
+
+Objective: retain explanatory visuals while giving them more character and
+using less page space.
+
+- [x] Render three comparable styles from the same method settings.
+- [x] Apply editorial retrieval strips, a role map, and inline context strips.
+- [x] Preserve labels, tool boundaries, thresholds, and measured evidence.
+- [x] Compact the recorded trace and remove unnecessary forced page breaks.
+- [x] Rebuild both PDFs; verify evidence and inspect rendered pages.
+
+The methods use 36.6% less figure height; both notes are now eight pages.
+The style comparison is local and reproducible through `draw_figures.py`.
+Next action: author visual review of the compact treatment and alternatives.

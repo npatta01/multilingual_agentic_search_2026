@@ -106,7 +106,6 @@ cases across tracks (28.1\%).}
 
 \TrackIndicNote
 
-\clearpage
 \subsection{Deep Agents: research in waves}
 
 We use LangChain Deep Agents on LangGraph~\cite{deepagents} to coordinate
@@ -118,10 +117,12 @@ time, and passes their findings to the finalizer.
 \centering
 \includegraphics[width=\linewidth]{agents-tools-context.pdf}
 \caption{Tool scope and evidence flow. Researchers receive snippets and use three
-retrieval tools. Full documents stay inside the isolated reader, which extracts
+retrieval tools, reading or dismissing results before searching again. Full
+documents stay inside the isolated reader, which extracts
 source spans and returns findings. The finalizer has no tools.}
 \label{fig:deep-agents}
 \end{figure}
+\FloatBarrier
 
 \paragraph{Original question, then follow-up searches.}
 The agent's first search uses the original question in its original language.
@@ -140,10 +141,10 @@ messages; tool-result clearing removes older outputs. The lead maintains its
 own brief and uses Deep Agents' context management.}
 \label{fig:compaction}
 \end{figure}
+\FloatBarrier
 
 \TrackIndicEvaluation
 
-\clearpage
 \section{What happens between the question and answer}
 
 \subsection{Twenty searches: two partial reports, then a matching slate}
@@ -169,7 +170,6 @@ One writer--director overlap remained unchecked, and a reader extraction blurred
 winner versus nominees. The final category/year agrees with the Academy record,
 but no organizer per-case judgment is available.
 
-\clearpage
 \subsection{A separate address query across three languages}
 \noindent\textbf{Query (original English version).}
 \begin{quote}\small

@@ -96,3 +96,8 @@ does not score intermediate answers or estimate an early-stopping accuracy gain.
 The methods now interleave retrieval, one-shot reader, tool scope, and
 context-compaction figures. Internal retry/counting details remain in the
 validation records, not the manuscript.
+
+The compact method style uses editorial strips for retrieval, a labeled role
+map, and short evidence/history strips. `figures/method-style-comparison.png`
+shows the selected treatment beside route-map and monochrome alternatives;
+`draw_figures.py` rebuilds this local comparison with the final figures.

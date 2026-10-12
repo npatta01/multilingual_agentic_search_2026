@@ -25,87 +25,96 @@ def card(a,x,y,w,h,title,detail='',color=BLUE):
 def label(a,x,y,s,size=9,color=INK,bold=False):
  a.text(x,y,s,ha='left',va='center',fontsize=size,color=color,weight='bold' if bold else 'normal')
 
-# Use document, passage, vector and ranked-list marks rather than process boxes.
-def page(a,x,y,w=9,h=13,color=BLUE):
- a.add_patch(Rectangle((x,y),w,h,facecolor='white',edgecolor=color,lw=.8))
- for frac in [.25,.5,.75]:a.plot([x+1.2,x+w-1.2],[y+h*frac]*2,color=color,lw=.7)
-def stack(a,x,y):
- for offset in [3,1.5,0]:page(a,x+offset,y+offset)
-def ranked(a,x,y,color=BLUE):
- for i,width in enumerate([13,10,8,5]):
-  a.plot([x,x+width],[y-3*i]*2,color=color,lw=2.5,solid_capstyle='round')
-def passage_marks(a,x,y):
- for i in range(3):
-  a.add_patch(Rectangle((x+i*1.5,y-i*4),14,3,facecolor='#dce6ed',edgecolor='none'))
-  a.add_patch(Rectangle((x+i*1.5,y-i*4),3,3,facecolor=BLUE,edgecolor='none'))
-f,a=base(3.3)
-label(a,0,97,'Prepare searchable passages',10,BLUE,True)
-stack(a,5,75)
-passage_marks(a,29,86)
-for row in range(4):
- for col in range(8):
-  a.add_patch(Rectangle((56+col*1.8,76+row*2.5),1.4,1.8,facecolor=['#dce6ed','#82a7bd',BLUE][(row+col*2)%3],edgecolor='none'))
-for y in [77,81,85]:
- a.scatter([84],[y],s=10,color=BLUE);a.plot([87,98],[y,y],color='#82a7bd',lw=2)
-for x,u in [(19,27),(46,53),(72,80)]:arrow(a,x,82,u,82)
-for x,s in [(10,'English documents'),(36,'Overlapping passages'),(63,'Qwen embeddings'),(91,'Dense index')]:t(a,x,68,s,8.5,True)
-t(a,36,61,'2,048 tokens · overlap 256',8)
-t(a,86,61,'Built per system',8)
-a.plot([0,100],[56,56],color='#ccd4da',lw=.7)
-label(a,0,51,'One-shot · retrieve once',10,BLUE,True)
-t(a,9,39,'Original\nquestion',9,True);ranked(a,28,43);ranked(a,55,43);stack(a,86,31)
-for x,u in [(17,25),(43,52),(70,82)]:arrow(a,x,38,u,38)
-t(a,34,26,'Dense: 500 docs',8.5);t(a,63,26,'Rerank passages',8.5);t(a,91,26,'50 passages',8.5)
-a.plot([0,100],[21,21],color='#ccd4da',lw=.7)
-label(a,0,16,'Agentic · retrieve as needed',10,BLUE,True)
-t(a,9,3,'Search\nquery',9,True)
-ranked(a,27,7);ranked(a,35,7,'#468478');ranked(a,56,7)
-for x,u in [(17,25),(49,53),(70,82)]:arrow(a,x,2,u,2)
-for y in [-4,1,6]:
- a.scatter([84],[y],s=12,color='#468478');a.plot([87,99],[y+1,y+1],color=BLUE,lw=1.6);a.plot([87,94],[y-1,y-1],color='#a6b9c7',lw=1.2)
-t(a,37,-10,'128 dense + ≤32 BM25',8);t(a,63,-10,'Merge + rerank',8.5);t(a,91,-10,'≤10 docs · ≤3 snippets',8)
-a.set_ylim(-15,100)
+# Compact visual grammar: lane color identifies purpose; marks show artifacts.
+TEAL='#247e78'; GOLD='#a66520'; PURPLE='#73518c'
+LANES=[
+ ('INDEX','prepare once',BLUE,[('English documents','Corpus'),('Overlapping passages','2,048 tokens · overlap 256'),('Qwen embeddings','Separate dense index')]),
+ ('ONE-SHOT','retrieve once',TEAL,[('Original question','Native language'),('Dense retrieval','500 documents'),('Rerank passages','Keep the best 50')]),
+ ('AGENTIC','repeat as needed',GOLD,[('Search query','Original, then focused'),('Hybrid retrieval','128 dense + ≤32 BM25'),('Merge + rerank','≤10 docs · ≤3 snippets each')])]
+
+def retrieval_panel(a,style='editorial',offset=0,scale=1):
+ def yy(y):return offset+scale*y
+ for row,(name,subtitle,color,stages) in enumerate(LANES):
+  center=83-row*32
+  if style=='mono':color=INK
+  if style=='editorial':
+   a.add_patch(Rectangle((0,yy(center-15)),100,scale*30,facecolor=['#eff4f8','#eef6f4','#faf3e9'][row],edgecolor='none'))
+   a.add_patch(Rectangle((0,yy(center-15)),.65,scale*30,facecolor=color,edgecolor='none'))
+  else:a.plot([0,100],[yy(center-16)]*2,color='#d3d8dc',lw=.6)
+  label(a,2,yy(center+5),name,9,color,True)
+  label(a,2,yy(center-7),subtitle,7.8,GRAY)
+  if style=='route':a.plot([28,86],[yy(center+7)]*2,color=color,lw=2)
+  for col,(title,detail) in enumerate(stages):
+   x=[30,56,85][col]
+   if style=='route':
+    a.scatter([x],[yy(center+7)],s=60,facecolor='white',edgecolor=color,lw=1.5,zorder=3)
+   else:
+    # Sheets, passage strips, and ranked lists, each at the same small scale.
+    if col==0 and row>0:
+     t(a,x,yy(center+9),'?',10,True)
+    elif row==0 and col==0:
+     for dx in [1.3,0]:
+      a.add_patch(Rectangle((x-3+dx,yy(center+5)),5.5,scale*9,facecolor='white',edgecolor=color,lw=.7))
+      for dy in [7,10]:a.plot([x-2+dx,x+1.5+dx],[yy(center+dy)]*2,color=color,lw=.6)
+    elif row==0 and col==2:
+     for r in range(3):
+      for c in range(5):a.add_patch(Rectangle((x-3+c*1.4,yy(center+4+r*3)),1,scale*2,facecolor=color if (r+c)%2 else '#aec0cc',edgecolor='none'))
+    elif row==0 and col==1:
+     for dy,dx in [(6,0),(10,1)]:a.plot([x-4+dx,x+3+dx],[yy(center+dy)]*2,color=color,lw=2)
+    else:
+     for dy,w in [(5,3),(9,5),(13,7)]:a.plot([x-3,x-3+w],[yy(center+dy)]*2,color=color,lw=1.8)
+    if col<2:arrow(a,x+9,yy(center+8),[30,56,85][col+1]-11,yy(center+8))
+   t(a,x,yy(center-3),title,8.6,True)
+   t(a,x,yy(center-13),detail,8.2)
+
+f,a=base(2.05)
+retrieval_panel(a)
 save(f,'retrieval-lanes')
 
-# Role scopes: tool names stay inside the researcher boundary.
-f,a=base(2.45)
-label(a,1,95,'Who can do what?',11,BLUE,True)
-card(a,0,48,27,41,'Lead agent','sees question + brief\nassigns research tasks\nupdates findings and gaps')
-a.add_patch(FancyBboxPatch((39,48),61,41,boxstyle='round,pad=0,rounding_size=1',facecolor='#eef4f8',edgecolor=BLUE,lw=.8))
-t(a,69.5,83,'Researcher · sees snippets and findings',9,True)
-t(a,69.5,71,'search(query) → ranked snippets',9)
-t(a,69.5,62,'read_document(id, question)   |   dismiss_search_results(reason)',8)
-t(a,69.5,52,'Read or dismiss results before the next search',7.5)
-arrow(a,27,80,39,80);t(a,33,85,'task',8)
-arrow(a,39,55,27,55);t(a,33,43,'report',8)
-card(a,0,1,27,28,'Finalizer','sees evidence brief\nno tools → English answer')
-arrow(a,13.5,48,13.5,29)
-card(a,39,1,61,28,'Isolated reader · full document stays here','extract excerpts → check source locations → write findings')
-arrow(a,50,48,50,29);t(a,65,40,'document ID + focused question',8)
-arrow(a,92,29,92,48);t(a,85,35,'findings',7.5)
+# A local comparison sheet makes the visual alternatives inspectable.
+f,a=base(7.1)
+for style,offset,title in [('editorial',66,'A  Editorial strips  ·  selected'),('route',33,'B  Route map'),('mono',0,'C  Monochrome schematic')]:
+ label(a,0,offset+32,title,11,INK,True)
+ retrieval_panel(a,style,offset,.30)
+f.savefig(D/'figures'/'method-style-comparison.png',dpi=180)
+plt.close(f)
+
+# Role labels and a small reader boundary replace four large cards.
+f,a=base(1.85)
+for x,name,color in [(9,'Lead',BLUE),(45,'Researcher',GOLD),(85,'Isolated reader',PURPLE)]:
+ a.scatter([x],[85],s=85,color=color)
+ t(a,x,70,name,9,True)
+t(a,9,57,'question + brief',7.8)
+t(a,45,57,'snippets + findings',7.8)
+t(a,85,57,'full document',7.8)
+arrow(a,14,85,38,85);t(a,26,94,'assign task',7.5)
+arrow(a,38,48,14,48);t(a,26,40,'report findings',7.5)
+arrow(a,52,85,77,85);t(a,65,94,'ID + question',7.5)
+arrow(a,77,48,52,48);t(a,65,40,'excerpts + findings',7.5)
+# Tool scope is explicit; exact names remain readable at paper width.
+a.add_patch(Rectangle((33,3),67,29,facecolor='#faf3e9',edgecolor='none'))
+label(a,35,23,'Researcher tools',8,GOLD,True)
+label(a,35,10,'search  ·  read_document  ·  dismiss_search_results',8)
+label(a,0,23,'Lead → Finalizer',8,BLUE,True)
+label(a,0,10,'brief → answer; no tools',7.8)
 save(f,'agents-tools-context')
 
-# Main one-shot path; raw-input frequency is reported in the caption.
-f,a=base(1.05)
-card(a,0,16,24,68,'50 passages','retrieved evidence')
-card(a,34,16,28,68,'Luna reader','facts + source spans')
-card(a,74,16,26,68,'Answer stage','answer + citations')
-arrow(a,24,50,34,50);arrow(a,62,50,74,50)
+# One-shot evidence flow is an inline strip rather than a row of cards.
+f,a=base(.56)
+a.plot([0,100],[5,5],color='#d4e5df',lw=2)
+for x,title,detail in [(12,'50 passages','retrieved evidence'),(49,'Luna reader','facts + source spans'),(87,'Answer stage','answer + citations')]:
+ t(a,x,72,title,9,True);t(a,x,30,detail,8)
+arrow(a,25,58,35,58);arrow(a,64,58,73,58)
 save(f,'one-shot-reader')
 
-# Before/after compaction, separated from retrieval/agent tool scope.
-f,a=base(1.55)
-label(a,1,96,'Separate researcher conversation',10,BLUE,True)
-label(a,1,72,'Messages',9,INK,True)
-for x in range(21,47,5):
- a.add_patch(Rectangle((x,61),3.5,20,facecolor='#cad7e0',edgecolor='white'))
-arrow(a,49,71,65,71);t(a,57,88,'160k tokens',8)
-card(a,67,55,33,30,'Summary + recent messages','retain the latest 16')
-label(a,1,25,'Tool results',9,INK,True)
-for x in range(21,47,5):
- a.add_patch(Rectangle((x,15),3.5,20,facecolor='#ccdcd3',edgecolor='white'))
-arrow(a,49,25,65,25);t(a,57,42,'100k tokens',8)
-card(a,67,9,33,30,'Recent tool results','retain the latest 4')
+# Compact history strips preserve thresholds and retained context.
+f,a=base(.83)
+for y,name,trigger,color,out in [(74,'Messages','160k tokens',BLUE,'Summary + latest 16 messages'),(26,'Tool results','100k tokens',TEAL,'Latest 4 tool results')]:
+ label(a,0,y,name,8.5,INK,True)
+ for i in range(10):
+  a.add_patch(Rectangle((17+i*2,y-11),1.4,22,facecolor=color if i>=6 else '#d6dfe5',edgecolor='none'))
+ arrow(a,38,y,57,y);t(a,47.5,y+15,trigger,7.5)
+ label(a,59,y,out,8.5,color,True)
 save(f,'context-compaction')
 
 # Additional evidence after the pooled median, not counterfactual accuracy.
@@ -127,7 +136,7 @@ label(a,0,3,'366 runs continued beyond the median of 14 searches; final citation
 save(f,'late-evidence')
 
 # Recorded actions; clue card is an author-written paraphrase of the full question.
-f,a=base(6.15)
+f,a=base(4.5)
 def left(x,y,s,size=9,color=INK,bold=False):
  a.text(x,y,s,ha='left',va='top',fontsize=size,color=color,weight='bold' if bold else 'normal',linespacing=1.3)
 a.add_patch(FancyBboxPatch((0,75),100,25,boxstyle='round,pad=0,rounding_size=1',facecolor='#edf3f7',edgecolor='none'))
