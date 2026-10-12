@@ -25,27 +25,51 @@ def card(a,x,y,w,h,title,detail='',color=BLUE):
 def label(a,x,y,s,size=9,color=INK,bold=False):
  a.text(x,y,s,ha='left',va='center',fontsize=size,color=color,weight='bold' if bold else 'normal')
 
-# Explicit indexing and runtime data objects, aligned for comparison.
-f,a=base(3.8)
-label(a,1,97,'Offline: build an index for each system',10,BLUE,True)
-card(a,0,73,19,17,'English corpus','documents')
-card(a,25,73,24,17,'Passages','2,048 tokens\n256-token overlap')
-card(a,55,73,23,17,'Qwen embeddings','passage vectors')
-card(a,84,73,16,17,'Dense index','per system')
-for x,u in [(19,25),(49,55),(78,84)]:arrow(a,x,81,u,81)
-label(a,26,66,'Passage text also supplies the agentic BM25 index.',8,GRAY)
-a.plot([0,100],[61,61],color='#ccd4da',lw=.7)
-label(a,1,55,'A  One-shot: one retrieval, then an answer',10,BLUE,True)
-for args in [(0,33,21,16,'Original question','query embedding'),(26,33,22,16,'Dense retrieval','500 documents'),(53,33,21,16,'Rerank passages','top 50'),(79,33,21,16,'Read → answer','fixed packet')]:card(a,*args)
-for x,u in [(21,26),(48,53),(74,79)]:arrow(a,x,41,u,41)
-label(a,1,24,'B  Agentic tool: repeat retrieval when more evidence is needed',10,BLUE,True)
-for args in [(0,2,21,16,'Search query','original, then focused'),(26,2,22,16,'Dense + BM25','128 + ≤32 passages'),(53,2,21,16,'Merge → rerank','remove duplicates'),(79,2,21,16,'Document snippets','≤10 docs; ≤3 each')]:card(a,*args)
-for x,u in [(21,26),(48,53),(74,79)]:arrow(a,x,10,u,10)
+# Use document, passage, vector and ranked-list marks rather than process boxes.
+def page(a,x,y,w=9,h=13,color=BLUE):
+ a.add_patch(Rectangle((x,y),w,h,facecolor='white',edgecolor=color,lw=.8))
+ for frac in [.25,.5,.75]:a.plot([x+1.2,x+w-1.2],[y+h*frac]*2,color=color,lw=.7)
+def stack(a,x,y):
+ for offset in [3,1.5,0]:page(a,x+offset,y+offset)
+def ranked(a,x,y,color=BLUE):
+ for i,width in enumerate([13,10,8,5]):
+  a.plot([x,x+width],[y-3*i]*2,color=color,lw=2.5,solid_capstyle='round')
+def passage_marks(a,x,y):
+ for i in range(3):
+  a.add_patch(Rectangle((x+i*1.5,y-i*4),14,3,facecolor='#dce6ed',edgecolor='none'))
+  a.add_patch(Rectangle((x+i*1.5,y-i*4),3,3,facecolor=BLUE,edgecolor='none'))
+f,a=base(3.3)
+label(a,0,97,'Prepare searchable passages',10,BLUE,True)
+stack(a,5,75)
+passage_marks(a,29,86)
+for row in range(4):
+ for col in range(8):
+  a.add_patch(Rectangle((56+col*1.8,76+row*2.5),1.4,1.8,facecolor=['#dce6ed','#82a7bd',BLUE][(row+col*2)%3],edgecolor='none'))
+for y in [77,81,85]:
+ a.scatter([84],[y],s=10,color=BLUE);a.plot([87,98],[y,y],color='#82a7bd',lw=2)
+for x,u in [(19,27),(46,53),(72,80)]:arrow(a,x,82,u,82)
+for x,s in [(10,'English documents'),(36,'Overlapping passages'),(63,'Qwen embeddings'),(91,'Dense index')]:t(a,x,68,s,8.5,True)
+t(a,36,61,'2,048 tokens · overlap 256',8)
+t(a,86,61,'Built per system',8)
+a.plot([0,100],[56,56],color='#ccd4da',lw=.7)
+label(a,0,51,'One-shot · retrieve once',10,BLUE,True)
+t(a,9,39,'Original\nquestion',9,True);ranked(a,28,43);ranked(a,55,43);stack(a,86,31)
+for x,u in [(17,25),(43,52),(70,82)]:arrow(a,x,38,u,38)
+t(a,34,26,'Dense: 500 docs',8.5);t(a,63,26,'Rerank passages',8.5);t(a,91,26,'50 passages',8.5)
+a.plot([0,100],[21,21],color='#ccd4da',lw=.7)
+label(a,0,16,'Agentic · retrieve as needed',10,BLUE,True)
+t(a,9,3,'Search\nquery',9,True)
+ranked(a,27,7);ranked(a,35,7,'#468478');ranked(a,56,7)
+for x,u in [(17,25),(49,53),(70,82)]:arrow(a,x,2,u,2)
+for y in [-4,1,6]:
+ a.scatter([84],[y],s=12,color='#468478');a.plot([87,99],[y+1,y+1],color=BLUE,lw=1.6);a.plot([87,94],[y-1,y-1],color='#a6b9c7',lw=1.2)
+t(a,37,-10,'128 dense + ≤32 BM25',8);t(a,63,-10,'Merge + rerank',8.5);t(a,91,-10,'≤10 docs · ≤3 snippets',8)
+a.set_ylim(-15,100)
 save(f,'retrieval-lanes')
 
 # Role scopes: tool names stay inside the researcher boundary.
-f,a=base(3.25)
-label(a,1,98,'Who can do what?',11,BLUE,True)
+f,a=base(2.45)
+label(a,1,95,'Who can do what?',11,BLUE,True)
 card(a,0,48,27,41,'Lead agent','sees question + brief\nassigns research tasks\nupdates findings and gaps')
 a.add_patch(FancyBboxPatch((39,48),61,41,boxstyle='round,pad=0,rounding_size=1',facecolor='#eef4f8',edgecolor=BLUE,lw=.8))
 t(a,69.5,83,'Researcher · sees snippets and findings',9,True)
@@ -61,19 +85,16 @@ arrow(a,50,48,50,29);t(a,65,40,'document ID + focused question',8)
 arrow(a,92,29,92,48);t(a,85,35,'findings',7.5)
 save(f,'agents-tools-context')
 
-# Two-stage one-shot reader with the actual fallback shown.
-f,a=base(1.65)
-card(a,0,45,24,42,'50 passages','fixed retrieved packet')
-card(a,34,45,28,42,'Luna reader','facts + source spans\nunresolved clues')
-card(a,74,45,26,42,'Answer stage','English answer\nsource citations')
-arrow(a,24,66,34,66);arrow(a,62,66,74,66)
-a.plot([12,12,87],[45,17,17],color=GRAY,lw=1)
-arrow(a,87,17,87,45)
-t(a,50,7,'If extraction fails: send the original passage packet to the answer stage',8)
+# Main one-shot path; raw-input frequency is reported in the caption.
+f,a=base(1.05)
+card(a,0,16,24,68,'50 passages','retrieved evidence')
+card(a,34,16,28,68,'Luna reader','facts + source spans')
+card(a,74,16,26,68,'Answer stage','answer + citations')
+arrow(a,24,50,34,50);arrow(a,62,50,74,50)
 save(f,'one-shot-reader')
 
 # Before/after compaction, separated from retrieval/agent tool scope.
-f,a=base(2.05)
+f,a=base(1.55)
 label(a,1,96,'Separate researcher conversation',10,BLUE,True)
 label(a,1,72,'Messages',9,INK,True)
 for x in range(21,47,5):

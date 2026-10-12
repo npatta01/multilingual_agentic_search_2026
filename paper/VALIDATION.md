@@ -230,3 +230,25 @@ Evidence verifier passes; final PDFs remain 8/9 pages, with no unresolved
 references or new body overflow. All pages inspected, including new figures.
 Multilingual extracted text is about 2,942 words (including figure labels and
 references), reduced from the preceding draft despite added analysis.
+
+## October 12: six figure and execution-detail annotations
+
+Replaced generic retrieval boxes with document stacks, overlapping passage
+strips, embedding marks, and ranked results. Reduced agent scope figure height
+from 3.25 to 2.45 inches and compaction from 2.05 to 1.55 inches. Removed the
+one-shot fallback branch and retained its measured frequency in the caption.
+
+The baseline manifest and notes record 295 raw-passage answer inputs among
+1,050 unique pooled cases (28.1%): 114 valid reader records without facts plus
+181 invalid records after repair. The historical `raw_fallback_rate` counts
+only the latter; it is not the total raw-input rate.
+
+Reader source (`deep_research/reader.py`, `_all_windows` and `_windows`) uses
+four characters per approximate token: 192,000-character windows with
+8,192-character overlap. The runner leaves `max_windows` unset, so longer
+documents can span multiple windows. The appendix now distinguishes the
+approximate document window from model context capacity. No reader setting
+or experiment was changed. The Codex declaration now includes code generation.
+
+Both manuscripts compile and the evidence verifier passes (8/9 pages).
+Rendered method and appendix pages checked for legibility and clipping.

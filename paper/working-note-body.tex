@@ -98,8 +98,9 @@ sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing c
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{one-shot-reader.pdf}
-\caption{The one-shot reader and answer stages. If fact extraction fails, the answer
-stage receives the original passage packet. Each stage permits one output repair.}
+\caption{The one-shot reader and answer stages. The answer stage used the original
+passages when the reader returned no usable facts: 295 of 1,050 pooled one-shot
+cases across tracks (28.1\%).}
 \label{fig:one-shot-reader}
 \end{figure}
 
@@ -312,12 +313,14 @@ Approach & Queries & Searches & Model calls \\
 \end{tabular}
 \end{table}
 Lead and finalizer use Luna Pro (high reasoning); researchers use Luna (high)
-and readers use Luna (medium). Long documents use 48,000-token windows with
-2,048-token overlap. Per-case ceilings are 10 assignments, 120 searches,
+and readers use Luna (medium). Long documents are read in overlapping windows of approximately 48,000
+tokens each, with approximately 2,048 tokens of overlap. This is a document
+window size, not the model context limit; longer documents use multiple windows. Per-case ceilings are 10 assignments, 120 searches,
 200 reads and 600 model calls.
 
 \begin{aideclaration}
-OpenAI Codex assisted with drafting, evidence checks, figures, and LaTeX revision.
+OpenAI Codex assisted with code generation, drafting, evidence checks, figures,
+and LaTeX revision.
 \end{aideclaration}
 
 \bibliography{references}

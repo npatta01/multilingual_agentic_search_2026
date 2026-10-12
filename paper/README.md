@@ -93,6 +93,6 @@ Figure 4 uses those inputs for its A/B highlights.
 appear for selected Multilingual runs above the 14-search median. The output
 `evidence/late-cited-evidence.json` contains aggregate counts only. This analysis
 does not score intermediate answers or estimate an early-stopping accuracy gain.
-The methods now interleave retrieval, one-shot reader/fallback, tool scope, and
+The methods now interleave retrieval, one-shot reader, tool scope, and
 context-compaction figures. Internal retry/counting details remain in the
 validation records, not the manuscript.
