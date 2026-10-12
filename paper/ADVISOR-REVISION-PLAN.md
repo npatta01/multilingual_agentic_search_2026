@@ -146,3 +146,27 @@ using less page space.
 The methods use 36.6% less figure height; both notes are now eight pages.
 The style comparison is local and reproducible through `draw_figures.py`.
 Next action: author visual review of the compact treatment and alternatives.
+
+## Section 4: search value and multilingual recovery — October 12
+
+Objective: answer what searches after 14/40 contributed and how native-language
+initial retrieval and later query reformulation worked.
+
+- [x] Audit both tracks at thresholds 14 and 40: later calls, new final-cited
+  sources, sources already found, and runs ending without citations.
+- [x] Classify follow-up query language locally; retain uncertain labels.
+- [x] Compare first-result and follow-up discovery of own final citations and
+  matched English-run source anchors, with explicit evidence boundaries.
+- [x] Rewrite Section 4 around these findings and retain concise examples.
+- [x] Remove repetitive opening caveats, explain the reader fallback, and state
+  observed query-language behavior in methods.
+- [x] Rebuild, verify aggregates and rendered pages, and record limitations.
+
+Outcome: both tracks show lower new-source yield past 40; native first
+queries often miss English-cited anchors that follow-ups recover. Methods
+state observed English use without claiming English-only follow-ups. All
+new claims are descriptive; no stopped-answer accuracy benefit is claimed.
+Both notes are nine pages and pass numerical/source/render checks.
+
+Next evidence decision: a scored 14/40-search stopping comparison, with
+provider calls and cost bounded before any new paid evaluation.

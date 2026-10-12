@@ -14,7 +14,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the seven figures in each note (eight assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Multilingual PDF is eight pages; the Indic PDF is nine pages, including its embedding evaluation.
+`draw_figures.py` rebuilds the eight figures in each note (nine PDF assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both PDFs are nine pages; the Indic note includes its embedding evaluation.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.
@@ -87,7 +87,7 @@ and execution settings are retained in the appendix.
 `python paper/audit_effort_outliers.py` verifies the author-highlighted English
 and Bengali maxima against private traces and frozen submitted answers. It emits
 only counts and unresolved-outcome flags to `evidence/effort-outliers.json`;
-Figure 4 uses those inputs for its A/B highlights.
+The language-effort figure uses those inputs for its A/B highlights.
 
 `python paper/analyze_late_evidence.py` measures when final cited sources first
 appear for selected Multilingual runs above the 14-search median. The output
@@ -101,3 +101,21 @@ The compact method style uses editorial strips for retrieval, a labeled role
 map, and short evidence/history strips. `figures/method-style-comparison.png`
 shows the selected treatment beside route-map and monochrome alternatives;
 `draw_figures.py` rebuilds this local comparison with the final figures.
+
+`analyze_search_progress.py` is the current Section 4 audit: both tracks at
+14/40 successful searches, source-discovery recovery against matched English
+citations, and uncertainty-aware follow-up language labels. It emits only
+`evidence/search-progress.json`; private traces and query-label caches stay
+under `artifacts/private/paper-audit`. Rebuilding figures needs only the
+committed aggregate JSON, not those private inputs.
+
+To rerun the private audit locally (Python 3.12+), after restoring and auditing
+selected traces as above:
+
+```bash
+python -m pip install --target tmp/paper-analysis-deps lingua-language-detector==2.2.0
+python paper/analyze_search_progress.py
+```
+
+See `reports/experiments/paper-search-progress-2026-10-12/notes.md` for the
+hypothesis, input identity, method, outcomes, and interpretation limits.

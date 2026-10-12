@@ -1,0 +1,565 @@
+{
+  "input_identity": {
+    "selected_trace_rows": 1200,
+    "sha256_of_sorted_trace_sha256s": "869a2c352dc78787970cc1d5d52c8335b34858e1213f4e51e55b4e3d9c352bc9"
+  },
+  "language_method": {
+    "candidates": [
+      "arabic",
+      "bengali",
+      "welsh",
+      "german",
+      "english",
+      "spanish",
+      "finnish",
+      "french",
+      "hindi",
+      "russian",
+      "swahili",
+      "tamil",
+      "thai",
+      "urdu",
+      "chinese",
+      "gujarati",
+      "punjabi",
+      "telugu"
+    ],
+    "confidence_min": 0.8,
+    "margin_min": 0.2,
+    "package": "lingua-language-detector",
+    "scope": "Automatic whole-query labels; names, fragments, mixed text, and unsupported languages can be ambiguous.",
+    "version": "2.2.0"
+  },
+  "scope": "Selected submitted trajectories, successful search_result and search_cache_hit calls. Final citations are discovery anchors, not correctness or relevance labels. English-run citations in matched analysis are not gold judgments.",
+  "tracks": {
+    "global": {
+      "by_language": {
+        "ar": {
+          "exact_original_followups": 6,
+          "followups": {
+            "ambiguous": 341,
+            "english": 623,
+            "other": 14
+          },
+          "own_final_citation": {
+            "any_in_first_result": 16,
+            "initial_failure": 0,
+            "no_citations": 5,
+            "none_in_first_found_later": 29
+          },
+          "runs": 50
+        },
+        "bn": {
+          "exact_original_followups": 8,
+          "followups": {
+            "ambiguous": 369,
+            "english": 681,
+            "other": 17
+          },
+          "own_final_citation": {
+            "any_in_first_result": 9,
+            "initial_failure": 0,
+            "no_citations": 5,
+            "none_in_first_found_later": 36
+          },
+          "runs": 50
+        },
+        "cy": {
+          "exact_original_followups": 13,
+          "followups": {
+            "ambiguous": 265,
+            "english": 740,
+            "other": 22
+          },
+          "own_final_citation": {
+            "any_in_first_result": 6,
+            "initial_failure": 0,
+            "no_citations": 7,
+            "none_in_first_found_later": 37
+          },
+          "runs": 50
+        },
+        "de": {
+          "exact_original_followups": 11,
+          "followups": {
+            "ambiguous": 214,
+            "english": 623,
+            "other": 26
+          },
+          "own_final_citation": {
+            "any_in_first_result": 18,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 26
+          },
+          "runs": 50
+        },
+        "en": {
+          "exact_original_followups": 4,
+          "followups": {
+            "ambiguous": 309,
+            "english": 591,
+            "other": 10
+          },
+          "own_final_citation": {
+            "any_in_first_result": 27,
+            "initial_failure": 0,
+            "no_citations": 3,
+            "none_in_first_found_later": 20
+          },
+          "runs": 50
+        },
+        "es": {
+          "exact_original_followups": 9,
+          "followups": {
+            "ambiguous": 295,
+            "english": 541,
+            "other": 18
+          },
+          "own_final_citation": {
+            "any_in_first_result": 20,
+            "initial_failure": 0,
+            "no_citations": 5,
+            "none_in_first_found_later": 25
+          },
+          "runs": 50
+        },
+        "fi": {
+          "exact_original_followups": 6,
+          "followups": {
+            "ambiguous": 314,
+            "english": 644,
+            "other": 12
+          },
+          "own_final_citation": {
+            "any_in_first_result": 10,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 34
+          },
+          "runs": 50
+        },
+        "fr": {
+          "exact_original_followups": 5,
+          "followups": {
+            "ambiguous": 240,
+            "english": 634,
+            "other": 28
+          },
+          "own_final_citation": {
+            "any_in_first_result": 18,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 26
+          },
+          "runs": 50
+        },
+        "hi": {
+          "exact_original_followups": 14,
+          "followups": {
+            "ambiguous": 280,
+            "english": 751,
+            "other": 26
+          },
+          "own_final_citation": {
+            "any_in_first_result": 9,
+            "initial_failure": 1,
+            "no_citations": 8,
+            "none_in_first_found_later": 32
+          },
+          "runs": 50
+        },
+        "ru": {
+          "exact_original_followups": 10,
+          "followups": {
+            "ambiguous": 345,
+            "english": 668,
+            "other": 15
+          },
+          "own_final_citation": {
+            "any_in_first_result": 16,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 28
+          },
+          "runs": 50
+        },
+        "sw": {
+          "exact_original_followups": 9,
+          "followups": {
+            "ambiguous": 286,
+            "english": 711,
+            "other": 25
+          },
+          "own_final_citation": {
+            "any_in_first_result": 6,
+            "initial_failure": 0,
+            "no_citations": 7,
+            "none_in_first_found_later": 37
+          },
+          "runs": 50
+        },
+        "ta": {
+          "exact_original_followups": 2,
+          "followups": {
+            "ambiguous": 221,
+            "english": 538,
+            "other": 13
+          },
+          "own_final_citation": {
+            "any_in_first_result": 4,
+            "initial_failure": 2,
+            "no_citations": 3,
+            "none_in_first_found_later": 41
+          },
+          "runs": 50
+        },
+        "th": {
+          "exact_original_followups": 5,
+          "followups": {
+            "ambiguous": 372,
+            "english": 838,
+            "other": 8
+          },
+          "own_final_citation": {
+            "any_in_first_result": 11,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 33
+          },
+          "runs": 50
+        },
+        "ur": {
+          "exact_original_followups": 4,
+          "followups": {
+            "ambiguous": 351,
+            "english": 778,
+            "other": 15
+          },
+          "own_final_citation": {
+            "any_in_first_result": 11,
+            "initial_failure": 0,
+            "no_citations": 5,
+            "none_in_first_found_later": 34
+          },
+          "runs": 50
+        },
+        "zh": {
+          "exact_original_followups": 7,
+          "followups": {
+            "ambiguous": 266,
+            "english": 677,
+            "other": 20
+          },
+          "own_final_citation": {
+            "any_in_first_result": 18,
+            "initial_failure": 0,
+            "no_citations": 7,
+            "none_in_first_found_later": 25
+          },
+          "runs": 50
+        }
+      },
+      "exact_original_followups": 113,
+      "followup_language": {
+        "ambiguous": 4468,
+        "english": 10038,
+        "other": 269
+      },
+      "followup_language_nonenglish_inputs": {
+        "ambiguous": 4159,
+        "english": 9447,
+        "other": 259
+      },
+      "matched_english_sources": {
+        "by_language": {
+          "ar": {
+            "anchor_in_first_result": 14,
+            "anchor_only_in_followups": 33
+          },
+          "bn": {
+            "anchor_in_first_result": 8,
+            "anchor_only_in_followups": 39
+          },
+          "cy": {
+            "anchor_in_first_result": 5,
+            "anchor_only_in_followups": 42
+          },
+          "de": {
+            "anchor_in_first_result": 17,
+            "anchor_never_found": 1,
+            "anchor_only_in_followups": 29
+          },
+          "es": {
+            "anchor_in_first_result": 22,
+            "anchor_only_in_followups": 25
+          },
+          "fi": {
+            "anchor_in_first_result": 11,
+            "anchor_never_found": 2,
+            "anchor_only_in_followups": 34
+          },
+          "fr": {
+            "anchor_in_first_result": 18,
+            "anchor_never_found": 1,
+            "anchor_only_in_followups": 28
+          },
+          "hi": {
+            "anchor_in_first_result": 8,
+            "anchor_never_found": 1,
+            "anchor_only_in_followups": 38
+          },
+          "ru": {
+            "anchor_in_first_result": 15,
+            "anchor_only_in_followups": 32
+          },
+          "sw": {
+            "anchor_in_first_result": 4,
+            "anchor_never_found": 3,
+            "anchor_only_in_followups": 40
+          },
+          "ta": {
+            "anchor_in_first_result": 4,
+            "anchor_never_found": 1,
+            "anchor_only_in_followups": 40
+          },
+          "th": {
+            "anchor_in_first_result": 13,
+            "anchor_only_in_followups": 34
+          },
+          "ur": {
+            "anchor_in_first_result": 9,
+            "anchor_never_found": 1,
+            "anchor_only_in_followups": 37
+          },
+          "zh": {
+            "anchor_in_first_result": 20,
+            "anchor_never_found": 2,
+            "anchor_only_in_followups": 25
+          }
+        },
+        "counts": {
+          "anchor_in_first_result": 168,
+          "anchor_never_found": 12,
+          "anchor_only_in_followups": 476,
+          "english_run_has_no_citations": 42,
+          "followup_anchor_discovery_query_ambiguous": 100,
+          "followup_anchor_discovery_query_english": 371,
+          "followup_anchor_discovery_query_other": 5,
+          "followup_anchor_first_found_after_14": 40,
+          "followup_anchor_first_found_after_40": 5,
+          "followup_anchor_read": 467,
+          "initial_failure_excluded": 2
+        },
+        "english_reference": {
+          "own_anchor_in_first_result": 27,
+          "own_anchor_only_in_followups": 20,
+          "returned_initial_result_sets": 47,
+          "runs_with_citations": 47
+        }
+      },
+      "own_citation_discovery": {
+        "any_in_first_result": 199,
+        "initial_failure": 3,
+        "no_citations": 85,
+        "none_in_first_found_later": 463
+      },
+      "runs": 750,
+      "successful_search_calls": 15522,
+      "thresholds": {
+        "14": {
+          "all_final_cited_sources_already_found": 214,
+          "continued": 366,
+          "extra_search_calls": 7755,
+          "new_final_cited_documents": 198,
+          "new_final_cited_source": 73,
+          "no_final_citations": 79
+        },
+        "40": {
+          "all_final_cited_sources_already_found": 58,
+          "continued": 114,
+          "extra_search_calls": 2207,
+          "new_final_cited_documents": 31,
+          "new_final_cited_source": 13,
+          "no_final_citations": 43
+        }
+      }
+    },
+    "indic": {
+      "by_language": {
+        "bn": {
+          "exact_original_followups": 7,
+          "followups": {
+            "ambiguous": 276,
+            "english": 599,
+            "other": 20
+          },
+          "own_final_citation": {
+            "any_in_first_result": 7,
+            "initial_failure": 1,
+            "no_citations": 4,
+            "none_in_first_found_later": 38
+          },
+          "runs": 50
+        },
+        "gu": {
+          "exact_original_followups": 7,
+          "followups": {
+            "ambiguous": 327,
+            "english": 703,
+            "other": 11
+          },
+          "own_final_citation": {
+            "any_in_first_result": 9,
+            "initial_failure": 1,
+            "no_citations": 6,
+            "none_in_first_found_later": 34
+          },
+          "runs": 50
+        },
+        "hi": {
+          "exact_original_followups": 15,
+          "followups": {
+            "ambiguous": 283,
+            "english": 650,
+            "other": 25
+          },
+          "own_final_citation": {
+            "any_in_first_result": 10,
+            "initial_failure": 3,
+            "no_citations": 7,
+            "none_in_first_found_later": 30
+          },
+          "runs": 50
+        },
+        "kn": {
+          "exact_original_followups": 14,
+          "followups": {
+            "ambiguous": 330,
+            "english": 703,
+            "other": 8
+          },
+          "own_final_citation": {
+            "any_in_first_result": 6,
+            "initial_failure": 5,
+            "no_citations": 5,
+            "none_in_first_found_later": 34
+          },
+          "runs": 50
+        },
+        "ml": {
+          "exact_original_followups": 10,
+          "followups": {
+            "ambiguous": 309,
+            "english": 639,
+            "other": 9
+          },
+          "own_final_citation": {
+            "any_in_first_result": 6,
+            "initial_failure": 1,
+            "no_citations": 4,
+            "none_in_first_found_later": 39
+          },
+          "runs": 50
+        },
+        "or": {
+          "exact_original_followups": 11,
+          "followups": {
+            "ambiguous": 263,
+            "english": 625,
+            "other": 14
+          },
+          "own_final_citation": {
+            "any_in_first_result": 3,
+            "initial_failure": 1,
+            "no_citations": 8,
+            "none_in_first_found_later": 38
+          },
+          "runs": 50
+        },
+        "pa": {
+          "exact_original_followups": 8,
+          "followups": {
+            "ambiguous": 296,
+            "english": 667,
+            "other": 16
+          },
+          "own_final_citation": {
+            "any_in_first_result": 5,
+            "initial_failure": 2,
+            "no_citations": 5,
+            "none_in_first_found_later": 38
+          },
+          "runs": 50
+        },
+        "ta": {
+          "exact_original_followups": 3,
+          "followups": {
+            "ambiguous": 237,
+            "english": 547,
+            "other": 17
+          },
+          "own_final_citation": {
+            "any_in_first_result": 4,
+            "initial_failure": 5,
+            "no_citations": 3,
+            "none_in_first_found_later": 38
+          },
+          "runs": 50
+        },
+        "te": {
+          "exact_original_followups": 6,
+          "followups": {
+            "ambiguous": 322,
+            "english": 594,
+            "other": 14
+          },
+          "own_final_citation": {
+            "any_in_first_result": 5,
+            "initial_failure": 0,
+            "no_citations": 6,
+            "none_in_first_found_later": 39
+          },
+          "runs": 50
+        }
+      },
+      "exact_original_followups": 81,
+      "followup_language": {
+        "ambiguous": 2643,
+        "english": 5727,
+        "other": 134
+      },
+      "followup_language_nonenglish_inputs": {
+        "ambiguous": 2643,
+        "english": 5727,
+        "other": 134
+      },
+      "own_citation_discovery": {
+        "any_in_first_result": 55,
+        "initial_failure": 19,
+        "no_citations": 48,
+        "none_in_first_found_later": 328
+      },
+      "runs": 450,
+      "successful_search_calls": 8935,
+      "thresholds": {
+        "14": {
+          "all_final_cited_sources_already_found": 127,
+          "continued": 219,
+          "extra_search_calls": 4241,
+          "new_final_cited_documents": 110,
+          "new_final_cited_source": 47,
+          "no_final_citations": 45
+        },
+        "40": {
+          "all_final_cited_sources_already_found": 33,
+          "continued": 67,
+          "extra_search_calls": 1136,
+          "new_final_cited_documents": 20,
+          "new_final_cited_source": 9,
+          "no_final_citations": 25
+        }
+      }
+    }
+  }
+}

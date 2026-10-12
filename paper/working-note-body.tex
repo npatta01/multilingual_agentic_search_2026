@@ -66,10 +66,7 @@ covers \TrackRows{} questions in \TrackLanguages{} languages.
 
 \TrackResultTable
 
-The one-shot run is a simple reference, not a controlled comparison of agentic
-search alone: models, retrieval settings, and reading context also differ.
-The track covers \TrackTierSummary. The released scores do not include a
-per-language breakdown.
+The track covers \TrackTierSummary.
 
 \section{How the systems work}
 
@@ -98,9 +95,10 @@ sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing c
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{one-shot-reader.pdf}
-\caption{The one-shot reader and answer stages. The answer stage used the original
-passages when the reader returned no usable facts: 295 of 1,050 pooled one-shot
-cases across tracks (28.1\%).}
+\caption{The one-shot reader and answer stages. The reader extracted no facts in
+114 cases and returned invalid structured output after repair in 181 cases.
+The answer stage read the retrieved passages directly in these 295 of 1,050
+pooled cases across tracks (28.1\%).}
 \label{fig:one-shot-reader}
 \end{figure}
 
@@ -126,7 +124,9 @@ source spans and returns findings. The finalizer has no tools.}
 
 \paragraph{Original question, then follow-up searches.}
 The agent's first search uses the original question in its original language.
-Later searches use focused queries written by the researchers, in any language.
+Researchers commonly switched to English for focused follow-up queries.
+Some follow-ups repeated the original question or used other languages;
+Section~\ref{sec:language-recovery} examines the observed behavior.
 
 \subsection{Keeping useful context}
 The lead's research brief keeps findings, source IDs, and remaining gaps.
@@ -145,32 +145,89 @@ own brief and uses Deep Agents' context management.}
 
 \TrackIndicEvaluation
 
-\section{What happens between the question and answer}
+\section{What additional searches contributed}
 
-\subsection{Twenty searches: two partial reports, then a matching slate}
-The following examples are from the Multilingual submission, including when
-reproduced in the companion Indic note. Figure~\ref{fig:recorded-case} follows a selected English awards question through
-three research assignments. The first two returned partial reports. The third
-used a director identified earlier to find a matching five-film nomination list.
-The figure shows recorded actions and author-written paraphrases, not a constructed
-ideal path.
+We examine two questions: when further searches added sources, and whether
+follow-ups recovered evidence missing from the native-language first query.
+The unit below is a source cited in the final answer, located in the recorded
+search results. This lets us measure discovery without treating a citation
+as a correctness judgment.
+
+\subsection{Beyond 14 and 40 searches: diminishing source yield}
+
+The Multilingual median is 14 searches. Of 366 runs that continued beyond 14,
+73 (20.0\%) first retrieved at least one final-cited source after that point;
+214 already had all their final-cited sources, and 79 ended without citations.
+These later searches account for 7,755 calls, half of the submission's
+15,522 search calls.
+
+Beyond 40 searches, the yield is lower: only 13 of 114 continuing runs
+(11.4\%) added a new final-cited source. The other 58 already had all their
+final-cited sources, and 43 ended without citations. The 2,207 calls after
+40 account for 14.2\% of all search calls (Figure~\ref{fig:late-evidence}).
+The thresholds overlap: calls after 40 are also included in calls after 14.
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{recorded-case.pdf}
-\caption{A recorded query trace. Amber marks unresolved paths; blue marks the narrower search and newly found evidence; green marks the exported answer. Search~17 asked about an earlier ceremony but returned the useful later ceremony record: retrieval did not simply follow the query's year. The final answer's category/year agrees with the Academy record~\cite{academy2012}, checked during paper preparation, not by a new agent call.}
-\label{fig:recorded-case}
+\includegraphics[width=\linewidth]{late-evidence.pdf}
+\caption{Source yield after 14 and 40 searches, among runs continuing beyond
+ each threshold. Teal means at least one final-cited source first appeared
+ later; grey means all final-cited sources had appeared already; amber means
+ the final answer had no citations. Calls are the additional searches beyond
+ the threshold. The two thresholds are nested, not separate groups.}
+\label{fig:late-evidence}
 \end{figure}
 \FloatBarrier
 
-\paragraph{Why another search helped here.}
-The third assignment reused a director clue from the first partial report.
-That narrowed the search enough to expose a matching slate.
-One writer--director overlap remained unchecked, and a reader extraction blurred
-winner versus nominees. The final category/year agrees with the Academy record,
-but no organizer per-case judgment is available.
+The Indic submission shows the same decline: 47/219 continuing runs (21.5\%)
+added a final-cited source after 14, versus 9/67 (13.4\%) after 40.
+These are 4,241 and 1,136 additional calls respectively.
+Long searches therefore had a low source-discovery yield, particularly past
+40. Some calls may still confirm or disambiguate sources already found.
+We have not evaluated answers stopped at search 14 or 40; those evaluations
+are needed before selecting a cheaper search budget.
 
-\subsection{A separate address query across three languages}
+\subsection{Native-language first queries, mostly English follow-ups}
+\label{sec:language-recovery}
+
+Across 50 matched Multilingual questions, 47 English runs cite sources.
+We follow these documents through 656 other-language runs with returned
+first-query results. Native first queries retrieve at least one anchor in
+168 cases (25.6\%), versus 27/47 (57.4\%) for English first queries.
+Follow-ups recover a source in 476 of the 488 initial misses (97.5\%);
+12 never retrieve one (Figure~\ref{fig:language-recovery}). Of the 476
+recoveries, 467 also read a recovered source. Only 40 first recoveries occur
+after search 14, and five after search 40: most of this recovery happens early.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{language-recovery.pdf}
+\caption{Discovery of at least one document cited by the matched English run.
+Blue: present in the original native-language query's results; teal: first
+found in follow-ups; amber: never found. Numbers are run counts. The reference
+set is the English run's citations, not gold relevance labels. Non-English rows have
+47 comparisons except Tamil (45); the English reference row has 47.}
+\label{fig:language-recovery}
+\end{figure}
+\FloatBarrier
+
+\begin{samepage}
+Using each run's own citations instead of English anchors shows a similar
+pattern: no final-cited source appeared initially in 463/662 citation-bearing
+Multilingual runs with returned first results, or 328/383 such Indic runs.
+\par
+\end{samepage}
+
+Follow-ups were commonly in English, but not exclusively. An offline language
+detector labels 9,447 of 13,865 successful follow-up queries from non-English
+inputs as English (68.1\%), 259 as another language, and 4,159 as ambiguous.
+Names and short keyword strings can be ambiguous. In 371 of the
+476 source recoveries (77.9\%), the discovery query is classified as English;
+five are classified as another language and 100 are ambiguous.
+Reformulation changes both the language and the clue being pursued, so this
+analysis does not isolate translation's contribution.
+
+\subsection{Finding a source is not enough: the address example}
 \noindent\textbf{Query (original English version).}
 \begin{quote}\small
 An American businessman was born in 1844. At some point, he was in business
@@ -184,12 +241,11 @@ company. What was the street name of the business at number 29?
 Table~\ref{tab:paired-case} compares this question's English, Welsh, and Swahili
 versions. English found an archival source on its first search and eventually
 named a street, retaining a building-history conflict. We follow that source
-through the other runs; it is a comparison anchor, not an official relevance
-label. English is in the organizer's high-resource tier; Welsh and Swahili are
-in its low-resource tier.
+through the other runs. English is in the organizer's high-resource tier;
+Welsh and Swahili are in its low-resource tier.
 
 \begin{table}[!htbp]
-\caption{Selected trajectories for the same address question. The source columns refer to a document cited by the English run, not an official relevance judgment. ``Unresolved'' describes the exported answer.}
+\caption{Selected trajectories for the same address question. The source columns follow an English-cited document. ``Unresolved'' describes the exported answer.}
 \label{tab:paired-case}
 \centering\small
 \begin{tabular}{lrrrlll}
@@ -209,9 +265,32 @@ business candidate. Welsh eventually retrieved the English-cited source but did
 not open it. Swahili never retrieved it. The difference here is between
 finding a source and choosing to read it.
 
-The Welsh run used all ten researcher assignments and made 34 summarization calls; Swahili used five assignments and made 24. Neither produced a street name. The finalizer also assigns an internal label indicating whether it considers its answer supported by the evidence. It labeled both unresolved answers \texttt{supported}, illustrating why this self-assessment cannot substitute for an external correctness judgment.
+Neither the Welsh nor the Swahili run produced a street name, despite their
+long searches. This example locates two distinct failures: Swahili did not
+retrieve the comparison source; Welsh retrieved it but did not read it.
 
-\subsection{How many searches do runs use?}
+\subsection{A useful late search: the awards example}
+Figure~\ref{fig:recorded-case} follows a selected English awards question from
+the Multilingual submission through three research assignments. The first two returned partial reports. The third
+used a director identified earlier to find a matching five-film nomination list.
+
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{recorded-case.pdf}
+\caption{A recorded query trace. Amber marks unresolved paths; blue marks the narrower search and newly found evidence; green marks the exported answer. Search~17 asked about an earlier ceremony but returned the useful later ceremony record: retrieval did not simply follow the query's year. The final answer's category/year agrees with the Academy record~\cite{academy2012}, checked during paper preparation, not by a new agent call.}
+\label{fig:recorded-case}
+\end{figure}
+\FloatBarrier
+
+\paragraph{Why another search helped here.}
+The third assignment reused a director clue from the first partial report.
+That narrowed the search enough to expose a matching slate.
+One writer--director overlap remained unchecked, and a reader extraction blurred
+winner versus nominees. The final category/year agrees with the Academy record,
+but no organizer per-case judgment is available.
+
+\subsection{Where the search budget went}
 Figure~\ref{fig:language-effort} shows how many searches each submitted run used.
 The Welsh address example used 90 searches but only 21 document reads; most
 results were dismissed. It was a long run, not a typical Welsh question.
@@ -237,27 +316,6 @@ in 25/50 cases and Swahili in 26/50; median paired differences are 0.5 and one
 search. The address example is not a general increase in effort for those
 languages. Similar effort does not establish similar accuracy.
 
-\subsection{Did searches beyond the median add evidence?}
-Across the 750 Multilingual runs, the median is 14 searches. Of the 366 runs
-that continued beyond 14, 73 first retrieved at least one source cited in their
-final answer after that point (Figure~\ref{fig:late-evidence}). The awards example
-shows this concretely: its final ceremony source first appeared at search 17.
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\linewidth]{late-evidence.pdf}
-\caption{When final cited sources first appeared, for the 366 Multilingual runs
-with more than 14 searches. ``New'' means absent from the first 14 search results.
-The counts describe cited evidence, not answer correctness.}
-\label{fig:late-evidence}
-\end{figure}
-\FloatBarrier
-
-For 214 runs, all final cited sources had appeared by search 14; 79 ended with
-no citations. Later searches therefore added cited sources in 20\% of these
-longer runs. We did not evaluate answers stopped at search 14, so this does not
-show how much those extra searches changed accuracy.
-
 \section{Limitations}
 
 The finalizer's own evidence-support labels are not correctness judgments. The paired cases were selected for inspection and illustrate mechanisms, not prevalence. No organizer case-level correctness judgments were available for these comparisons. Provider aliases lack immutable revisions; traces support audit,
@@ -268,8 +326,8 @@ clean ablation: models, retrieval mode, and context policy all change. The aggre
 
 The one-shot baseline reached \TrackBaselineEM{}\% EM from one passage packet.
 The final agentic system reached \TrackEM{}\% EM and \TrackRecall{}\% recall,
-using intermediate findings to guide further retrieval and reading. The higher-scoring submission also used substantially more tools. The traces show both a
-useful evidence transition and unresolved answers despite long searches.\TrackConclusionNote
+using intermediate findings to guide further retrieval and reading. The higher-scoring submission also used substantially more tools. The trace analysis shows frequent source recovery after native-language
+first queries, but a low yield of new final-cited sources beyond 40 searches.\TrackConclusionNote
 
 \appendix
 \section{Pinned identities}
@@ -317,6 +375,11 @@ and readers use Luna (medium). Long documents are read in overlapping windows of
 tokens each, with approximately 2,048 tokens of overlap. This is a document
 window size, not the model context limit; longer documents use multiple windows. Per-case ceilings are 10 assignments, 120 searches,
 200 reads and 600 model calls.
+
+Query-language labels use Lingua 2.2.0~\cite{lingua220} with 18 candidate
+languages. We accept a label when its score is at least 0.8 and exceeds the
+runner-up by at least 0.2; otherwise the query is marked ambiguous.
+This labels complete query strings, including names and mixed-language text.
 
 \begin{aideclaration}
 OpenAI Codex assisted with code generation, drafting, evidence checks, figures,

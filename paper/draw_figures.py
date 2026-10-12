@@ -13,7 +13,7 @@ def t(a,x,y,s,size=9,bold=False):a.text(x,y,s,ha='center',va='center',fontsize=s
 def arrow(a,x,y,u,v):a.annotate('',(u,v),(x,y),arrowprops={'arrowstyle':'->','color':GRAY,'lw':1.1})
 def save(f,n):
  f.savefig(D/'figures'/f'{n}.pdf')
- if n == 'recorded-case': f.savefig(D/'figures'/f'{n}.png',dpi=180)
+ if n in ('recorded-case','late-evidence','language-recovery'): f.savefig(D/'figures'/f'{n}.png',dpi=180)
  plt.close(f)
 from matplotlib.patches import FancyBboxPatch, Rectangle
 
@@ -117,23 +117,50 @@ for y,name,trigger,color,out in [(74,'Messages','160k tokens',BLUE,'Summary + la
  label(a,59,y,out,8.5,color,True)
 save(f,'context-compaction')
 
-# Additional evidence after the pooled median, not counterfactual accuracy.
-late=json.loads((D/'evidence/late-cited-evidence.json').read_text())
-c=late['counts'];total=c['above_median']
-f,a=base(1.55)
-label(a,0,94,'Did later searches find sources cited in the final answer?',10,BLUE,True)
-items=[('late_cited_source','Yes: new cited source','#367c80'),('all_cited_sources_early','All cited sources found by 14','#adbcc7'),('no_citations','No final citations','#d5c6b1')]
-x=0
-for key,title,color in items:
- width=100*c[key]/total
- a.add_patch(Rectangle((x,42),width,33,facecolor=color,edgecolor='white',lw=1))
- a.text(x+width/2,58,f'{c[key]} ({100*c[key]/total:.0f}%)',ha='center',va='center',fontsize=10,weight='bold',color='white' if key=='late_cited_source' else INK)
- x+=width
-for x,(key,title,color) in zip([0,32,76],items):
- a.add_patch(Rectangle((x,14),2,9,facecolor=color,edgecolor='none'))
- label(a,x+3,18,title,7.8)
-label(a,0,3,'366 runs continued beyond the median of 14 searches; final citations checked against traces.',8,GRAY)
+# Search yield at two nested budgets, for both frozen submissions.
+progress=json.loads((D/'evidence/search-progress.json').read_text())
+f,a=base(2.2)
+label(a,0,96,'What did searches beyond 14 and 40 add?',10,BLUE,True)
+label(a,87,96,'Extra calls',8,INK,True)
+for y,track,threshold in [(78,'global','14'),(57,'global','40'),(36,'indic','14'),(15,'indic','40')]:
+ v=progress['tracks'][track]['thresholds'][threshold];n=v['continued']
+ label(a,0,y,('Multilingual' if track=='global' else 'Indic')+'\nAfter '+threshold,8,INK,True)
+ x=19
+ for key,color in [('new_final_cited_source',TEAL),('all_final_cited_sources_already_found','#bbc6cf'),('no_final_citations','#dcc6a8')]:
+  width=64*v[key]/n
+  a.add_patch(Rectangle((x,y-8),width,16,facecolor=color,edgecolor='white',lw=.8))
+  a.text(x+width/2,y,f'{v[key]}\n{100*v[key]/n:.0f}%',ha='center',va='center',fontsize=8,color='white' if color==TEAL else INK,weight='bold' if color==TEAL else 'normal')
+  x+=width
+ label(a,87,y,f"{v['extra_search_calls']:,}",9,INK,True)
+for x,title,color in [(0,'New final-cited source',TEAL),(35,'All cited sources found already','#bbc6cf'),(76,'No citations','#dcc6a8')]:
+ a.add_patch(Rectangle((x,0),1.8,4,facecolor=color,edgecolor='none'));label(a,x+2.5,2,title,7.3)
+a.set_ylim(-3,100)
 save(f,'late-evidence')
+
+# Matched initial retrieval and follow-up recovery across all Multilingual languages.
+match=progress['tracks']['global']['matched_english_sources']
+effort=json.loads((D/'evidence/matched-language-effort.json').read_text())
+rows=list(effort['languages'].items())
+f,ax=plt.subplots(figsize=(7.2,3.2));f.subplots_adjust(left=.15,right=.98,top=.84,bottom=.15)
+ax.spines[['top','right','bottom','left']].set_visible(False);ax.tick_params(length=0,labelsize=8)
+for y,(lang,info) in enumerate(rows):
+ if lang=='en':
+  v={'anchor_in_first_result':match['english_reference']['own_anchor_in_first_result'],'anchor_only_in_followups':match['english_reference']['own_anchor_only_in_followups'],'anchor_never_found':0}
+ else:v=match['by_language'][lang]
+ x=0
+ for key,color in [('anchor_in_first_result',BLUE),('anchor_only_in_followups',TEAL),('anchor_never_found',GOLD)]:
+  count=v.get(key,0)
+  ax.barh(y,count,left=x,height=.7,color=color,edgecolor='white',linewidth=.5)
+  if count>=4:ax.text(x+count/2,y,str(count),ha='center',va='center',color='white',fontsize=8)
+  x+=count
+ ax.text(52,y,str(v.get('anchor_never_found',0)),ha='center',va='center',fontsize=8,color=GOLD)
+ ax.text(62,y,str(x),ha='center',va='center',fontsize=8,color=INK)
+ax.set(yticks=range(len(rows)),yticklabels=[v['name']+(' (ref.)' if k=='en' else '') for k,v in rows],ylim=(len(rows)-.5,-.7),xlim=(0,67),xticks=[])
+for x,title in [(52,'Never'),(62,'Runs')]:ax.text(x,-1,title,ha='center',va='bottom',fontsize=8,weight='bold',color=INK)
+f.suptitle('Follow-ups recovered sources missing from the first query',x=.015,ha='left',fontsize=10,weight='bold',color=BLUE)
+for x,title,color in [(.15,'First native-language result',BLUE),(.50,'Found in follow-ups',TEAL),(.79,'Never found',GOLD)]:
+ f.text(x,.04,'■ '+title,color=color,fontsize=8)
+save(f,'language-recovery')
 
 # Recorded actions; clue card is an author-written paraphrase of the full question.
 f,a=base(4.5)

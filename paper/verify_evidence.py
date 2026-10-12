@@ -66,8 +66,8 @@ for metric in ['evidence','gold']:
     assert f'{100*v["delta"]:.2f}' in indic_text
     for end in v['clustered_95pct_interval']:
         assert f'{100*end:+.2f}' in indic_text
-assert body.count('\\begin{figure}')==7
-print('First-query audit, paired case/export checks, Indic recall/intervals and seven-figure scope verified.')
+assert body.count('\\begin{figure}')==8
+print('First-query audit, paired case/export checks, Indic recall/intervals and eight-figure scope verified.')
 
 walk = audit['awards_walkthrough']
 assert (walk['searches'],walk['reads'],walk['reports']) == (20,22,3)
@@ -153,3 +153,62 @@ for track,mean,maximum in [('multilingual','20.70',100),('indic','19.86',87)]:
 for removed in ['No task-specific training was used','The run took about','Matching a source location does not prove','This first search belongs','\\paragraph{Reproducibility.}']:
     assert removed not in body
 print('Simple team titles, mean/max search wording and requested removals verified.')
+
+# New Section 4: budgets, matched recovery, and uncertainty-aware language labels.
+progress=load(PAPER/'evidence/search-progress.json')
+assert progress['input_identity']['selected_trace_rows']==1200
+for track,eff in [('global',effort),('indic',indic_effort)]:
+    p=progress['tracks'][track]
+    assert p['runs']==eff['pooled_searches']['n']
+    frequencies=Counter()
+    for v in eff['languages'].values():
+        frequencies.update({int(x):n for x,n in v['metrics']['searches']['frequencies'].items()})
+    assert p['successful_search_calls']==sum(x*n for x,n in frequencies.items())
+    for key,t in p['thresholds'].items():
+        threshold=int(key)
+        assert t['continued']==sum(n for x,n in frequencies.items() if x>threshold)
+        assert t['extra_search_calls']==sum((x-threshold)*n for x,n in frequencies.items() if x>threshold)
+        assert t['continued']==sum(t[k] for k in ['new_final_cited_source','all_final_cited_sources_already_found','no_final_citations'])
+        assert t['new_final_cited_source']<=t['new_final_cited_documents']
+    assert sum(p['own_citation_discovery'].values())==p['runs']
+    assert sum(p['followup_language'].values())==p['successful_search_calls']-p['runs']+p['own_citation_discovery']['initial_failure']
+    for lang,v in p['by_language'].items():
+        assert sum(v['own_final_citation'].values())==v['runs']==50
+        assert v['exact_original_followups']<=sum(v['followups'].values())
+        assert all(n>=0 for n in v['followups'].values())
+match=progress['tracks']['global']['matched_english_sources']
+c=match['counts']
+assert (c['anchor_in_first_result'],c['anchor_only_in_followups'],c['anchor_never_found'])==(168,476,12)
+assert c['english_run_has_no_citations']+c['initial_failure_excluded']+168+476+12==700
+assert c['followup_anchor_discovery_query_english']+c['followup_anchor_discovery_query_other']+c['followup_anchor_discovery_query_ambiguous']==476
+assert c['followup_anchor_read']==467
+assert c['followup_anchor_first_found_after_40']<=c['followup_anchor_first_found_after_14']==40
+for key in ['anchor_in_first_result','anchor_only_in_followups','anchor_never_found']:
+    assert sum(v.get(key,0) for v in match['by_language'].values())==c[key]
+for text in ['2,207','13 of 114','168','476','371','9,447','4,159','181','114 cases']:
+    assert text in body
+assert progress['language_method']['version']=='2.2.0'
+assert progress['tracks']['global']['thresholds']['40']['new_final_cited_source']==13
+assert progress['tracks']['indic']['thresholds']['40']['new_final_cited_source']==9
+assert 'per-language breakdown' not in body
+assert 'not a controlled comparison of agentic' not in body
+assert 'Researchers commonly switched to English' in body
+print('Threshold-14/40 search volumes, source recovery, and query-language aggregates verified.')
+
+baseline=load(ROOT/'reports/experiments/mast-luna-reader-baseline-v1/metrics.json')
+assert baseline['case_count']==1050 and baseline['invariants']['all_cases_have_50_passages']
+assert baseline['reader_outcome_counts']['invalid_output_raw_fallback']==181
+assert '15,522' in body and progress['tracks']['global']['successful_search_calls']==15522
+
+manifest=(ROOT/'reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml').read_text()
+raw_inputs=int(re.search(r'raw_answer_input_cases: (\d+)',manifest)[1])
+assert raw_inputs==295 and raw_inputs-baseline['reader_outcome_counts']['invalid_output_raw_fallback']==114
+assert len(progress['language_method']['candidates'])==18
+assert match['english_reference']['own_anchor_in_first_result']==27
+assert match['english_reference']['returned_initial_result_sets']==47
+
+for track,late_count,denominator in [('global',463,662),('indic',328,383)]:
+    own=progress['tracks'][track]['own_citation_discovery']
+    assert own['none_in_first_found_later']==late_count
+    assert own['none_in_first_found_later']+own['any_in_first_result']==denominator
+    assert f'{late_count}/{denominator}' in body

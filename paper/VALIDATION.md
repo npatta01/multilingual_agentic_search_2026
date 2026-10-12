@@ -272,3 +272,66 @@ barriers keep scope and compaction beside their explanations. Final builds are
 8 pages for each track (Indic previously 9). Evidence checks and source diff
 checks pass. All rendered pages inspected via contact sheets; changed method
 and recorded-case pages inspected individually for overlap and clipping.
+
+## October 12: Section 4 rebuilt around search value and language recovery
+
+Inputs: 750 Multilingual and 450 Indic selected trajectories (reused selected
+rows count in their respective tracks), restored and first-query-audited as
+previously documented. `analyze_search_progress.py` emits aggregate JSON only;
+its combined trace checksum and detector configuration are saved in that JSON.
+No new generated answers or paid model evaluations were run.
+
+Multilingual: 15,522 successful calls (20.696 mean, rounding to official 20.70).
+After 14: 366 continuing runs, 73 adding a final-cited source, 214 already
+having all such sources, 79 without citations; 7,755 later calls. After 40:
+114 continuing, 13 new-source, 58 already-found, 43 without citations; 2,207
+later calls. Thresholds are nested; later calls are 50.0% and 14.2% of all
+successful calls. New final-cited document counts are 198 and 31 respectively.
+
+Indic: 8,935 successful calls. After 14: 219 continuing, 47 new-source,
+127 already-found, 45 without citations, 4,241 later calls. After 40: 67
+continuing, 9 new-source, 33 already-found, 25 without citations, 1,136 later
+calls. This analysis measures source discovery, not EM gain or dollars saved.
+
+Matched Multilingual recovery: 47 English runs cite sources. Excluding the
+three English questions without citations yields 658 non-English comparisons;
+two Tamil runs with no returned initial result set are excluded, leaving 656.
+168 first-query result sets contain an English-cited source, 476 recover one
+only in follow-ups, and 12 never recover one. 467 of the 476 also read an
+anchor. Of these first recoveries, 40 occur after 14 searches and 5 after 40.
+English initial results contain an own-cited anchor in 27/47 runs. Anchoring
+on English citations favors English-selected sources and is not a gold-label
+or randomized language comparison; no language-level accuracy is inferred.
+
+Lingua 2.2.0 runs offline with 18 specified candidate languages. A label needs
+score >=0.8 and runner-up margin >=0.2. Non-English Multilingual inputs have
+13,865 successful follow-ups: 9,447 English, 259 other, 4,159 ambiguous. Of
+the 476 source-recovering queries, labels are 371 English, 5 other, and 100
+ambiguous. Local inspection confirms actual native-language repeats and
+other-language reformulations, so follow-ups were not exclusively English.
+Names/fragments can be mislabeled; classifier outputs are explicitly labelled
+as such in the paper. Successful follow-ups include a successful response
+after an initial failure, rather than silently treating that as the native
+first query. Package release/runtime/license checked against PyPI and upstream.
+
+The page-1 redundant comparison and per-language-score caveats are removed;
+the comparison boundary remains in Limitations. One-shot caption now explains
+114 empty fact outputs and 181 invalid structured outputs after repair, with
+retrieved passages still available in all 1,050 baseline cases.
+
+Section 4 now starts with budget yield and all-language recovery, followed by
+the address/awards mechanisms and effort distributions. Eight figures per
+note. Both PDF builds and expanded aggregate checks pass (nine pages each).
+All rendered pages inspected, with individual source-yield, recovery, case,
+method, and appendix pages checked for legibility and clipping.
+
+Cross-check without English anchors: own final-cited sources are entirely
+absent from first returned results in 463/662 eligible citation-bearing
+Multilingual runs and 328/383 Indic runs. This is also reported to distinguish
+a broad discovery-stage pattern from selection of English reference sources.
+Reported query-language percentages use the Multilingual track, whose 15
+languages are all included among the detector candidates.
+
+Read-selection cross-check: all 467 recovered-anchor reads include a reader
+result whose status is not `failed`; the analysis now requires this explicitly.
+This verifies completed read operations, not the semantic accuracy of findings.
