@@ -67,3 +67,16 @@ no new body overflow or unresolved reference was found.
 Next evidence-bearing experiment: a matched, scored early-stopping comparison
 using only state available at each cutoff. This was not run or authorized as a
 paid experiment by this editorial task.
+
+## Appendix-trial addendum
+
+Author clarification: intended global limit was 20 searches. Fresh audit of all
+1,200 selected metadata records finds a configured global ceiling of 120. The
+trial states that mismatch; it does not infer a particular control-flow bug.
+`evidence/awards-language-comparison.json` records four selected matched versions:
+English 17/20, Swahili 5/14, Welsh 54/55, Hindi 27/79 (first reference discovery /
+total successful searches). All read the English-cited reference document; Hindi
+does not cite it and exports an inability answer. Hindi's first reading gives
+two findings from other categories. Final outputs match the frozen exports.
+A late cited document is not proof of improvement over a hypothetical stopped run.
+The full trial PDFs are ten pages; prior nine-page versions remain at `5bbf8e0`.

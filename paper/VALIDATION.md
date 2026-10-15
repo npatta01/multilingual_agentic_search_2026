@@ -359,3 +359,28 @@ moved detailed audit counts to the appendix, removed repeated prose and excessiv
 Indic numerical narration, and replaced titles with descriptive compliant titles.
 Retained the two examples with distinct purposes and explicit Multilingual scope.
 Both builds and evidence checks pass; both PDFs remain nine pages.
+
+### October 14: conservative appendix trial
+
+Checkpoint: pre-trial commit `5bbf8e0`, also retained as branch
+`codex/paper-before-appendix-2026-10-14`. The trial preserves all eight figures
+and the address example. Main text now follows the awards question; detailed
+source-yield, language, effort, context, embedding, and audit material is in
+appendices. Both PDFs are ten pages including references; the main account
+ends on page 5.
+
+The author clarified that 20 searches was the intended limit. Selected trace
+configs independently record `research.max_searches=120` in all 1,200 submitted
+rows. The paper describes this mismatch as an unintended overrun, not a deliberate
+budget experiment. No deeper code defect or counterfactual answer loss is asserted.
+
+Added `evidence/awards-language-comparison.json`, reproducible via `audit_traces.py`:
+English first source at 17/20 total searches, Swahili 5/14, Welsh 54/55,
+Hindi 27/79. All read the reference source; all but Hindi cite it. Frozen exports
+match the recorded answers. Hindi's first read returned two findings from other
+award categories. Welsh output distinguishes 2011 films from the 2012 ceremony.
+These are selected paths, not organizer accuracy labels.
+
+Both builds and the evidence verifier pass. Rendered pages inspected. No new
+body overflows; existing CEUR title-block warnings remain. No paid calls or
+remote writes. Unrelated ledger changes and older `papers/` drafts preserved.

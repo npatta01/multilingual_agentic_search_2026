@@ -179,3 +179,13 @@ fresh offline trace/search audit. Evidence and remaining unknowns are recorded
 in `CLAIM-AUDIT-2026-10-14.md`. No additional figure or paid experiment needed
 for the current descriptive claims. Next scientific decision remains whether
 to run a matched, scored stopping comparison; no stopping budget is validated.
+
+## October 14 appendix trial
+
+User-approved direction: preserve the paper, favor understanding, one awards
+example across languages, with numerical detail in appendices. Original retained
+at `5bbf8e0` and `codex/paper-before-appendix-2026-10-14`. Trial complete: main
+account ends page 5, both full PDFs ten pages, all eight figures retained.
+The intended 20-search limit and observed 120-search configuration are separated.
+Useful Welsh late discovery remains, without a causal answer-benefit claim.
+Next: author compares the appendix layout against the preserved draft.

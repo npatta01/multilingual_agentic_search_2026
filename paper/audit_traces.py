@@ -84,6 +84,35 @@ summary['awards_walkthrough'] = {
  'first_final_citation_retrieved_at_search':first_retrieved,
  'seconds':max(e['elapsed_seconds'] for e in ev), 'export_matches_trace':True,
  'scope':'Selected recorded trajectory; figure uses author-written paraphrases. Academy check is post-run, not agent browsing or organizer judgment.'}
+# Selected cross-language versions of the same running example; emit no IDs/text.
+awards_cases = {}
+awards_qid = walk_map['awards'].split('-', 1)[1]
+for language in ['en', 'sw', 'cy', 'hi']:
+ key = language + '-' + awards_qid
+ events = trace(selected['global'][key])['events']
+ successful = [e for e in events if e['kind'] in ['search_result', 'search_cache_hit']]
+ answer = next(e['details'] for e in reversed(events) if e['kind'] == 'final_answer')
+ reads = [e for e in events if e['kind'] == 'document_read' and e['details']['document_id'] in cited]
+ export = ROOT/'submissions/mast-2026/agentic-global-r1/submission-files'/f'{language}.jsonl'
+ row = next(json.loads(line) for line in export.read_text().splitlines() if str(json.loads(line)['query_id']) in [key, awards_qid])
+ assert row['result'][-1]['output'].rsplit('Exact Answer:', 1)[-1].strip() == answer['exact_answer'].strip()
+ awards_cases[language] = {
+  'searches': len(successful),
+  'first_reference_found': next(n for n,e in enumerate(successful,1) if cited.intersection(e['details'].get('document_ids',[]))),
+  'reference_read': any(e['details']['result'].get('status') != 'failed' for e in reads),
+  'reference_cited': bool(cited.intersection(answer['cited_document_ids'])),
+  'export_matches': True,
+ }
+ if language == 'hi':
+  statements = [finding['statement'] for finding in reads[0]['details']['result'].get('findings', [])]
+  assert len(statements) == 2 and not any('cinematography' in text.lower() for text in statements)
+ceilings = collections.Counter(trace(path)['metadata']['config']['research']['max_searches'] for by_case in selected.values() for path in by_case.values())
+comparison = {
+ 'scope': 'Four selected language versions of the awards example, from the Multilingual submission. English final citations define the comparison source; no gold answer judgments.',
+ 'configured_global_search_ceilings': dict(ceilings),
+ 'cases': awards_cases,
+}
+(ROOT/'paper/evidence/awards-language-comparison.json').write_text(json.dumps(comparison,indent=2)+'\n')
 summary['scope']='Selected exports, not all attempts. Reused cross-track rows counted twice. Case aliases are deidentified; English citations are comparison anchors, not relevance judgments.'
 (ROOT/'paper/evidence/trace-audit-2026-10-10.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Audited',sum(len(v) for v in st.values()),'selected rows; saved sanitized summary.')

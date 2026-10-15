@@ -231,3 +231,16 @@ assert "brief and researcher findings" in body and 'answer from brief only' not 
 assert round(metrics['global']['model_calls']['mean'],2)==93.48
 assert round(metrics['indic']['model_calls']['mean'],2)==91.19
 print('Early recovery, rounded summaries, model-call means and finalizer inputs verified.')
+
+awards=load(PAPER/'evidence/awards-language-comparison.json')
+assert awards['configured_global_search_ceilings']=={'120':1200}
+for language,first,total in [('en',17,20),('sw',5,14),('cy',54,55),('hi',27,79)]:
+    case=awards['cases'][language]
+    assert (case['first_reference_found'],case['searches'])==(first,total)
+    assert case['reference_read'] and case['export_matches']
+    assert case['reference_cited']==(language!='hi')
+assert 'unintended overruns' in body
+assert body.index('\\appendix')<body.index('\\label{fig:late-evidence}')
+assert body.index('\\appendix')<body.index('\\label{fig:language-effort}')
+assert body.index('\\label{tab:awards-languages}')<body.index('\\appendix')
+print('Running-example language comparison, submitted ceiling and appendix placement verified.')

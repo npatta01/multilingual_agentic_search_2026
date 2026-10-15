@@ -1,6 +1,13 @@
 # FIRE 2026 working notes
 
 Current drafts: `multilingual.tex` and `indic.tex`, sharing `working-note-body.tex`.
+
+The October 14 appendix trial keeps the core account on pages 1–5, with the
+awards walkthrough and four-language comparison. Detailed trace analyses, the
+address example, context management, and embedding comparison are in appendices.
+The pre-trial draft is preserved at commit `5bbf8e0` and branch
+`codex/paper-before-appendix-2026-10-14`. Both complete PDFs are within the
+10-page organizer limit, including appendices and references.
 This revision integrates PR #40 (9c3d7c7) and main (c67b78f). The older local
 `papers/mast-2026/` drafts are preserved but are not the active manuscript.
 
@@ -14,7 +21,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the eight figures in each note (nine PDF assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both PDFs are nine pages; the Indic note includes its embedding evaluation.
+`draw_figures.py` rebuilds the eight figures in each note (nine PDF assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both PDFs are ten pages; the Indic note includes its embedding evaluation.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.

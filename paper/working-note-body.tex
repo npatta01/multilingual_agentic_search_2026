@@ -130,28 +130,125 @@ Researchers commonly switched to English for focused follow-up queries.
 Some follow-ups repeated the original question or used other languages;
 Section~\ref{sec:language-recovery} examines the observed behavior.
 
-\subsection{Keeping useful context}
-The lead's research brief keeps findings, source IDs, and remaining gaps.
-Each researcher has a separate conversation; older messages and tool results
-are shortened as shown in Figure~\ref{fig:compaction}.
+The lead keeps findings and open questions in a research brief. Researchers
+have separate conversations; Appendix~\ref{sec:implementation} describes their
+context management. \TrackEmbeddingSummary
+
+\section{A running example across languages}
+
+The following example comes from the Multilingual submission and illustrates
+the architecture used in both tracks. The question asks for an Oscar category
+and year from clues about five films and their directors. Film titles are not
+provided in the question.
+
+\subsection{Following a clue to a source}
+Figure~\ref{fig:recorded-case} follows an English awards question through three
+assignments. After two partial reports, the third used a director clue to find
+a matching nomination list.
+
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{context-compaction.pdf}
-\caption{Researcher context management. Summarization keeps a summary and recent
-messages; tool-result clearing removes older outputs. The lead uses Deep Agents' context management.}
-\label{fig:compaction}
+\includegraphics[width=\linewidth]{recorded-case.pdf}
+\caption{A recorded query trace. Amber marks unresolved paths, blue the follow-up and evidence, and green the answer. Search~17 asked about an earlier ceremony but returned the useful later ceremony record: retrieval did not simply follow the query's year. The final answer's category/year agrees with the Academy record~\cite{academy2012}, checked during paper preparation, not by a new agent call.}
+\label{fig:recorded-case}
 \end{figure}
 \FloatBarrier
 
-\TrackIndicEvaluation
+\paragraph{What the follow-up added.}
+The third assignment reused a director clue from the first partial report,
+and its search returned the nomination list cited in the final answer.
+One writer--director overlap remained unchecked, and a reader extraction blurred
+winner versus nominees. The category/year matches the Academy record, but this does not verify every
+clue or establish what the system would have answered if stopped earlier.
 
-\section{What additional searches contributed}
 
-We track when documents cited in the final answer first appeared in search
-results. This measures source discovery, not whether a later search improved
-the answer. The language comparison and examples below use Multilingual runs;
-Figure~\ref{fig:late-evidence} includes both submissions.
+\subsection{The same question in other languages}
+
+Table~\ref{tab:awards-languages} follows the same ceremony document through
+four language versions. Swahili found and cited it earlier than English.
+Welsh found it much later and distinguished the film year from the ceremony
+year. Hindi retrieved and read it, but did not produce an answer. Its first
+reading extracted other award categories from the page. Finding the document
+was therefore only one step toward answering the question.
+
+\begin{table}[!htbp]
+\caption{Selected versions of the awards question. ``First found'' is the search
+that first returned the ceremony document cited by English. All four read it.
+These are observed outputs, not organizer case-level correctness judgments.}
+\label{tab:awards-languages}
+\centering\small
+\begin{tabular}{lrrl}
+\toprule
+Language & First found & Total searches & Final output\\
+\midrule
+English & 17 & 20 & Cinematography, 2012\\
+Swahili & 5 & 14 & Cinematography, 2012\\
+Welsh & 54 & 55 & Cinematography, 2011 films / 2012 ceremony\\
+Hindi & 27 & 79 & Unable to determine\\
+\bottomrule
+\end{tabular}
+\end{table}
+\FloatBarrier
+
+\paragraph{Unintended search overruns.}
+We intended a limit of 20 searches per question. The submitted configuration
+instead allowed up to 120 globally, so it did not enforce that intended limit.
+We treat runs beyond 20 as unintended overruns, not deliberate budget experiments.
+The Welsh run nevertheless shows a concrete late discovery: it first retrieved
+the document at search 54 and cited it in the final answer. This does not prove
+that stopping at 20 would have produced a wrong answer; another source might
+have sufficed. Hindi's longer run also shows that more searches did not guarantee
+an answer in this example.
+
+\section{Observations across the submitted runs}
+
+The example's differing paths also appear in the wider trace audit. Follow-ups
+often found documents absent from the first search results, and the recorded
+queries commonly switched to English. We cannot separate the effect of language
+from the changed clues and accumulated findings.
+
+Most runs stopped well below the largest observed search counts. Few of those
+continuing beyond 40 first found a new document later cited in the answer.
+Searches can also verify or reject candidates without adding citations, so this
+is not a measure of wasted compute. Appendix~\ref{sec:trace-details} retains the
+full source-discovery, language, and effort analyses, plus the address example.
+
+\section{Limitations}
+
+Final citations are retrospective choices, not relevance judgments. A search
+can verify or rule out a candidate without adding a citation; an uncited answer
+is not necessarily wrong. We have not scored answers stopped at searches 14 or
+40, so the traces do not establish a safe search budget or wasted compute.
+
+The language analysis uses English-selected references and automatic language
+labels. The paired examples illustrate recorded behavior, not its prevalence.
+The two submissions share some trajectories and are not independent replications.
+The organizers released aggregate scores, but no per-language, tier, or case-level
+judgments for our runs. Our trace analysis does not replace those results.
+
+\begin{samepage}
+The systems differ in models, retrieval, and reading context, so their score
+difference cannot be attributed to repeated search alone. Provider aliases lack
+immutable revisions. A matched, scored stopping comparison is needed to choose
+a search budget.
+\par\end{samepage}
+
+\section{Conclusion}
+
+The agentic system reached \TrackEM{}\% EM, compared with \TrackBaselineEM{}\%
+for the one-shot reader. Follow-ups often found documents absent from the first
+results. The running example shows both useful follow-ups and a failure after a
+source was read. Unintended search overruns exposed additional behavior, but
+do not establish a better search budget.\TrackConclusionNote
+
+\appendix
+\section{Additional trace analyses}
+\label{sec:trace-details}
+
+These analyses describe the submitted trajectories. Search thresholds here
+summarize observed runs; they were not planned experimental budgets. Final
+citations locate documents in the trace but do not establish answer correctness.
 
 \subsection{What did searches beyond 14 and 40 find?}
 
@@ -172,7 +269,6 @@ alone do not establish diminishing returns or answer improvement.
  the threshold. The two thresholds are nested, not separate groups.}
 \label{fig:late-evidence}
 \end{figure}
-\FloatBarrier
 
 The Indic submission has a similar pattern: about one in five continuing
 runs added a final-cited source after 14, and about one in seven after 40
@@ -203,7 +299,6 @@ set is the English run's citations, not gold relevance labels. Non-English rows 
 47 comparisons except Tamil (45); the English reference row has 47.}
 \label{fig:language-recovery}
 \end{figure}
-\FloatBarrier
 
 \begin{samepage}
 Checking each run against its own final citations also shows frequent misses
@@ -254,27 +349,6 @@ building clue and a different business candidate. Welsh
 retrieved the English-cited source but did not open it; Swahili never retrieved
 it. Neither produced a street name. The paths diverged at both retrieval and the decision to read a result.
 
-\subsection{A useful late search: the awards example}
-Figure~\ref{fig:recorded-case} follows an English awards question through three
-assignments. After two partial reports, the third used a director clue to find
-a matching nomination list.
-
-
-\begin{figure}[!htbp]
-\centering
-\includegraphics[width=\linewidth]{recorded-case.pdf}
-\caption{A recorded query trace. Amber marks unresolved paths, blue the follow-up and evidence, and green the answer. Search~17 asked about an earlier ceremony but returned the useful later ceremony record: retrieval did not simply follow the query's year. The final answer's category/year agrees with the Academy record~\cite{academy2012}, checked during paper preparation, not by a new agent call.}
-\label{fig:recorded-case}
-\end{figure}
-\FloatBarrier
-
-\paragraph{What the follow-up added.}
-The third assignment reused a director clue from the first partial report,
-and its search returned the nomination list cited in the final answer.
-One writer--director overlap remained unchecked, and a reader extraction blurred
-winner versus nominees. The category/year matches the Academy record, but this does not verify every
-clue or establish what the system would have answered if stopped earlier.
-
 \subsection{Where the search budget went}
 Figure~\ref{fig:language-effort} shows how many searches each submitted run used.
 The address example is a long run, not typical of Welsh questions.
@@ -291,7 +365,6 @@ The 90th percentile is the 45th sorted value of 50. These are tool-use counts,
 not language-level accuracy scores. \TrackOutlierCaption}
 \label{fig:language-effort}
 \end{figure}
-\FloatBarrier
 
 \TrackOutlierDiscussion
 
@@ -300,35 +373,26 @@ English in about half the cases. The address example therefore does not show
 a general increase in effort for those languages; search counts also do not
 measure language-level accuracy.
 
-\section{Limitations}
 
-Final citations are retrospective choices, not relevance judgments. A search
-can verify or rule out a candidate without adding a citation; an uncited answer
-is not necessarily wrong. We have not scored answers stopped at searches 14 or
-40, so the traces do not establish a safe search budget or wasted compute.
+\section{Implementation and embedding details}
+\label{sec:implementation}
 
-The language analysis uses English-selected references and automatic language
-labels. The paired examples illustrate recorded behavior, not its prevalence.
-The two submissions share some trajectories and are not independent replications.
-The organizers released aggregate scores, but no per-language, tier, or case-level
-judgments for our runs. Our trace analysis does not replace those results.
+\subsection{Keeping useful context}
+The lead's research brief keeps findings, source IDs, and remaining gaps.
+Each researcher has a separate conversation; older messages and tool results
+are shortened as shown in Figure~\ref{fig:compaction}.
 
-\begin{samepage}
-The systems differ in models, retrieval, and reading context, so their score
-difference cannot be attributed to repeated search alone. Provider aliases lack
-immutable revisions. A matched, scored stopping comparison is needed to choose
-a search budget.
-\par\end{samepage}
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{context-compaction.pdf}
+\caption{Researcher context management. Summarization keeps a summary and recent
+messages; tool-result clearing removes older outputs. The lead uses Deep Agents' context management.}
+\label{fig:compaction}
+\end{figure}
 
-\section{Conclusion}
 
-The agentic system reached \TrackEM{}\% EM, compared with \TrackBaselineEM{}\%
-for the one-shot reader. Follow-ups often found documents absent from the first
-results. Few runs continuing beyond 40 searches found a new source cited in the final answer,
-but the traces alone cannot tell us whether stopping earlier would preserve
-answer quality.\TrackConclusionNote
+\TrackIndicEvaluation
 
-\appendix
 \section{Pinned identities}
 
 Model and dataset identifiers used in the experiments.
@@ -369,43 +433,29 @@ Approach & Questions & Searches/question & LLM calls/question \\
 \bottomrule
 \end{tabular}
 \end{table}
-LLM calls count planning, reading, and synthesis across the lead, researchers,
-document readers, and finalizer. Thus the Multilingual mean of 93.48 counts
-all those calls, rather than searches alone.
-Lead and finalizer use Luna Pro (high reasoning); researchers use Luna (high)
-and readers use Luna (medium). When a researcher opens a retrieved document,
-the document reader processes long documents in overlapping windows of
-approximately 48,000 tokens, with 2,048 tokens of overlap. This is the reading
-stage, separate from the passage splitting used to build the search index.
-Longer documents use multiple windows; 48,000 is not the model context limit. Per-case ceilings are 10 assignments, 120 searches,
-200 reads and 600 model calls.
+LLM calls count planning, document reading, and synthesis across all roles;
+they are not search calls. Readers process long documents in overlapping
+windows (approximately 48,000 tokens per window); this is separate from indexing.
 
 The one-shot reader extracted no facts in 114 cases and returned invalid
 structured output after repair in 181. The answer stage therefore received the
-original passages in 295 of 1,050 pooled cases (28.1\%). Retrieval had returned
-50 passages in all of them; this was an extraction fallback, not a retrieval error.
+original passages in 295 of 1,050 pooled cases (28.1\%). Retrieval returned
+50 passages in every case.
 
-For the Multilingual reference-document comparison, 47 of 50 English runs cite
-sources. These yield 658 possible other-language comparisons; excluding two
-failed first requests leaves 656. Of these, 168 find a reference document
-initially, 476 only in follow-ups, and 12 never do. Of the 476 recoveries, 467
-also read a recovered source; 436 occur by search 14 and 471 by search 40.
-These counts use documents cited by the English run, not gold relevance labels.
-Checking each run's own citations, no final-cited source appeared initially in
-463/662 eligible Multilingual runs or 328/383 Indic runs.
-Welsh uses more searches than English in 25/50 matched cases, and Swahili in
-26/50; the median paired differences are 0.5 and one search, respectively.
+The reference-document analysis uses the 47 English runs with final citations.
+Of 658 possible other-language comparisons, two had failed initial requests,
+leaving 656. The first results contain a reference document in 168 cases;
+follow-ups find one in 476, while 12 never do. Of the recoveries, 467 read the
+source, 436 happen by search 14, and 471 by search 40. Against each run's own
+citations, the initial result lacks a final-cited source in 463/662 Multilingual
+and 328/383 Indic runs. Welsh exceeds English's search count in 25/50 matched
+cases, and Swahili in 26/50.
 
-For the post-run analysis in Section~\ref{sec:language-recovery}, we used
-Lingua 2.2.0~\cite{lingua220} to classify the language of recorded follow-up
-search queries, using 18 candidate languages. It was not used to translate
-queries or choose their language during execution. We accept a label when its score is at least 0.8 and exceeds the
-runner-up by at least 0.2; otherwise the query is marked ambiguous.
-This labels complete query strings, including names and mixed-language text.
-Of 13,865 successful follow-up queries from non-English Multilingual inputs,
-9,447 are classified English, 259 another language, and 4,159 ambiguous.
-Of 476 reference-document discovery queries, the counts are 371, five, and
-100 respectively. The detector was not evaluated against manual language labels.
+Query-language labels use the offline Lingua 2.2.0 detector~\cite{lingua220};
+low-confidence queries are marked ambiguous. This is a post-run audit, not a
+translation or query-selection component. The 13,865 follow-ups include 9,447
+English, 259 other-language, and 4,159 ambiguous labels. The 476 discovery-query
+labels include 371 English, five other-language, and 100 ambiguous labels.
 
 \begin{aideclaration}
 OpenAI Codex assisted with code generation, drafting, evidence checks, figures,
