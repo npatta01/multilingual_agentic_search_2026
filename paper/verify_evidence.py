@@ -139,8 +139,11 @@ assert late['counts']=={'above_median':366,'all_cited_sources_early':214,'late_c
 assert sum(late['counts'][key] for key in ['all_cited_sources_early','late_cited_source','no_citations'])==366
 assert sum(n for v in effort['languages'].values() for x,n in v['metrics']['searches']['frequencies'].items() if int(x)>14)==366
 assert round(100*73/366)==20
-for text in ['73','214','79','366']:
-    assert text in body
+# Exact category counts are displayed in the chart, rather than repeated in prose.
+yield_chart=subprocess.check_output(['pdftotext',str(PAPER/'figures/late-evidence.pdf'),'-'],text=True)
+for value in ['73','214','79','13','58','43','7,755','2,207']:
+    assert value in yield_chart
+assert 'one in five' in body and 'one in nine' in body
 assert 'stopped at search 14' in body
 assert 'OpenCode' not in body and 'Gemini' not in body
 print('Post-median cited-evidence counts and narrowed AI declaration verified.')
@@ -185,7 +188,7 @@ assert c['followup_anchor_read']==467
 assert c['followup_anchor_first_found_after_40']<=c['followup_anchor_first_found_after_14']==40
 for key in ['anchor_in_first_result','anchor_only_in_followups','anchor_never_found']:
     assert sum(v.get(key,0) for v in match['by_language'].values())==c[key]
-for text in ['2,207','13 of 114','168','476','371','9,447','4,159','181','114 cases']:
+for text in ['168','476','371','9,447','4,159','181','114 cases']:
     assert text in body
 assert progress['language_method']['version']=='2.2.0'
 assert progress['tracks']['global']['thresholds']['40']['new_final_cited_source']==13
@@ -198,7 +201,7 @@ print('Threshold-14/40 search volumes, source recovery, and query-language aggre
 baseline=load(ROOT/'reports/experiments/mast-luna-reader-baseline-v1/metrics.json')
 assert baseline['case_count']==1050 and baseline['invariants']['all_cases_have_50_passages']
 assert baseline['reader_outcome_counts']['invalid_output_raw_fallback']==181
-assert '15,522' in body and progress['tracks']['global']['successful_search_calls']==15522
+assert progress['tracks']['global']['successful_search_calls']==15522
 
 manifest=(ROOT/'reports/experiments/mast-luna-reader-baseline-v1/manifest.yaml').read_text()
 raw_inputs=int(re.search(r'raw_answer_input_cases: (\d+)',manifest)[1])

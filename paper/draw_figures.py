@@ -89,14 +89,14 @@ t(a,45,57,'snippets + findings',7.8)
 t(a,85,57,'full document',7.8)
 arrow(a,14,85,38,85);t(a,26,94,'assign task',7.5)
 arrow(a,38,48,14,48);t(a,26,40,'report findings',7.5)
-arrow(a,52,85,77,85);t(a,65,94,'ID + question',7.5)
+arrow(a,52,85,77,85);t(a,65,94,'document ID + question',7.5)
 arrow(a,77,48,52,48);t(a,65,40,'excerpts + findings',7.5)
 # Tool scope is explicit; exact names remain readable at paper width.
 a.add_patch(Rectangle((33,3),67,29,facecolor='#faf3e9',edgecolor='none'))
 label(a,35,23,'Researcher tools',8,GOLD,True)
 label(a,35,10,'search  ·  read_document  ·  dismiss_search_results',8)
 label(a,0,23,'Lead → Finalizer',8,BLUE,True)
-label(a,0,10,'brief → answer; no tools',7.8)
+label(a,0,10,'answer from brief only',7.8)
 save(f,'agents-tools-context')
 
 # One-shot evidence flow is an inline strip rather than a row of cards.
@@ -157,8 +157,8 @@ for y,(lang,info) in enumerate(rows):
  ax.text(62,y,str(x),ha='center',va='center',fontsize=8,color=INK)
 ax.set(yticks=range(len(rows)),yticklabels=[v['name']+(' (ref.)' if k=='en' else '') for k,v in rows],ylim=(len(rows)-.5,-.7),xlim=(0,67),xticks=[])
 for x,title in [(52,'Never'),(62,'Runs')]:ax.text(x,-1,title,ha='center',va='bottom',fontsize=8,weight='bold',color=INK)
-f.suptitle('Follow-ups recovered sources missing from the first query',x=.015,ha='left',fontsize=10,weight='bold',color=BLUE)
-for x,title,color in [(.15,'First native-language result',BLUE),(.50,'Found in follow-ups',TEAL),(.79,'Never found',GOLD)]:
+f.suptitle('When did searches find documents cited by the English run?',x=.015,ha='left',fontsize=10,weight='bold',color=BLUE)
+for x,title,color in [(.15,'Found on first search',BLUE),(.50,'Found in follow-ups',TEAL),(.79,'Never found',GOLD)]:
  f.text(x,.04,'■ '+title,color=color,fontsize=8)
 save(f,'language-recovery')
 

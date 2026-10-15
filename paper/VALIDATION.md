@@ -335,3 +335,17 @@ languages are all included among the detector candidates.
 Read-selection cross-check: all 467 recovered-anchor reads include a reader
 result whose status is not `failed`; the analysis now requires this explicitly.
 This verifies completed read operations, not the semantic accuracy of findings.
+
+### October 14: annotated clarity revision
+
+Addressed eight PDF comments in the shared manuscript: explicit document-ID
+handoff; finalizer answers from its brief; shorter search-yield prose with exact
+counts retained in the chart; recovery title names the English-cited reference;
+address question uses a blue evidence box; execution table labels means per
+question and explains LLM calls across roles; Lingua is identified as a post-run
+query-language audit; document windows are explicitly part of reading, separate
+from indexing. Retained the distinction between source discovery and answer
+benefit. Updated evidence checks to inspect chart counts rather than require
+repetition in prose. Both LuaLaTeX builds and the evidence verifier pass, both
+PDFs remain nine pages, and rendered pages were inspected. Only the existing
+CEUR title-block overfull warnings remain.
