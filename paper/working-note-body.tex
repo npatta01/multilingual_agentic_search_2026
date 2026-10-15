@@ -78,7 +78,7 @@ Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
 The Indic embedding variant replaces the embedding model. We used pretrained
 models and provider-hosted LLMs without task-specific training or fine-tuning.
 
-\begin{figure}[ht]
+\begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{retrieval-lanes.pdf}
 \caption{From corpus to retrieved evidence. The one-shot path uses dense retrieval;
@@ -109,17 +109,16 @@ directly (28.1\% of pooled one-shot cases; Appendix~\ref{sec:audit}).}
 
 We use LangChain Deep Agents on LangGraph~\cite{deepagents} to coordinate
 focused research assignments. Figure~\ref{fig:deep-agents} shows what each role
-can access. The lead keeps a research brief, assigns up to two researchers at a
+can access. The lead keeps a research brief and assigns up to two researchers at a
 time. The finalizer receives the lead's brief and collected researcher findings.
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{agents-tools-context.pdf}
-\caption{Tool scope and evidence flow. Researchers receive snippets and use three
-tools: search, document reading, and result dismissal. A researcher reads or
-dismisses search results before searching again. Full
-documents stay inside the isolated reader, which extracts
-source spans and returns findings. The finalizer receives the lead's brief and researcher findings; it cannot search or read more documents.}
+\caption{Tool scope and evidence flow. Researchers search, then read or dismiss
+results before searching again. Only the isolated reader sees full documents;
+it returns excerpts and findings. The finalizer answers from the brief and
+researcher findings, without further searches or document reads.}
 \label{fig:deep-agents}
 \end{figure}
 \FloatBarrier
@@ -397,7 +396,7 @@ messages; tool-result clearing removes older outputs. The lead uses Deep Agents'
 
 Model and dataset identifiers used in the experiments.
 
-\begin{table}[ht]
+\begin{table}[!htbp]
 \caption{Pinned data, model, and code identities.}
 \label{tab:pins}
 \centering\footnotesize
@@ -421,7 +420,7 @@ Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
 
 \section{Execution and audit details}
 \label{sec:audit}
-\begin{table}[ht]
+\begin{table}[!htbp]
 \caption{Execution per question: Searches and LLM calls are means, not totals. LLM calls include calls by all agent roles. $\dagger$One-shot model calls pool 1,050 unique query-language cases across tracks; shared rows count once.}
 \label{tab:run-status}
 \centering\small

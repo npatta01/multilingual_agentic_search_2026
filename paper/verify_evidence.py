@@ -227,7 +227,7 @@ assert abs(progress['tracks']['global']['thresholds']['14']['extra_search_calls'
 runner=(ROOT/'src/mast_retrieval/deep_research/runner.py').read_text()
 assert 'research_brief=brief' in runner and 'findings=findings' in runner
 assert 'packet.model_dump_json()' in runner
-assert "brief and researcher findings" in body and 'answer from brief only' not in (PAPER/'draw_figures.py').read_text()
+assert "brief and researcher findings" in re.sub(r"\s+", " ", body) and 'answer from brief only' not in (PAPER/'draw_figures.py').read_text()
 assert round(metrics['global']['model_calls']['mean'],2)==93.48
 assert round(metrics['indic']['model_calls']['mean'],2)==91.19
 print('Early recovery, rounded summaries, model-call means and finalizer inputs verified.')

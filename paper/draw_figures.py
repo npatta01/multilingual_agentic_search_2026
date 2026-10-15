@@ -80,7 +80,7 @@ f.savefig(D/'figures'/'method-style-comparison.png',dpi=180)
 plt.close(f)
 
 # Role labels and a small reader boundary replace four large cards.
-f,a=base(1.85)
+f,a=base(1.48)
 for x,name,color in [(9,'Lead',BLUE),(45,'Researcher',GOLD),(85,'Isolated reader',PURPLE)]:
  a.scatter([x],[85],s=85,color=color)
  t(a,x,70,name,9,True)
@@ -92,7 +92,6 @@ arrow(a,38,48,14,48);t(a,26,40,'report findings',7.5)
 arrow(a,52,85,77,85);t(a,65,94,'document ID + question',7.5)
 arrow(a,77,48,52,48);t(a,65,40,'excerpts + findings',7.5)
 # Tool scope is explicit; exact names remain readable at paper width.
-a.add_patch(Rectangle((33,3),67,29,facecolor='#faf3e9',edgecolor='none'))
 label(a,35,23,'Researcher tools',8,GOLD,True)
 label(a,35,10,'search  ·  read_document  ·  dismiss_search_results',8)
 label(a,0,23,'Lead → Finalizer',8,BLUE,True)

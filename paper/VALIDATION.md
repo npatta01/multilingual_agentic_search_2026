@@ -384,3 +384,12 @@ These are selected paths, not organizer accuracy labels.
 Both builds and the evidence verifier pass. Rendered pages inspected. No new
 body overflows; existing CEUR title-block warnings remain. No paid calls or
 remote writes. Unrelated ledger changes and older `papers/` drafts preserved.
+
+### October 14: whitespace and float placement
+
+Compacted the role diagram vertically without shrinking its label fonts, removed
+the tools-only background, shortened its repetitive caption, and relaxed table
+placement. The role diagram now fits on the method page; the awards walkthrough
+starts a page earlier. All eight figures and analysis content retained. Multilingual
+is nine pages; Indic remains ten. The CEUR class, margins, and body font are
+unchanged. Both builds and evidence checks pass; rendered pages inspected.
