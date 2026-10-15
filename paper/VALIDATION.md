@@ -393,3 +393,18 @@ placement. The role diagram now fits on the method page; the awards walkthrough
 starts a page earlier. All eight figures and analysis content retained. Multilingual
 is nine pages; Indic remains ten. The CEUR class, margins, and body font are
 unchanged. Both builds and evidence checks pass; rendered pages inspected.
+
+### October 14: remove low-value execution appendix
+
+Recounted all 750 selected Multilingual traces: 70,107 `model_end` events,
+with 70,107 distinct per-trace run IDs, versus 70,163 starts. Completed calls
+per question = 93.476, rounding to 93.48. Saved sanitized count evidence in
+`evidence/model-call-audit-2026-10-14.json`. This is not a search-call or billing
+request count. Removed the execution table and long audit appendix from both
+papers because they distract from the system description. Detailed evidence
+remains in repository artifacts and prior commits. Kept only a short reference
+population and offline language-method note beside the relevant analysis.
+Renamed the model/version section “Models and data”; reduced gaps around floats
+without changing text size or page margins. Deep Agents heading now says
+“repeated search.” Both PDFs are nine pages; builds, evidence checks, and
+rendered-page inspection pass.

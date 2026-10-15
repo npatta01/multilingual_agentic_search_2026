@@ -2,6 +2,10 @@
 \usepackage{graphicx}
 \usepackage[section]{placeins}
 \usepackage{microtype}
+% Keep figure gaps compact without changing the CEUR text layout.
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
 \usepackage{tabularx}
 \usepackage{xurl}
 \usepackage{tikz}
@@ -67,8 +71,7 @@ covers \TrackRows{} questions in \TrackLanguages{} languages.
 
 \TrackResultTable
 
-The track covers \TrackTierSummary.
-
+\clearpage
 \section{How the systems work}
 
 We split the English corpus into overlapping passages and index them before
@@ -77,6 +80,7 @@ Qwen3-Embedding-8B~\cite{qwen3embcard}; both approaches rerank passages with
 Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
 The Indic embedding variant replaces the embedding model. We used pretrained
 models and provider-hosted LLMs without task-specific training or fine-tuning.
+
 
 \begin{figure}[!htbp]
 \centering
@@ -99,13 +103,11 @@ sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing c
 \includegraphics[width=\linewidth]{one-shot-reader.pdf}
 \caption{The one-shot reader and answer stages. When extraction produced no
 usable facts or invalid output, the answer stage used the retrieved passages
-directly (28.1\% of pooled one-shot cases; Appendix~\ref{sec:audit}).}
+directly (28.1\% of 1,050 pooled one-shot cases).}
 \label{fig:one-shot-reader}
 \end{figure}
-
 \TrackIndicNote
-
-\subsection{Deep Agents: research in waves}
+\subsection{Deep Agents: repeated search}
 
 We use LangChain Deep Agents on LangGraph~\cite{deepagents} to coordinate
 focused research assignments. Figure~\ref{fig:deep-agents} shows what each role
@@ -123,11 +125,13 @@ researcher findings, without further searches or document reads.}
 \end{figure}
 \FloatBarrier
 
+\begin{samepage}
 \paragraph{Original question, then follow-up searches.}
 The first search request uses the original question in its original language.
 Researchers commonly switched to English for focused follow-up queries.
 Some follow-ups repeated the original question or used other languages;
 Section~\ref{sec:language-recovery} examines the observed behavior.
+\par\end{samepage}
 
 The lead keeps findings and open questions in a research brief. Researchers
 have separate conversations; Appendix~\ref{sec:implementation} describes their
@@ -286,7 +290,8 @@ happened by search 14.
 
 The reference documents were selected by the English runs, so this comparison
 measures convergence on those documents, not a language effect or retrieval
-accuracy. Appendix~\ref{sec:audit} gives the eligible population and counts.
+accuracy. The comparison covers 656 other-language runs from 47 questions with English
+citations; two failed first requests are excluded.
 
 \begin{figure}[!htbp]
 \centering
@@ -301,15 +306,17 @@ set is the English run's citations, not gold relevance labels. Non-English rows 
 
 \begin{samepage}
 Checking each run against its own final citations also shows frequent misses
-on the first search, in both submissions (Appendix~\ref{sec:audit}). This check
+on the first search, in both submissions. This check
 still uses retrospective citations, rather than independently judged evidence.
 \par\end{samepage}
 
-Follow-ups were commonly in English, but not exclusively. An offline detector
-classified 68.1\% as English and left 30.0\% ambiguous. Among queries that first
-found a reference document, 77.9\% were classified as English. Names and short
-keyword strings can be ambiguous. Because follow-ups change both language and
-search clues, these observations do not isolate the benefit of English.
+Follow-ups were commonly classified as English, but not exclusively. Names and
+short keyword strings can be ambiguous. Because follow-ups change both language
+and search clues, these observations do not isolate the benefit of English.
+
+The query-language labels come from an offline Lingua 2.2.0
+analysis~\cite{lingua220}; uncertain labels are left ambiguous. The detector
+was not used to translate or select queries during the runs.
 
 \subsection{Finding a source is not enough: the address example}
 \noindent\begin{tikzpicture}
@@ -392,17 +399,18 @@ messages; tool-result clearing removes older outputs. The lead uses Deep Agents'
 
 \TrackIndicEvaluation
 
-\section{Pinned identities}
+\section{Models and data}
 
-Model and dataset identifiers used in the experiments.
+Model and dataset identifiers used in the experiments. The track covers
+\TrackTierSummary.
 
 \begin{table}[!htbp]
-\caption{Pinned data, model, and code identities.}
+\caption{Models, data, and software versions.}
 \label{tab:pins}
 \centering\footnotesize
 \begin{tabular}{ll}
 \toprule
-Component & Identity \\
+Component & Version or setting \\
 \midrule
 Queries (multilingual / indic) & \texttt{a03771f5} / \texttt{8136627a} \\
 Corpus & 100,195 docs, 488,083 passages, 2,048/256 split \\
@@ -417,44 +425,6 @@ Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\section{Execution and audit details}
-\label{sec:audit}
-\begin{table}[!htbp]
-\caption{Execution per question: Searches and LLM calls are means, not totals. LLM calls include calls by all agent roles. $\dagger$One-shot model calls pool 1,050 unique query-language cases across tracks; shared rows count once.}
-\label{tab:run-status}
-\centering\small
-\begin{tabular}{lrrr}
-\toprule
-Approach & Questions & Searches/question & LLM calls/question \\
-\midrule
-\TrackApproachRows
-\bottomrule
-\end{tabular}
-\end{table}
-LLM calls count planning, document reading, and synthesis across all roles;
-they are not search calls. Readers process long documents in overlapping
-windows (approximately 48,000 tokens per window); this is separate from indexing.
-
-The one-shot reader extracted no facts in 114 cases and returned invalid
-structured output after repair in 181. The answer stage therefore received the
-original passages in 295 of 1,050 pooled cases (28.1\%). Retrieval returned
-50 passages in every case.
-
-The reference-document analysis uses the 47 English runs with final citations.
-Of 658 possible other-language comparisons, two had failed initial requests,
-leaving 656. The first results contain a reference document in 168 cases;
-follow-ups find one in 476, while 12 never do. Of the recoveries, 467 read the
-source, 436 happen by search 14, and 471 by search 40. Against each run's own
-citations, the initial result lacks a final-cited source in 463/662 Multilingual
-and 328/383 Indic runs. Welsh exceeds English's search count in 25/50 matched
-cases, and Swahili in 26/50.
-
-Query-language labels use the offline Lingua 2.2.0 detector~\cite{lingua220};
-low-confidence queries are marked ambiguous. This is a post-run audit, not a
-translation or query-selection component. The 13,865 follow-ups include 9,447
-English, 259 other-language, and 4,159 ambiguous labels. The 476 discovery-query
-labels include 371 English, five other-language, and 100 ambiguous labels.
 
 \begin{aideclaration}
 OpenAI Codex assisted with code generation, drafting, evidence checks, figures,

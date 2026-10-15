@@ -84,7 +84,6 @@ for language in effort['languages'].values():
     for metric in language['metrics'].values():
         xs=[int(x) for x,n in metric['frequencies'].items() for _ in range(n)]
         assert len(xs)==50 and statistics.median(xs)==metric['median']
-assert '25/50' in body and '26/50' in body
 assert r'\TrackEffortFigure' in body
 assert effort['languages']['cy']['metrics']['searches']['more_than_english']==25
 assert effort['languages']['sw']['metrics']['searches']['more_than_english']==26
@@ -189,8 +188,6 @@ assert c['followup_anchor_read']==467
 assert c['followup_anchor_first_found_after_40']<=c['followup_anchor_first_found_after_14']==40
 for key in ['anchor_in_first_result','anchor_only_in_followups','anchor_never_found']:
     assert sum(v.get(key,0) for v in match['by_language'].values())==c[key]
-for text in ['168','476','371','9,447','4,159','181','114 cases']:
-    assert text in body
 assert progress['language_method']['version']=='2.2.0'
 assert progress['tracks']['global']['thresholds']['40']['new_final_cited_source']==13
 assert progress['tracks']['indic']['thresholds']['40']['new_final_cited_source']==9
@@ -215,12 +212,10 @@ for track,late_count,denominator in [('global',463,662),('indic',328,383)]:
     own=progress['tracks'][track]['own_citation_discovery']
     assert own['none_in_first_found_later']==late_count
     assert own['none_in_first_found_later']+own['any_in_first_result']==denominator
-    assert f'{late_count}/{denominator}' in body
 
 # Source-derived constraints added during the full prose/claim audit.
 assert c['anchor_only_in_followups']-c['followup_anchor_first_found_after_14']==436
 assert c['anchor_only_in_followups']-c['followup_anchor_first_found_after_40']==471
-assert '436' in body and '471' in body
 assert round(100*9447/13865,1)==68.1 and round(100*4159/13865,1)==30.0
 assert round(100*371/476,1)==77.9
 assert abs(progress['tracks']['global']['thresholds']['14']['extra_search_calls']/15522-.5)<.001
@@ -244,3 +239,11 @@ assert body.index('\\appendix')<body.index('\\label{fig:late-evidence}')
 assert body.index('\\appendix')<body.index('\\label{fig:language-effort}')
 assert body.index('\\label{tab:awards-languages}')<body.index('\\appendix')
 print('Running-example language comparison, submitted ceiling and appendix placement verified.')
+
+model_audit=load(PAPER/'evidence/model-call-audit-2026-10-14.json')
+assert model_audit['questions']==metrics['global']['selected_rows']==750
+assert model_audit['model_end_events']==model_audit['unique_completed_run_ids_summed_per_trace']==metrics['global']['model_calls']['total']==70107
+assert model_audit['model_end_events']/model_audit['questions']==93.476
+assert round(model_audit['completed_calls_per_question'],2)==model_audit['rounded_mean']==93.48
+assert 'Execution and audit details' not in body and 'Pinned identities' not in body
+print('Completed-call total and removed appendix/table verified.')

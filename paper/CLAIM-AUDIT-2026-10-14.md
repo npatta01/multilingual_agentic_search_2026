@@ -80,3 +80,12 @@ does not cite it and exports an inability answer. Hindi's first reading gives
 two findings from other categories. Final outputs match the frozen exports.
 A late cited document is not proof of improvement over a hypothetical stopped run.
 The full trial PDFs are ten pages; prior nine-page versions remain at `5bbf8e0`.
+
+## Execution-table removal
+
+The 93.48 value was independently recounted from selected traces: 70,107
+completed model events with distinct run IDs / 750 questions = 93.476. It is
+correct as a mean of recorded completed LLM calls. The table and long execution
+audit section were removed as low-value paper content; evidence remains in
+`evidence/model-call-audit-2026-10-14.json` and the original run metrics.
+The paper now keeps only the local analysis definitions needed by its figures.
