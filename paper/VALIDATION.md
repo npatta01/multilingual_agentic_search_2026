@@ -349,3 +349,13 @@ benefit. Updated evidence checks to inspect chart counts rather than require
 repetition in prose. Both LuaLaTeX builds and the evidence verifier pass, both
 PDFs remain nine pages, and rendered pages were inspected. Only the existing
 CEUR title-block overfull warnings remain.
+
+### October 14: full readability and claim audit
+
+See `CLAIM-AUDIT-2026-10-14.md` for the claim-to-source ledger and limits.
+Fresh trace and search-progress replays reproduce existing aggregates. Corrected
+finalizer inputs (brief plus researcher findings), narrowed multilingual claims,
+moved detailed audit counts to the appendix, removed repeated prose and excessive
+Indic numerical narration, and replaced titles with descriptive compliant titles.
+Retained the two examples with distinct purposes and explicit Multilingual scope.
+Both builds and evidence checks pass; both PDFs remain nine pages.

@@ -170,3 +170,12 @@ Both notes are nine pages and pass numerical/source/render checks.
 
 Next evidence decision: a scored 14/40-search stopping comparison, with
 provider calls and cost bounded before any new paid evaluation.
+
+## October 14 readability/claim pass
+
+Completed: numerical prose simplification, repetitive prose removal, selected
+example scope clarified, finalizer-packet correction, descriptive titles, and
+fresh offline trace/search audit. Evidence and remaining unknowns are recorded
+in `CLAIM-AUDIT-2026-10-14.md`. No additional figure or paid experiment needed
+for the current descriptive claims. Next scientific decision remains whether
+to run a matched, scored stopping comparison; no stopping budget is validated.

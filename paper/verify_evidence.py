@@ -152,10 +152,11 @@ for track,mean,maximum in [('multilingual','20.70',100),('indic','19.86',87)]:
     wrapper=(PAPER/f'{track}.tex').read_text()
     assert f'\\newcommand{{\\TrackMeanSearch}}{{{mean}}}' in wrapper
     assert f'\\newcommand{{\\TrackMaxSearch}}{{{maximum}}}' in wrapper
-    assert 'Team NP at MAST 2026:' in wrapper
+    title=re.search(r'\\title\{([^}]+)\}',wrapper)[1]
+    assert all(word not in title for word in ['Team NP','MAST','Multilingual Track','Indic Track'])
 for removed in ['No task-specific training was used','The run took about','Matching a source location does not prove','This first search belongs','\\paragraph{Reproducibility.}']:
     assert removed not in body
-print('Simple team titles, mean/max search wording and requested removals verified.')
+print('Descriptive titles, search macros and requested removals verified.')
 
 # New Section 4: budgets, matched recovery, and uncertainty-aware language labels.
 progress=load(PAPER/'evidence/search-progress.json')
@@ -215,3 +216,18 @@ for track,late_count,denominator in [('global',463,662),('indic',328,383)]:
     assert own['none_in_first_found_later']==late_count
     assert own['none_in_first_found_later']+own['any_in_first_result']==denominator
     assert f'{late_count}/{denominator}' in body
+
+# Source-derived constraints added during the full prose/claim audit.
+assert c['anchor_only_in_followups']-c['followup_anchor_first_found_after_14']==436
+assert c['anchor_only_in_followups']-c['followup_anchor_first_found_after_40']==471
+assert '436' in body and '471' in body
+assert round(100*9447/13865,1)==68.1 and round(100*4159/13865,1)==30.0
+assert round(100*371/476,1)==77.9
+assert abs(progress['tracks']['global']['thresholds']['14']['extra_search_calls']/15522-.5)<.001
+runner=(ROOT/'src/mast_retrieval/deep_research/runner.py').read_text()
+assert 'research_brief=brief' in runner and 'findings=findings' in runner
+assert 'packet.model_dump_json()' in runner
+assert "brief and researcher findings" in body and 'answer from brief only' not in (PAPER/'draw_figures.py').read_text()
+assert round(metrics['global']['model_calls']['mean'],2)==93.48
+assert round(metrics['indic']['model_calls']['mean'],2)==91.19
+print('Early recovery, rounded summaries, model-call means and finalizer inputs verified.')

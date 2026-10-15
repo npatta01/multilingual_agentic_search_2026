@@ -96,7 +96,7 @@ a.add_patch(Rectangle((33,3),67,29,facecolor='#faf3e9',edgecolor='none'))
 label(a,35,23,'Researcher tools',8,GOLD,True)
 label(a,35,10,'search  ·  read_document  ·  dismiss_search_results',8)
 label(a,0,23,'Lead → Finalizer',8,BLUE,True)
-label(a,0,10,'answer from brief only',7.8)
+label(a,0,10,'findings → answer',7.8)
 save(f,'agents-tools-context')
 
 # One-shot evidence flow is an inline strip rather than a row of cards.

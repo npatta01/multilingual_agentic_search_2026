@@ -21,8 +21,10 @@ Official EM (\%) & 27.56 & 26.00 & $-1.56$ & ---\\
 \end{tabular}
 \end{table}
 
-The retrieval intervals use 1,000 bootstrap resamples of the 50 underlying question clusters; both include zero. The mean top-100 document overlap is 97.83\%; the top-ranked document changes on only 4.44\% of queries. Most retrieved candidates therefore remain the same.
+The retrieval intervals use 1,000 bootstrap resamples of the 50 underlying
+question clusters; both include zero. Almost all top-100 documents are shared
+between the two indexes (97.83\% mean overlap). The embedding change produced
+no clear retrieval gain and did not improve the official answer score. No
+significance estimate is available for the official EM difference.
 
-The measured evidence-recall changes are mixed across languages: Gujarati gains 0.74 points and Kannada 0.67, while Tamil loses 0.56 and Odia loses 0.42. These small descriptive slices contain 50 queries each. The slight aggregate retrieval gain did not translate into better official answer accuracy. We therefore found no demonstrated end-to-end value from this swap in the submitted pipeline; this is not a claim about every use of the model. No significance estimate is available for the official EM difference.
-
-The published leaderboard labels submission 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy. A 15-query tail also required a larger host request-size ceiling; its model, prompt, passages, and decoding settings were unchanged.
+The published leaderboard labels submission 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy.
