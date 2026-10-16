@@ -479,3 +479,22 @@ is preserved. The author reviewed the before/after comparison and authorized
 a commit and PR on October 16. Both build targets and the evidence verifier
 were rechecked before staging. Comparison copies remain local; unrelated
 ledger edits and older drafts were left untouched.
+
+### October 16: replace awkward wording
+
+Replaced the abstract's "complete systems" comparison shorthand in both notes
+with the concrete explanation that models and retrieval methods also differ,
+so the scores do not tell us how much extra searches helped. Simplified the
+metric explanation, shared-run caveat, citation analysis, overlapping threshold
+groups, and uncertainty wording. Preserved the numerical results, figures,
+scientific limitations, and separate Indic/Multilingual examples.
+
+Both LuaLaTeX builds, `verify_evidence.py`, and the paper whitespace check pass.
+Inspected all 17 rendered pages and the revised Multilingual abstract at full
+size. Indic remains eight pages and Multilingual nine, with eight figures
+each and no new body overflows. Existing CEUR title-block warnings remain.
+The author requested a PR for this wording revision on October 16. Both build
+targets and the evidence verifier were rechecked before committing. Issue #42
+will identify the new revision, abstracts, and exact PDF hashes as part of the
+PR handoff. Previous local upload copies are preserved; no CMT submission is
+performed by this revision.

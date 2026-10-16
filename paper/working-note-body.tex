@@ -53,15 +53,15 @@ We compare two one-shot readers and a research-agent system. The one-shot
 comparison tests whether replacing the base embedding model with a released
 Indic-tuned adaptation helps retrieve evidence or answer these questions.
 The agentic submission uses the same architecture as our companion
-Multilingual system. This note reports the Indic results and follows actual
-Indic trajectories to examine how searches and focused document reads supplied
-the final answers.
+Multilingual system. This note reports the Indic results and follows
+recorded runs to show how searches and document reads contributed to the
+final answers.
 \else
 MAST asks systems to answer questions in multiple languages from a fixed English
 corpus~\cite{mast2026}, building on BrowseComp~\cite{wei2025browsecomp} and
 BrowseComp-Plus~\cite{chen2026browsecomp}. We participated as \textbf{team NP},
-with a one-shot reader and an agentic system. The reader answers from one
-retrieved passage packet. The agentic system uses intermediate findings to
+with a one-shot reader and an agentic system. The reader answers from a single
+set of retrieved passages. The agentic system uses intermediate findings to
 choose further searches and document reads.
 
 \TrackRunExplanation{} We examine where follow-up searches found sources
@@ -71,9 +71,10 @@ The companion note describes the same architecture for the other track.
 
 \section{Official results}
 Table~\ref{tab:official-results} reports the official MAST leaderboard scores~\cite{official2026}.
-The organizers report using Opus 5 as judge. EM measures normalized answer
-agreement with judge adjudication of semantic equivalents; recall measures
-retrieved evidence coverage. Turns are mean search calls. Each submitted run
+The organizers report using Opus 5 as judge. For EM, answers are normalized
+and the judge checks whether different wording has the same meaning. Recall
+measures how many relevant documents were retrieved. Turns are the average
+number of search calls per question. Each submitted run
 covers \TrackRows{} questions in \TrackLanguages{} languages.
 
 \TrackResultTable
@@ -100,10 +101,10 @@ document enter the pool, and the best 500 are reranked to 50.}
 \label{fig:lanes}
 \end{figure}
 
-\subsection{One-shot: read the packet, answer}
+\subsection{One-shot: retrieve, read, and answer}
 
-The Luna reader turns the 50 passages into facts, source spans, and unresolved
-clues. The answer stage uses this evidence to answer and cite the supplied
+The Luna reader extracts facts and supporting excerpts from the 50 passages
+and notes unresolved clues. The answer stage uses this evidence to answer and cite the supplied
 sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing clues.
 
 \begin{figure}[!htbp]
@@ -125,7 +126,7 @@ time. The finalizer receives the lead's brief and collected researcher findings.
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{agents-tools-context.pdf}
-\caption{Tool scope and evidence flow. Researchers search, then read or dismiss
+\caption{What each agent can read and pass to the next stage. Researchers search, then read or dismiss
 results before searching again. Only the isolated reader sees full documents;
 it returns excerpts and findings. The finalizer answers from the brief and
 researcher findings, without further searches or document reads.}
@@ -176,8 +177,8 @@ a matching nomination list.
 \paragraph{What the follow-up added.}
 The third assignment reused a director clue from the first partial report,
 and its search returned the nomination list cited in the final answer.
-One writer--director overlap remained unchecked, and a reader extraction blurred
-winner versus nominees. The category/year matches the Academy record, but this does not verify every
+One writer--director overlap remained unchecked, and the reader did not clearly
+distinguish the winner from the other nominees. The category/year matches the Academy record, but this does not verify every
 clue or establish what the system would have answered if stopped earlier.
 
 
@@ -225,15 +226,15 @@ the two notes describe different executions of the same question.
 
 \section{Observations across the submitted runs}
 
-The example's differing paths also appear in the wider trace audit. Follow-ups
+The other recorded runs also show different search paths. Follow-ups
 often found documents absent from the first search results, and the recorded
 queries commonly switched to English. Follow-ups also used new clues, so these
 runs do not show whether switching to English helped on its own.
 
 Most runs stopped well below the largest observed search counts. Few of those
 continuing beyond 40 first found a new document later cited in the answer.
-Searches can also verify or reject candidates without adding citations, so this
-is not a measure of wasted compute. Appendix~\ref{sec:trace-details} retains the
+A search can check or reject a candidate without adding a citation, so a lack
+of new citations does not mean the search was wasted. Appendix~\ref{sec:trace-details} retains the
 full source-discovery, language, and effort analyses, plus the address example.
 \fi
 
@@ -242,23 +243,24 @@ full source-discovery, language, and effort analyses, plus the address example.
 The documents an answer cites do not tell us which searches were useful. A search
 can verify or rule out a candidate without adding a citation; an uncited answer
 is not necessarily wrong. We have not scored answers stopped at searches 14 or
-40, so the traces do not establish a safe search budget or wasted compute.
+40, so we do not know how many searches could be cut without lowering accuracy.
 
 \ifIndicNote
 The source-discovery analysis follows each run's final citations, rather than
 independently judged relevant documents. The Bengali, Hindi, and Kannada cases
 illustrate selected paths; they do not measure how common these behaviors are.
-Some trajectories also appear in the companion submission, so the two track
-results are not independent replications.
+Some runs are shared with the companion submission, so the two sets of results
+are not independent.
 \else
-The language analysis uses English-selected references and automatic language
-labels. The paired examples illustrate recorded behavior, not its prevalence.
-The two submissions share some trajectories and are not independent replications.
+The language analysis uses documents cited by the English runs and automatic
+language labels. The paired examples show what happened in selected runs,
+not how often each behavior occurs. Some runs are shared between the two
+submissions, so their results are not independent.
 \fi
 
 \begin{samepage}
-The systems differ in models, retrieval, and reading context, so their score
-difference cannot be attributed to repeated search alone. Hosted models are
+The systems use different models, retrieval methods, and reading context,
+so we cannot tell how much of the score difference came from extra searches. Hosted models are
 named by provider aliases without fixed versions, so exact reruns may differ.
 \par\end{samepage}
 
@@ -269,8 +271,8 @@ for the one-shot reader. Follow-ups often found documents absent from the first
 results.
 \ifIndicNote
 The Indic embedding swap did not improve the official answer score. The
-Bengali example shows why retrieving a page can still require focused rereads
-before the answer can use it.
+Bengali example shows that the reader needed a second attempt to extract
+the right facts from a retrieved page.
 \else
 The running example shows both useful follow-ups and a failure after a
 source was read.\TrackConclusionNote
@@ -294,8 +296,8 @@ in each run accounted for half of all search calls.
 Among runs that continued, about one in five first found a source later cited
 in the answer after search 14; beyond 40, about one in nine did so.
 Figure~\ref{fig:late-evidence} gives the counts and separates runs with no
-citations. These are different, nested groups of runs, so the percentages
-alone do not establish diminishing returns or answer improvement.
+citations. Runs beyond 40 are also counted in the group beyond 14. Comparing
+these percentages does not show whether extra searches improved answers.
 
 \begin{figure}[!htbp]
 \centering
@@ -304,7 +306,7 @@ alone do not establish diminishing returns or answer improvement.
  each threshold. Teal means at least one final-cited source first appeared
  later; grey means all final-cited sources had appeared already; amber means
  the final answer had no citations. Calls are the additional searches beyond
- the threshold. The two thresholds are nested, not separate groups.}
+ the threshold. Runs beyond 40 are also included in the group beyond 14.}
 \label{fig:late-evidence}
 \end{figure}
 
@@ -324,8 +326,9 @@ all remaining runs (Figure~\ref{fig:language-recovery}). Most of these recoverie
 happened by search 14.
 
 The reference documents were selected by the English runs, so this comparison
-measures convergence on those documents, not a language effect or retrieval
-accuracy. The comparison covers 656 other-language runs from 47 questions with English
+shows whether the language versions found the same sources. It does not
+measure retrieval accuracy or show whether query language caused a difference.
+The comparison covers 656 other-language runs from 47 questions with English
 citations.
 
 \begin{figure}[!htbp]
@@ -342,12 +345,13 @@ set is the English run's citations, not gold relevance labels. Non-English rows 
 \begin{samepage}
 Checking each run against its own final citations also shows frequent misses
 on the first search, in both submissions. This check
-still uses retrospective citations, rather than independently judged evidence.
+still uses documents chosen for the final answer, rather than an independent
+assessment of which documents were relevant.
 \par\end{samepage}
 
 Follow-ups were commonly classified as English, but not exclusively. Names and
 short keyword strings can be ambiguous. Because follow-ups change both language
-and search clues, these observations do not isolate the benefit of English.
+and search clues, we cannot tell how much switching to English helped.
 
 The query-language labels come from an offline Lingua 2.2.0
 analysis~\cite{lingua220}; uncertain labels are left ambiguous. The detector
@@ -366,12 +370,12 @@ company. What was the street name of the business at number 29?
 };
 \end{tikzpicture}\par\smallskip
 Table~\ref{tab:paired-case} compares English, Welsh, and Swahili versions.
-English named a street but retained a building-history conflict; no organizer
-case-level judgment is available. We follow an English-cited source through
+The English answer named a street but left a conflict about the building's
+history unresolved. We follow an English-cited source through
 the Welsh and Swahili runs.
 
 \begin{table}[!htbp]
-\caption{Selected trajectories for the same address question. The source columns follow an English-cited document. ``Unresolved'' describes the exported answer.}
+\caption{Selected trajectories for the same address question. The source columns follow an English-cited document. ``Unresolved'' describes the final answer.}
 \label{tab:paired-case}
 \centering\small
 \begin{tabular}{lrrrlll}

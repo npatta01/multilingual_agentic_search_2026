@@ -242,3 +242,19 @@ the pre-existing CEUR title-block warnings remain. Checkpoint `7969c90` is
 preserved. The author reviewed the before/after comparison and authorized a
 commit and PR on October 16. No new experiments or provider calls; venue
 submission remains separate.
+
+## October 16: replace awkward wording before submission
+
+Objective: replace abstract shorthand about comparing complete systems with
+a concrete explanation of the differences, and simplify similarly awkward
+prose in both notes. Preserve the numerical results, evidence boundaries,
+figures, and track-specific examples.
+
+Completed: rebuilt both PDFs, passed the evidence verifier and whitespace
+check, and inspected all 17 rendered pages plus the revised abstract at full
+size. Indic remains eight pages and Multilingual nine, with eight figures
+each. Numerical results and figure assets are unchanged; only the existing
+CEUR title-block overflow warnings remain. The author requested a PR for these
+edits on October 16. The PR workflow includes refreshing issue #42 with the
+new revision, abstract wording, and exact PDF hashes. Previous local upload
+copies are preserved; no CMT submission is performed by this wording revision.
