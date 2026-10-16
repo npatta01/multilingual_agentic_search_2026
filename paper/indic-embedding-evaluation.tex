@@ -1,9 +1,17 @@
 \section{Embedding comparison}
 \label{sec:indic-embedding}
-The Indic variant uses \texttt{LingoIITGN/qwen-indic-v1}, a released LoRA adaptation of Qwen3-Embedding-8B. We changed the embedding model and index while holding passage splitting, the 500-document/500-passage retrieval contract, reranker, reader and answer models, and prompts fixed. We did not train this checkpoint.
+We tested the released \texttt{qwen-indic-v1} checkpoint only in the one-shot
+pipeline; the agentic system used the base Qwen3 model. We changed the embedding model and index
+while holding passage splitting, retrieval settings, reranker, reader and answer
+models, and prompts fixed. We did not train this checkpoint.
 
 \begin{table}[!htbp]
-\caption{Embedding comparison on 450 Indic queries. Recall@100 comes from the paired retrieval experiment; EM and submission recall come from official base and Indic-embedding submissions. Deltas are percentage points. Each recall@100 measures positive documents recovered in the top 100 retrieved document IDs before answer generation, divided by all positive documents in its respective evidence or gold relevance set. Official recall is a different evaluation stage; these values are not interchangeable.}
+\caption{Embedding comparison on 450 Indic queries. Recall@100 is the average
+fraction of labeled documents found in each query's top 100 results.
+Evidence labels cover supporting documents; gold labels identify documents
+that contain the final answer, including implicitly~\cite{chen2026browsecomp}.
+Deltas are percentage points. Official submission recall and EM are separate
+evaluation measures.}
 \label{tab:indic-embedding}
 \centering\small
 \begin{tabular}{lrrrr}
@@ -31,4 +39,6 @@ The two indexes returned almost the same top-100 documents (about 98\%
 overlap). The small retrieval difference was too uncertain to show an
 improvement, and the official answer score was lower with the Indic embedding.
 
-The published leaderboard labels submission 2 with Qwen3-Embedding-8B, while the frozen local submission record identifies qwen-indic-v1. We retain the organizer's scores and disclose the unresolved metadata discrepancy.
+Our frozen record labels this run \texttt{qwen-indic-v1}; the leaderboard
+labels it as the base model. We reproduce its scores unchanged. The paired retrieval
+comparison uses our separately recorded model and index identities.

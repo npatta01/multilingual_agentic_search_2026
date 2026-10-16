@@ -29,7 +29,7 @@ def label(a,x,y,s,size=9,color=INK,bold=False):
 TEAL='#247e78'; GOLD='#a66520'; PURPLE='#73518c'
 LANES=[
  ('INDEX','prepare once',BLUE,[('English documents','Corpus'),('Overlapping passages','2,048 tokens · overlap 256'),('Qwen embeddings','Separate dense index')]),
- ('ONE-SHOT','retrieve once',TEAL,[('Original question','Native language'),('Dense retrieval','500 documents'),('Rerank passages','Keep the best 50')]),
+ ('ONE-SHOT','retrieve once',TEAL,[('Original question','Native language'),('Dense retrieval','500 documents'),('Rerank passages','500 → 50 passages')]),
  ('AGENTIC','repeat as needed',GOLD,[('Search query','Original, then focused'),('Hybrid retrieval','128 dense + ≤32 BM25'),('Merge + rerank','≤10 docs · ≤3 snippets each')])]
 
 def retrieval_panel(a,style='editorial',offset=0,scale=1):
@@ -177,7 +177,7 @@ rows=[
  ('2–11',58,'Explore director / birthplace clues.','Retain Fincher → Colorado.\nFirst report is incomplete.','#a56b32'),
  ('12–15',49,'Try animal and creature titles.','No matching category or year.\nSecond report is incomplete.','#a56b32'),
  ('16',40,'Search Fincher’s Oscar-nominated films.','Use a director from the earlier report\nto narrow the next search.',BLUE),
- ('17',31,'Search for a complete ceremony list;\nread a returned ceremony record.','Find the five-film group: War Horse +\nThe Girl with the Dragon Tattoo.',BLUE),
+ ('17',31,'Search for a complete ceremony list;\nread a returned ceremony record.','Find the five-film lineup, including\nWar Horse and The Girl with the Dragon Tattoo.',BLUE),
  ('18–20',22,'Check birthplaces, films and date.','Category/year identified; one writer–\ndirector overlap still unchecked.','#297567')]
 for n,y,action,evidence,c in rows:
  left(2,y,n,9,c,True);left(15,y,action,8.5);left(56,y,evidence,8.5)

@@ -85,7 +85,8 @@ We split the English corpus into overlapping passages and index them before
 answering questions (Figure~\ref{fig:lanes}). The base embedding model is
 Qwen3-Embedding-8B~\cite{qwen3embcard}; both approaches rerank passages with
 Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
-The Indic embedding variant replaces the embedding model. We used pretrained
+The Indic embedding variant changes only the one-shot retriever; agentic
+retrieval uses the base model. We used pretrained
 models and provider-hosted LLMs without task-specific training or fine-tuning.
 
 
@@ -110,7 +111,7 @@ sources (Figure~\ref{fig:one-shot-reader}). It cannot search again for missing c
 \includegraphics[width=\linewidth]{one-shot-reader.pdf}
 \caption{The one-shot reader and answer stages. When extraction produced no
 usable facts or invalid output, the answer stage used the retrieved passages
-directly (28.1\% of 1,050 pooled one-shot cases).}
+directly.}
 \label{fig:one-shot-reader}
 \end{figure}
 \TrackIndicNote
@@ -132,12 +133,16 @@ researcher findings, without further searches or document reads.}
 \end{figure}
 \FloatBarrier
 
+\paragraph{Search limit.}
+We intended 20 searches per question, but a configuration error allowed up to
+120. Runs beyond 20 were unplanned.
+
 \begin{samepage}
 \paragraph{Original question, then follow-up searches.}
 The first search request uses the original question in its original language.
 Researchers commonly switched to English for focused follow-up queries.
-Some follow-ups reused the question word for word in its original language;
-Section~\ref{sec:language-recovery} examines the observed behavior.
+Some follow-ups reused the question word for word in its original language.
+Section~\ref{sec:language-recovery} examines when cited sources first appeared.
 \par\end{samepage}
 
 The lead keeps findings and open questions in a research brief. Researchers
@@ -214,10 +219,9 @@ categories. The finalizer reported that the research packet still lacked a
 complete five-film lineup matching the clues and returned ``Unable to determine.''
 Retrieving the right page had not supplied the needed facts to the finalizer.
 
-We intended a limit of 20 searches per question, but a configuration error
-allowed up to 120. These longer runs were therefore accidental. Welsh found
-its final source after 20, but we have not tested what it would have answered
-if stopped earlier.
+Welsh found its final source after the intended limit of 20 searches. The
+separate Hindi run in our Indic submission returned the category and year;
+the two notes describe different executions of the same question.
 
 \section{Observations across the submitted runs}
 
@@ -254,9 +258,8 @@ The two submissions share some trajectories and are not independent replications
 
 \begin{samepage}
 The systems differ in models, retrieval, and reading context, so their score
-difference cannot be attributed to repeated search alone. Provider aliases lack
-immutable revisions. A matched, scored stopping comparison is needed to choose
-a search budget.
+difference cannot be attributed to repeated search alone. Hosted models are
+named by provider aliases without fixed versions, so exact reruns may differ.
 \par\end{samepage}
 
 \section{Conclusion}
@@ -267,12 +270,10 @@ results.
 \ifIndicNote
 The Indic embedding swap did not improve the official answer score. The
 Bengali example shows why retrieving a page can still require focused rereads
-before the answer can use it. Longer runs also continued checking clues after
-finding that page; these observations do not establish a better search budget.
+before the answer can use it.
 \else
 The running example shows both useful follow-ups and a failure after a
-source was read. Unintended search overruns exposed additional behavior, but
-do not establish a better search budget.\TrackConclusionNote
+source was read.\TrackConclusionNote
 \fi
 
 \appendix
@@ -462,8 +463,10 @@ Validator & \texttt{mast-validate@642724aa}, strict, 0 errors \\
 \end{table}
 
 \begin{aideclaration}
-OpenAI Codex assisted with code generation, drafting, evidence checks, figures,
-and LaTeX revision.
+OpenAI Codex assisted with code generation, drafting and revision, evidence
+checks, figure scripts, and LaTeX. Gemini and Claude Opus provided editorial
+feedback. The authors reviewed and edited the material and take full
+responsibility for its content.
 \end{aideclaration}
 
 \bibliography{references}

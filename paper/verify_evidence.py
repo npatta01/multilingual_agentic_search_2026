@@ -162,8 +162,11 @@ for value in ['73','214','79','13','58','43','7,755','2,207']:
     assert value in yield_chart
 assert 'one in five' in body and 'one in nine' in body
 assert 'stopped at search 14' in body
-assert 'OpenCode' not in body and 'Gemini' not in body
-print('Post-median cited-evidence counts and narrowed AI declaration verified.')
+assert 'OpenCode' not in body
+assert all(tool in body for tool in ['OpenAI Codex', 'Gemini', 'Claude Opus'])
+assert body.index('\\paragraph{Search limit.}')<body.index('\\section{A running example')
+assert '1,050 pooled' not in body
+print('Post-median cited-evidence counts, search-limit placement and AI disclosure verified.')
 
 for track,mean,maximum in [('multilingual','20.70',100),('indic','19.86',87)]:
     wrapper=(PAPER/f'{track}.tex').read_text()

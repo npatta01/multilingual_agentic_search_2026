@@ -462,3 +462,20 @@ question-group resampling and the lack of an official answer-score uncertainty
 estimate. Exact resampling settings remain in the experiment evidence.
 Indic rebuild, evidence verifier, whitespace check, and rendered-page inspection
 pass; the PDF remains eight pages.
+
+### October 16: bounded clarity pass after advisor review
+
+Moved the accidental search-limit disclosure into Methods, clarified rereads in
+the Bengali example, removed the pooled fallback percentage, and defined the
+local retrieval measures and one-shot-only embedding comparison. Simplified
+repeated caveats and updated the AI-use declaration from documented tool use.
+The official scores, track-specific evidence, and eight figures per note remain.
+
+Both fresh LuaLaTeX builds, `verify_evidence.py`, and `git diff --check -- paper`
+pass. Inspected all 17 rendered pages and the revised Indic analysis at full
+size. Indic remains eight pages and Multilingual nine, with no new body
+overflows; pre-existing CEUR title-block warnings remain. Checkpoint `7969c90`
+is preserved. The author reviewed the before/after comparison and authorized
+a commit and PR on October 16. Both build targets and the evidence verifier
+were rechecked before staging. Comparison copies remain local; unrelated
+ledger edits and older drafts were left untouched.

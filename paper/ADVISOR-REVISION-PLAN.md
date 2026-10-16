@@ -223,3 +223,22 @@ every page. Indic is eight pages; Multilingual is nine. Each has eight figures.
 The Bengali/Hindi/Kannada examples resolve to distinct selected Indic trajectories,
 not their Multilingual counterparts. Next: author annotation review. No model
 calls or external publication.
+
+## October 16: bounded clarity pass after Astra and Opus review
+
+User approved a small clarity pass after saving checkpoint `7969c90`. Keep
+structure, eight figures per note, official scores, and distinct track evidence.
+Apply checked reporting fixes: search limit in methods; explicit reread labels;
+remove pooled fallback percentage; define local recall labels/averaging; specify
+one-shot-only embedding swap and qualify its table label; explain separate Hindi
+executions; update the complete AI-use disclosure from documented review records.
+Retain uncertainty without repeating the stopping-budget caveat in conclusions.
+
+Completed: regenerated only the changed figure assets, rebuilt both PDFs,
+passed the evidence verifier and whitespace check, and inspected all 17 rendered
+pages, including the revised Indic analysis at full size. Indic remains eight
+pages and Multilingual nine, with eight figures each. No new body overflows;
+the pre-existing CEUR title-block warnings remain. Checkpoint `7969c90` is
+preserved. The author reviewed the before/after comparison and authorized a
+commit and PR on October 16. No new experiments or provider calls; venue
+submission remains separate.

@@ -26,12 +26,12 @@ ax.set(xlim=(0, 100), ylim=(0, 100)); ax.axis('off')
 ax.add_patch(Rectangle((0, 80), 100, 20, facecolor='#eef4f8', edgecolor='none'))
 ax.text(2, 93, 'BENGALI QUESTION  ·  Indic submission', color=BLUE, weight='bold', fontsize=10)
 ax.text(2, 85, 'Find the Oscar category and year from five films and director clues.', color=INK, fontsize=9)
-for x, title in [(2, 'SEARCH'), (15, 'ACTION'), (61, 'READ / REPORT')]:
+for x, title in [(2, 'SEARCHES DONE'), (15, 'ACTION'), (61, 'READ / REPORT')]:
     ax.text(x, 76.5, title, color='#566673', fontsize=7, weight='bold')
 rows = [
     ('1–9', 'Search for a matching category', 'First report: no verified lineup.', GOLD),
     ('10', 'Find and read the ceremony page', 'Read returns Best Director entries.', GOLD),
-    ('11', 'Ask for the exact cinematography row', 'Read returns the required five films.', BLUE),
+    ('11', 'Reread the exact cinematography row', 'Read returns the required five films.', BLUE),
     ('12–15', 'Recheck category, winner, and year', 'Further reads before final output.', BLUE),
 ]
 for y, (search, action, outcome, color) in zip([69, 53, 37, 21], rows):
