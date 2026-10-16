@@ -1,0 +1,170 @@
+{
+  "selected_first_search": {
+    "global": {
+      "rows": 750,
+      "matches_original": 750,
+      "overrode_agent_request": 479,
+      "first_event_kinds": {
+        "search_result": 747,
+        "search_failure": 3
+      }
+    },
+    "indic": {
+      "rows": 450,
+      "matches_original": 450,
+      "overrode_agent_request": 280,
+      "first_event_kinds": {
+        "search_failure": 19,
+        "search_result": 431
+      }
+    }
+  },
+  "verbatim_original_followups": {
+    "global": {
+      "calls": 113,
+      "run_rows": 103
+    },
+    "indic": {
+      "calls": 82,
+      "run_rows": 70
+    }
+  },
+  "illustrative_cases": {
+    "address_english": {
+      "first_matches_original": true,
+      "first_kind": "search_result",
+      "override": true,
+      "searches": 11,
+      "reads": 9,
+      "reports": 4,
+      "model_calls": 66,
+      "seconds": 422.488387,
+      "support": "supported",
+      "summary_model_calls": 1,
+      "english_citation_in_first_result": true,
+      "english_citation_ever_retrieved": true,
+      "english_citation_ever_read": true,
+      "export_matches_trace": true,
+      "report_finding_counts": [
+        6,
+        3,
+        14,
+        8
+      ]
+    },
+    "address_welsh": {
+      "first_matches_original": true,
+      "first_kind": "search_result",
+      "override": false,
+      "searches": 90,
+      "reads": 21,
+      "reports": 10,
+      "model_calls": 468,
+      "seconds": 2603.347052,
+      "support": "supported",
+      "summary_model_calls": 34,
+      "english_citation_in_first_result": false,
+      "english_citation_ever_retrieved": true,
+      "english_citation_ever_read": false,
+      "export_matches_trace": true,
+      "report_finding_counts": [
+        14,
+        19,
+        7,
+        3,
+        17,
+        12,
+        0,
+        47,
+        7,
+        18
+      ]
+    },
+    "address_swahili": {
+      "first_matches_original": true,
+      "first_kind": "search_result",
+      "override": true,
+      "searches": 52,
+      "reads": 8,
+      "reports": 5,
+      "model_calls": 243,
+      "seconds": 1561.025821,
+      "support": "supported",
+      "summary_model_calls": 24,
+      "english_citation_in_first_result": false,
+      "english_citation_ever_retrieved": false,
+      "english_citation_ever_read": false,
+      "export_matches_trace": true,
+      "report_finding_counts": [
+        0,
+        6,
+        6,
+        38,
+        1
+      ]
+    },
+    "film_english": {
+      "first_matches_original": true,
+      "first_kind": "search_result",
+      "override": false,
+      "searches": 4,
+      "reads": 4,
+      "reports": 2,
+      "model_calls": 28,
+      "seconds": 215.958717,
+      "support": "supported",
+      "summary_model_calls": 0,
+      "english_citation_in_first_result": false,
+      "english_citation_ever_retrieved": true,
+      "english_citation_ever_read": true,
+      "export_matches_trace": true,
+      "report_finding_counts": [
+        12,
+        3
+      ]
+    },
+    "film_welsh": {
+      "first_matches_original": true,
+      "first_kind": "search_result",
+      "override": true,
+      "searches": 29,
+      "reads": 13,
+      "reports": 5,
+      "model_calls": 134,
+      "seconds": 1120.435802,
+      "support": "supported",
+      "summary_model_calls": 5,
+      "english_citation_in_first_result": false,
+      "english_citation_ever_retrieved": true,
+      "english_citation_ever_read": true,
+      "export_matches_trace": true,
+      "report_finding_counts": [
+        19,
+        3,
+        18,
+        9,
+        2
+      ]
+    }
+  },
+  "awards_walkthrough": {
+    "searches": 20,
+    "reads": 22,
+    "reports": 3,
+    "report_after_search": [
+      11,
+      15,
+      20
+    ],
+    "report_partial": [
+      true,
+      true,
+      false
+    ],
+    "first_final_citation_retrieved_at_search": 17,
+    "seconds": 1748.931565,
+    "export_matches_trace": true,
+    "scope": "Selected recorded trajectory; figure uses author-written paraphrases. Academy check is post-run, not agent browsing or organizer judgment."
+  },
+  "scope": "Selected exports, not all attempts. Reused cross-track rows counted twice. Case aliases are deidentified; English citations are comparison anchors, not relevance judgments."
+}

@@ -1,0 +1,9 @@
+{
+  "scope": "Selected Multilingual finalized trajectories; completed model_end events checked against distinct per-trace run IDs. Not searches or billing requests.",
+  "questions": 750,
+  "model_start_events": 70163,
+  "model_end_events": 70107,
+  "unique_completed_run_ids_summed_per_trace": 70107,
+  "completed_calls_per_question": 93.476,
+  "rounded_mean": 93.48
+}

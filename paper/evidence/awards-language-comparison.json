@@ -1,0 +1,44 @@
+{
+  "scope": "Four selected language versions of the awards example, from the Multilingual submission. English final citations define the comparison source; no gold answer judgments.",
+  "configured_global_search_ceilings": {
+    "120": 1200
+  },
+  "cases": {
+    "en": {
+      "searches": 20,
+      "first_reference_found": 17,
+      "reference_read": true,
+      "reference_first_read_after_search": 17,
+      "reference_read_focus_visual_effects": false,
+      "reference_cited": true,
+      "export_matches": true
+    },
+    "sw": {
+      "searches": 14,
+      "first_reference_found": 5,
+      "reference_read": true,
+      "reference_first_read_after_search": 6,
+      "reference_read_focus_visual_effects": false,
+      "reference_cited": true,
+      "export_matches": true
+    },
+    "cy": {
+      "searches": 55,
+      "first_reference_found": 54,
+      "reference_read": true,
+      "reference_first_read_after_search": 54,
+      "reference_read_focus_visual_effects": false,
+      "reference_cited": true,
+      "export_matches": true
+    },
+    "hi": {
+      "searches": 79,
+      "first_reference_found": 27,
+      "reference_read": true,
+      "reference_first_read_after_search": 51,
+      "reference_read_focus_visual_effects": true,
+      "reference_cited": false,
+      "export_matches": true
+    }
+  }
+}

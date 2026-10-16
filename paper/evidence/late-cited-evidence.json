@@ -1,0 +1,10 @@
+{
+  "scope": "750 selected Multilingual runs; only runs above pooled median included. Final citation appearance is not relevance, answer correctness, or a counterfactual early-stop evaluation.",
+  "threshold_searches": 14,
+  "counts": {
+    "above_median": 366,
+    "all_cited_sources_early": 214,
+    "late_cited_source": 73,
+    "no_citations": 79
+  }
+}
