@@ -189,3 +189,37 @@ account ends page 5, both full PDFs ten pages, all eight figures retained.
 The intended 20-search limit and observed 120-search configuration are separated.
 Useful Welsh late discovery remains, without a causal answer-benefit claim.
 Next: author compares the appendix layout against the preserved draft.
+
+## October 15 annotation revision
+
+Objective: address the nine author comments with plain wording and concrete
+Welsh/Hindi behavior from the existing awards traces. Keep both track notes
+consistent through the shared body; preserve the current figures and layout.
+
+- Verified exact source-language question repeats in follow-ups.
+- Verified Hindi retrieved the reference at 27, read it at 51 with a visual-effects
+  question, and ended without a verified five-film lineup. Welsh explored
+  animation candidates before finding and reading the cinematography slate.
+- Simplified the configuration-error, language-effect, citation, and median
+  wording; removed the organizer-release and failed-request sentences.
+- Completed: regenerated sanitized audit evidence, rebuilt both notes, inspected
+  all rendered pages and the revised main-text page at full size, and passed
+  the evidence verifier and whitespace check. Both PDFs remain nine pages.
+  No new model calls or external writes. Next: author annotation review.
+
+## October 15: give the Indic note its own evidence and narrative
+
+Objective: retain the shared standalone architecture description, but make
+Indic's main analysis about its three submissions and nine-language traces.
+Move the embedding comparison into the main text. Use the Bengali awards run
+and actual Indic Hindi/Kannada versions; remove Multilingual-only examples,
+English-anchor recovery, and Welsh/Swahili claims from the Indic PDF. Retain
+Indic-only source-discovery, later-search, and effort figures. Preserve the
+Multilingual note and the prior annotation edits.
+
+Completed: regenerated selected-trace evidence and three Indic-only figures,
+updated checks to verify the rendered track scope, built both PDFs, and inspected
+every page. Indic is eight pages; Multilingual is nine. Each has eight figures.
+The Bengali/Hindi/Kannada examples resolve to distinct selected Indic trajectories,
+not their Multilingual counterparts. Next: author annotation review. No model
+calls or external publication.

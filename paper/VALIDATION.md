@@ -408,3 +408,57 @@ Renamed the model/version section “Models and data”; reduced gaps around flo
 without changing text size or page margins. Deep Agents heading now says
 “repeated search.” Both PDFs are nine pages; builds, evidence checks, and
 rendered-page inspection pass.
+### October 15: nine annotation comments
+
+Clarified that repeated original queries are verbatim, in the same language;
+`audit_traces.py` now records aggregate follow-up equality checks. Added concrete
+Welsh and Hindi paths to the awards comparison. Hindi retrieved the page at 27,
+first read it at 51 with a visual-effects question, extracted visual-effects and
+editing entries, and ended without a verified matching lineup. Welsh's reports
+checked animation candidates before the later cinematography discovery. Existing
+structured reports and final outputs support these descriptions; no hidden
+reasoning or new model evaluation is inferred.
+
+Simplified the limit/configuration, language-effect, citation, and median-search
+wording. Removed the organizer-release sentence and failed-first-request aside;
+the comparison sample sizes remain in the caption and evidence.
+
+Fresh audit of 1,200 selected rows, both LuaLaTeX builds, the evidence verifier,
+and `git diff --check -- paper` pass. Both PDFs remain nine pages. All rendered
+pages inspected; no clipping or new body overflow. The existing CEUR title-block
+warnings remain. Unrelated ledger changes and older `papers/` drafts preserved.
+### October 15: Indic-specific narrative and evidence
+
+The Indic note now has an independent abstract/introduction, the embedding
+comparison in the main text, an actual Indic Bengali awards walkthrough,
+Hindi/Kannada comparisons, and Indic-only source-discovery/later-search figures.
+Removed the Multilingual English/Welsh/Swahili examples and English-anchor
+comparison from that PDF. The standalone architecture remains shared.
+
+`audit_traces.py` regenerates `evidence/indic-awards-comparison.json` for all
+nine selected Indic versions. The three displayed runs are not reused from
+Multilingual. Bengali's first ceremony read returned Best Director entries;
+its second returned the five cinematography films. Indic Hindi's first read
+mixed art-direction and cinematography entries without the latter heading;
+later reads also returned neighboring categories. The text preserves that
+distinction rather than claiming an exact extraction whenever it was requested.
+
+The nine-language source-discovery chart reconciles to 55 initial discoveries
+and 328 later discoveries among 383 runs with citations and returned initial
+results. It follows each Indic run's own citations, not English-run anchors.
+These counts do not establish answer improvement or a causal language effect.
+
+Fresh trace audit, both LuaLaTeX builds, evidence checks, rendered track-scope
+checks, eight-figure checks, and whitespace checks pass. All 17 rendered pages
+inspected; Indic is eight pages and Multilingual nine. No new body overflows;
+the pre-existing CEUR title-block warnings remain. Changes remain local and
+uncommitted; unrelated ledger and older drafts are untouched.
+### October 15: simplify the embedding-comparison takeaway
+
+Replaced the bootstrap-heavy paragraph with the observed takeaway: about 98%
+overlap in returned top-100 documents, no clear retrieval improvement, and a
+lower official answer score. Kept a short plain-language table note describing
+question-group resampling and the lack of an official answer-score uncertainty
+estimate. Exact resampling settings remain in the experiment evidence.
+Indic rebuild, evidence verifier, whitespace check, and rendered-page inspection
+pass; the PDF remains eight pages.

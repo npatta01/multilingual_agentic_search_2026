@@ -2,6 +2,13 @@
 
 Current drafts: `multilingual.tex` and `indic.tex`, sharing `working-note-body.tex`.
 
+The October 15 Indic revision has its own abstract, introduction, main analysis,
+and trace appendix. It foregrounds the embedding comparison, follows the Bengali
+awards trajectory and actual Indic Hindi/Kannada versions, and uses source-discovery
+and effort figures computed only from the nine-language Indic submission. The
+architecture is shared; the Multilingual English/Welsh/Swahili examples are not
+included in the Indic PDF. Indic is eight pages; Multilingual is nine.
+
 The October 14 appendix trial keeps the core account on pages 1–5, with the
 awards walkthrough and four-language comparison. Detailed trace analyses, the
 address example, context management, and embedding comparison are in appendices.
@@ -21,7 +28,7 @@ latexmk -lualatex -interaction=nonstopmode -halt-on-error indic.tex
 python verify_evidence.py
 ```
 
-`draw_figures.py` rebuilds the eight figures in each note (nine PDF assets, including track-specific language charts). Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. Both PDFs are nine pages; the Indic note includes its embedding evaluation.
+`draw_figures.py` rebuilds the shared and Multilingual figures; `draw_indic_figures.py` rebuilds the Indic walkthrough, source-discovery, and later-search figures. Each note contains eight figures. Architecture figures use settings checked against code and selected-trace configuration. The recorded-case figure follows an English awards query through 20 searches, two unresolved reports, a narrower director-based search, and the final answer. Figure wording is paraphrased. The address comparison includes its original English query at the author's explicit request; document excerpts and raw traces remain private. The official scores are retained in a table rather than duplicated in a plot. Older figures remain for history but are not referenced. The Indic embedding evaluation is in its main text.
 
 The unmodified bundled CEUR class uses the single-column layout. `VALIDATION.md`
 records evidence checks, corrections, verification, and remaining author actions.

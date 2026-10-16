@@ -67,7 +67,25 @@ for metric in ['evidence','gold']:
     for end in v['clustered_95pct_interval']:
         assert f'{100*end:+.2f}' in indic_text
 assert body.count('\\begin{figure}')==8
-print('First-query audit, paired case/export checks, Indic recall/intervals and eight-figure scope verified.')
+for name in ['indic', 'multilingual']:
+    text=subprocess.check_output(['pdftotext',str(PAPER/f'{name}.pdf'),'-'],text=True)
+    assert len(re.findall(r'Figure\s+\d+:',text))==8
+indic_pdf=subprocess.check_output(['pdftotext',str(PAPER/'indic.pdf'),'-'],text=True)
+assert 'Welsh' not in indic_pdf and 'Swahili' not in indic_pdf
+assert 'An American businessman' not in indic_pdf
+assert indic_pdf.index('Embedding comparison')<indic_pdf.index('Additional Indic trace analyses')
+assert 'Bengali trajectory from the Indic submission' in re.sub(r'\s+', ' ', indic_pdf)
+indic_awards=load(PAPER/'evidence/indic-awards-comparison.json')['cases']
+assert len(indic_awards)==9
+for language,found,total in [('bn',10,15),('hi',21,51),('kn',33,66)]:
+    v=indic_awards[language]
+    assert (v['first_reference_found'],v['searches'])==(found,total)
+    assert v['output_names_cinematography_2012'] and v['export_matches']
+    assert not v['reused_multilingual_trajectory']
+    assert v['reference_read_after_searches']
+assert indic_awards['bn']['focused_reread_returned_matching_film_lineup']
+assert indic_awards['hi']['first_read_mixed_categories_without_heading']
+print('First-query audit, paired Indic retrieval, track-specific examples and eight figures per PDF verified.')
 
 walk = audit['awards_walkthrough']
 assert (walk['searches'],walk['reads'],walk['reports']) == (20,22,3)
@@ -234,7 +252,10 @@ for language,first,total in [('en',17,20),('sw',5,14),('cy',54,55),('hi',27,79)]
     assert (case['first_reference_found'],case['searches'])==(first,total)
     assert case['reference_read'] and case['export_matches']
     assert case['reference_cited']==(language!='hi')
-assert 'unintended overruns' in body
+assert awards['cases']['hi']['reference_first_read_after_search']==51
+assert awards['cases']['hi']['reference_read_focus_visual_effects']
+assert awards['cases']['cy']['reference_first_read_after_search']==54
+assert 'configuration error' in body
 assert body.index('\\appendix')<body.index('\\label{fig:late-evidence}')
 assert body.index('\\appendix')<body.index('\\label{fig:language-effort}')
 assert body.index('\\label{tab:awards-languages}')<body.index('\\appendix')

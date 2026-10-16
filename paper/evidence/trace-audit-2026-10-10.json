@@ -19,6 +19,16 @@
       }
     }
   },
+  "verbatim_original_followups": {
+    "global": {
+      "calls": 113,
+      "run_rows": 103
+    },
+    "indic": {
+      "calls": 82,
+      "run_rows": 70
+    }
+  },
   "illustrative_cases": {
     "address_english": {
       "first_matches_original": true,

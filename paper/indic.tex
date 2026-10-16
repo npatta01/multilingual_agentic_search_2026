@@ -1,9 +1,12 @@
 %% FIRE 2026 / MAST Indic working-note draft.
 \documentclass[]{ceurart}
+\newcommand{\TrackAbstractFile}{abstract-indic}
+\newif\ifIndicNote
+\IndicNotetrue
 
 \newcommand{\TrackName}{MAST Indic}
 \newcommand{\TrackShortName}{Indic}
-\title{Research Agents and Embedding Variants for Questions in Multiple Languages}
+\title{Research Agents and Embedding Variants for Questions in Indian Languages}
 \newcommand{\TrackLanguages}{9}
 \newcommand{\TrackRows}{450}
 \newcommand{\TrackDataset}{\texttt{mast-benchmark/indic-queries-2026}}
@@ -16,10 +19,10 @@
   Deep Agents & 450 & 19.86 & 91.19 \\
 }
 \newcommand{\TrackRunExplanation}{We submitted two one-shot readers, using the base and Indic-tuned embeddings, and a Deep Agents system to the Indic track.}
-\newcommand{\TrackEmbeddingSummary}{The embedding variant did not improve official EM; Appendix~\ref{sec:implementation} retains its retrieval comparison.}
+\newcommand{\TrackEmbeddingSummary}{Section~\ref{sec:indic-embedding} compares the two embedding models in the one-shot pipeline.}
 \newcommand{\TrackIndicMethodNote}{\textbf{Indic embedding:} same one-shot pipeline with an Indic-tuned embedding index. }
 \newcommand{\TrackIndicNote}{The second one-shot run replaces the embedding model with \texttt{LingoIITGN/qwen-indic-v1}~\cite{qwenindicv1}. Section~\ref{sec:indic-embedding} evaluates that change.}
-\newcommand{\TrackIndicEvaluation}{\input{indic-embedding-evaluation}}
+\newcommand{\TrackIndicEvaluation}{}
 \newcommand{\TrackConclusionNote}{ The Indic embedding swap did not improve official EM in this experiment.}
 
 \newcommand{\TrackEM}{92.67}
@@ -28,7 +31,7 @@
 \newcommand{\TrackRank}{1}
 \newcommand{\TrackGain}{65.11}
 \newcommand{\TrackEffortFigure}{language-effort-indic.pdf}
-\newcommand{\TrackEffortSummary}{The Indic median is 14 searches, and 90\% of runs use at most 47. Figure~\ref{fig:language-effort} shows all nine Indic languages; the address and awards examples above come from the separate Multilingual submission.}
+\newcommand{\TrackEffortSummary}{The median is 14 searches, and 90\% of runs use at most 47. Figure~\ref{fig:language-effort} shows all nine languages in the Indic submission.}
 \newcommand{\TrackOutlierCaption}{}
 \newcommand{\TrackOutlierDiscussion}{}
 \newcommand{\TrackMeanSearch}{19.86}

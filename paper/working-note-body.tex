@@ -34,15 +34,7 @@
 \author[1]{Rakesh Malviya}[email=rakesh686111@gmail.com]
 \address[1]{Independent researchers}
 
-\begin{abstract}
-We describe a one-shot reader and a system that searches repeatedly for the \TrackName{} task
-(\TrackRows{} questions, \TrackLanguages{} languages). Every run starts from
-the original source-language question, searches the fixed English
-BrowseComp-Plus corpus, and returns an English answer. The one-shot system
-retrieves once, reranks, reads 50 passages, and answers. The Deep Agents system
-uses a lead researcher, focused researchers, isolated document readers, and a
-finalizer. Researchers search again when earlier findings leave clues unresolved. The agentic submission achieved \TrackEM{}\% EM and \TrackRecall{}\% recall, compared with \TrackBaselineEM{}\% EM for the single-pass baseline. It averaged \TrackMeanSearch{} searches per question. These results compare complete systems, not repeated search in isolation.
-\end{abstract}
+\input{\TrackAbstractFile}
 
 \begin{keywords}
 cross-lingual retrieval \sep agentic search \sep question answering \sep evidence provenance
@@ -51,6 +43,20 @@ cross-lingual retrieval \sep agentic search \sep question answering \sep evidenc
 \maketitle
 
 \section{Introduction}
+\ifIndicNote
+MAST Indic asks systems to answer questions in nine Indian languages using a
+fixed English corpus~\cite{mast2026,chen2026browsecomp}. We participated as
+\textbf{team NP}. The 450 questions cover Bengali, Gujarati, Hindi, Kannada,
+Malayalam, Odia, Punjabi, Tamil, and Telugu, with 50 questions per language.
+
+We compare two one-shot readers and a research-agent system. The one-shot
+comparison tests whether replacing the base embedding model with a released
+Indic-tuned adaptation helps retrieve evidence or answer these questions.
+The agentic submission uses the same architecture as our companion
+Multilingual system. This note reports the Indic results and follows actual
+Indic trajectories to examine how searches and focused document reads supplied
+the final answers.
+\else
 MAST asks systems to answer questions in multiple languages from a fixed English
 corpus~\cite{mast2026}, building on BrowseComp~\cite{wei2025browsecomp} and
 BrowseComp-Plus~\cite{chen2026browsecomp}. We participated as \textbf{team NP},
@@ -61,6 +67,7 @@ choose further searches and document reads.
 \TrackRunExplanation{} We examine where follow-up searches found sources
 absent from the first results, and what searches beyond the median contributed.
 The companion note describes the same architecture for the other track.
+\fi
 
 \section{Official results}
 Table~\ref{tab:official-results} reports the official MAST leaderboard scores~\cite{official2026}.
@@ -129,7 +136,7 @@ researcher findings, without further searches or document reads.}
 \paragraph{Original question, then follow-up searches.}
 The first search request uses the original question in its original language.
 Researchers commonly switched to English for focused follow-up queries.
-Some follow-ups repeated the original question or used other languages;
+Some follow-ups reused the question word for word in its original language;
 Section~\ref{sec:language-recovery} examines the observed behavior.
 \par\end{samepage}
 
@@ -137,6 +144,9 @@ The lead keeps findings and open questions in a research brief. Researchers
 have separate conversations; Appendix~\ref{sec:implementation} describes their
 context management. \TrackEmbeddingSummary
 
+\ifIndicNote
+\input{indic-main-analysis}
+\else
 \section{A running example across languages}
 
 The following example comes from the Multilingual submission and illustrates
@@ -171,9 +181,7 @@ clue or establish what the system would have answered if stopped earlier.
 Table~\ref{tab:awards-languages} follows the same ceremony document through
 four language versions. Swahili found and cited it earlier than English.
 Welsh found it much later and distinguished the film year from the ceremony
-year. Hindi retrieved and read it, but did not produce an answer. Its first
-reading extracted other award categories from the page. Finding the document
-was therefore only one step toward answering the question.
+year. Hindi also retrieved and read it, but did not produce an answer.
 
 \begin{table}[!htbp]
 \caption{Selected versions of the awards question. ``First found'' is the search
@@ -194,41 +202,55 @@ Hindi & 27 & 79 & Unable to determine\\
 \end{table}
 \FloatBarrier
 
-\paragraph{Unintended search overruns.}
-We intended a limit of 20 searches per question. The submitted configuration
-instead allowed up to 120 globally, so it did not enforce that intended limit.
-We treat runs beyond 20 as unintended overruns, not deliberate budget experiments.
-The Welsh run nevertheless shows a concrete late discovery: it first retrieved
-the document at search 54 and cited it in the final answer. This does not prove
-that stopping at 20 would have produced a wrong answer; another source might
-have sufficed. Hindi's longer run also shows that more searches did not guarantee
-an answer in this example.
+\paragraph{What happened during the longer runs?}
+Welsh checked directors' birthplaces and several animation lineups without
+finding a match. A later search about the winning film's director returned
+the cinematography list, which it read and cited in the final answer.
+
+Hindi found the same page at search 27 but did not read it until search 51.
+The reader was asked about visual effects; its findings covered visual effects
+and film editing, rather than cinematography. Later assignments pursued other
+categories. The finalizer reported that the research packet still lacked a
+complete five-film lineup matching the clues and returned ``Unable to determine.''
+Retrieving the right page had not supplied the needed facts to the finalizer.
+
+We intended a limit of 20 searches per question, but a configuration error
+allowed up to 120. These longer runs were therefore accidental. Welsh found
+its final source after 20, but we have not tested what it would have answered
+if stopped earlier.
 
 \section{Observations across the submitted runs}
 
 The example's differing paths also appear in the wider trace audit. Follow-ups
 often found documents absent from the first search results, and the recorded
-queries commonly switched to English. We cannot separate the effect of language
-from the changed clues and accumulated findings.
+queries commonly switched to English. Follow-ups also used new clues, so these
+runs do not show whether switching to English helped on its own.
 
 Most runs stopped well below the largest observed search counts. Few of those
 continuing beyond 40 first found a new document later cited in the answer.
 Searches can also verify or reject candidates without adding citations, so this
 is not a measure of wasted compute. Appendix~\ref{sec:trace-details} retains the
 full source-discovery, language, and effort analyses, plus the address example.
+\fi
 
 \section{Limitations}
 
-Final citations are retrospective choices, not relevance judgments. A search
+The documents an answer cites do not tell us which searches were useful. A search
 can verify or rule out a candidate without adding a citation; an uncited answer
 is not necessarily wrong. We have not scored answers stopped at searches 14 or
 40, so the traces do not establish a safe search budget or wasted compute.
 
+\ifIndicNote
+The source-discovery analysis follows each run's final citations, rather than
+independently judged relevant documents. The Bengali, Hindi, and Kannada cases
+illustrate selected paths; they do not measure how common these behaviors are.
+Some trajectories also appear in the companion submission, so the two track
+results are not independent replications.
+\else
 The language analysis uses English-selected references and automatic language
 labels. The paired examples illustrate recorded behavior, not its prevalence.
 The two submissions share some trajectories and are not independent replications.
-The organizers released aggregate scores, but no per-language, tier, or case-level
-judgments for our runs. Our trace analysis does not replace those results.
+\fi
 
 \begin{samepage}
 The systems differ in models, retrieval, and reading context, so their score
@@ -241,11 +263,22 @@ a search budget.
 
 The agentic system reached \TrackEM{}\% EM, compared with \TrackBaselineEM{}\%
 for the one-shot reader. Follow-ups often found documents absent from the first
-results. The running example shows both useful follow-ups and a failure after a
+results.
+\ifIndicNote
+The Indic embedding swap did not improve the official answer score. The
+Bengali example shows why retrieving a page can still require focused rereads
+before the answer can use it. Longer runs also continued checking clues after
+finding that page; these observations do not establish a better search budget.
+\else
+The running example shows both useful follow-ups and a failure after a
 source was read. Unintended search overruns exposed additional behavior, but
 do not establish a better search budget.\TrackConclusionNote
+\fi
 
 \appendix
+\ifIndicNote
+\input{indic-trace-analysis}
+\else
 \section{Additional trace analyses}
 \label{sec:trace-details}
 
@@ -255,7 +288,8 @@ citations locate documents in the trace but do not establish answer correctness.
 
 \subsection{What did searches beyond 14 and 40 find?}
 
-Half of all Multilingual search calls came after the median of 14 searches.
+The median Multilingual run used 14 searches. Searches beyond the first 14
+in each run accounted for half of all search calls.
 Among runs that continued, about one in five first found a source later cited
 in the answer after search 14; beyond 40, about one in nine did so.
 Figure~\ref{fig:late-evidence} gives the counts and separates runs with no
@@ -291,7 +325,7 @@ happened by search 14.
 The reference documents were selected by the English runs, so this comparison
 measures convergence on those documents, not a language effect or retrieval
 accuracy. The comparison covers 656 other-language runs from 47 questions with English
-citations; two failed first requests are excluded.
+citations.
 
 \begin{figure}[!htbp]
 \centering
@@ -378,9 +412,10 @@ Across the matched questions, Welsh and Swahili each use more searches than
 English in about half the cases. The address example therefore does not show
 a general increase in effort for those languages; search counts also do not
 measure language-level accuracy.
+\fi
 
 
-\section{Implementation and embedding details}
+\section{Implementation details}
 \label{sec:implementation}
 
 \subsection{Keeping useful context}

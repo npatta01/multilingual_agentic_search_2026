@@ -36,6 +36,14 @@ for paths_by_case in selected.values():
   assert [rc[k] for k in ['compaction_trigger_tokens','compaction_keep_messages','tool_context_trigger_tokens','tool_context_keep_results']]==[160000,16,100000,4]
 st={t:{k:stats(trace(p)) for k,p in m.items()} for t,m in selected.items()}
 summary={'selected_first_search':{t:{'rows':len(m),'matches_original':sum(x['first_matches_original'] for x in m.values()),'overrode_agent_request':sum(x['override'] for x in m.values()),'first_event_kinds':dict(collections.Counter(x['first_kind'] for x in m.values()))} for t,m in st.items()}}
+# Equality here means the same text in the same language, not a translation.
+summary['verbatim_original_followups'] = {}
+for track, by_case in selected.items():
+ repeats = []
+ for key, path in by_case.items():
+  calls = [e for e in trace(path)['events'] if e['kind'] in ['search_result', 'search_cache_hit', 'search_failure']]
+  repeats.append(sum(e['details'].get('query') == queries[key] for e in calls[1:]))
+ summary['verbatim_original_followups'][track] = {'calls': sum(repeats), 'run_rows': sum(n > 0 for n in repeats)}
 # Private map selects illustrative cases without publishing query identities.
 case_map=json.loads((D/'case-map.json').read_text())
 case_metrics={}
@@ -100,12 +108,16 @@ for language in ['en', 'sw', 'cy', 'hi']:
   'searches': len(successful),
   'first_reference_found': next(n for n,e in enumerate(successful,1) if cited.intersection(e['details'].get('document_ids',[]))),
   'reference_read': any(e['details']['result'].get('status') != 'failed' for e in reads),
+  'reference_first_read_after_search': sum(e['kind'] in ['search_result', 'search_cache_hit'] for e in events[:events.index(reads[0])+1]),
+  'reference_read_focus_visual_effects': 'visual effects' in reads[0]['details'].get('focused_question', '').lower(),
   'reference_cited': bool(cited.intersection(answer['cited_document_ids'])),
   'export_matches': True,
  }
  if language == 'hi':
   statements = [finding['statement'] for finding in reads[0]['details']['result'].get('findings', [])]
   assert len(statements) == 2 and not any('cinematography' in text.lower() for text in statements)
+  assert 'Angus Wall' in statements[0] and 'Rob Legato' in statements[1]
+  assert 'complete five-film lineup' in answer['explanation']
 ceilings = collections.Counter(trace(path)['metadata']['config']['research']['max_searches'] for by_case in selected.values() for path in by_case.values())
 comparison = {
  'scope': 'Four selected language versions of the awards example, from the Multilingual submission. English final citations define the comparison source; no gold answer judgments.',
@@ -113,6 +125,45 @@ comparison = {
  'cases': awards_cases,
 }
 (ROOT/'paper/evidence/awards-language-comparison.json').write_text(json.dumps(comparison,indent=2)+'\n')
+# The Indic note uses its own selected exports, not the Multilingual examples.
+indic_awards = {}
+for language in ['bn', 'gu', 'hi', 'kn', 'ml', 'or', 'pa', 'ta', 'te']:
+ key = language + '-' + awards_qid
+ path = selected['indic'][key]
+ events = trace(path)['events']
+ successful = [e for e in events if e['kind'] in ['search_result', 'search_cache_hit']]
+ answer = next(e['details'] for e in reversed(events) if e['kind'] == 'final_answer')
+ reads = [e for e in events if e['kind'] == 'document_read' and e['details']['document_id'] in cited]
+ export = ROOT/'submissions/mast-2026/agentic-indic-r2/submission-files'/f'{language}.jsonl'
+ row = next(json.loads(line) for line in export.read_text().splitlines() if str(json.loads(line)['query_id']) in [key, awards_qid])
+ assert row['result'][-1]['output'].rsplit('Exact Answer:', 1)[-1].strip() == answer['exact_answer'].strip()
+ indic_awards[language] = {
+  'searches': len(successful),
+  'first_reference_found': next(n for n,e in enumerate(successful,1) if cited.intersection(e['details'].get('document_ids', []))),
+  'reference_read_after_searches': [sum(e['kind'] in ['search_result', 'search_cache_hit'] for e in events[:events.index(r)+1]) for r in reads],
+  'reference_cited': bool(cited.intersection(answer['cited_document_ids'])),
+  'output_names_cinematography_2012': 'cinematography' in answer['exact_answer'].lower() and '2012' in answer['exact_answer'],
+  'reused_multilingual_trajectory': path == selected['global'].get(key),
+  'export_matches': True,
+ }
+ if language in ['bn', 'hi']:
+  assert len(reads) >= 2
+  first = ' '.join(f['statement'] for f in reads[0]['details']['result']['findings'])
+  second = ' '.join(f['statement'] for f in reads[1]['details']['result']['findings'])
+  assert 'cinematography' in reads[0]['details']['focused_question'].lower()
+ if language == 'bn':
+  assert 'War Horse' not in first
+  assert all(title in second for title in ['Hugo', 'The Artist', 'The Girl with the Dragon Tattoo', 'The Tree of Life', 'War Horse'])
+  assert 'Alexander Payne' in first and 'Woody Allen' in first
+  indic_awards[language]['focused_reread_returned_matching_film_lineup'] = True
+ if language == 'hi':
+  assert 'Art Direction' in first
+  assert 'does not show the category' in first
+  indic_awards[language]['first_read_mixed_categories_without_heading'] = True
+(ROOT/'paper/evidence/indic-awards-comparison.json').write_text(json.dumps({
+ 'scope': 'Selected awards question in all nine Indic exports. The ceremony page used in the existing published example defines the reference. Outputs are trace observations, not case-level organizer judgments.',
+ 'cases': indic_awards,
+},indent=2)+'\n')
 summary['scope']='Selected exports, not all attempts. Reused cross-track rows counted twice. Case aliases are deidentified; English citations are comparison anchors, not relevance judgments.'
 (ROOT/'paper/evidence/trace-audit-2026-10-10.json').write_text(json.dumps(summary,indent=2)+'\n')
 print('Audited',sum(len(v) for v in st.values()),'selected rows; saved sanitized summary.')
