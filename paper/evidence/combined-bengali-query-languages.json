@@ -1,0 +1,36 @@
+{
+  "scope": "Selected Bengali awards run in the Indic submission. Query languages describe recorded search strings, not a language effect or answer accuracy.",
+  "trace_sha256": "a34f9ff4dcb47b69afc95fcd39f0806063b83601750a064dc39dbefb8fe9626e",
+  "question_language": "Bengali",
+  "search_count": 15,
+  "search_language_ranges": [
+    {
+      "first": 1,
+      "last": 1,
+      "language": "Bengali"
+    },
+    {
+      "first": 2,
+      "last": 15,
+      "language": "English"
+    }
+  ],
+  "automatic_check": {
+    "package": "lingua-language-detector",
+    "version": "2.2.0",
+    "labels": {
+      "other": 1,
+      "english": 11,
+      "ambiguous": 3
+    }
+  },
+  "manual_check": {
+    "inspected_searches": [
+      12,
+      13,
+      14
+    ],
+    "result": "English keyword queries; automatic labels were ambiguous because names and short keywords dominate."
+  },
+  "provenance": "Selected trace resolved through private selected_paths.json and walkthrough-map.json; query text and benchmark identities are deliberately excluded."
+}
