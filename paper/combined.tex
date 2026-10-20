@@ -1,0 +1,486 @@
+%% Combined FIRE 2026 / MAST working note. Review draft only, October 17.
+%% The two original manuscripts and their shared sources are preserved.
+\documentclass[]{ceurart}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[section]{placeins}
+\usepackage{microtype}
+\usepackage{xurl}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\graphicspath{{figures/}}
+\title{Research Agents and Embedding Variants for Questions in Multiple Languages}
+
+\begin{document}
+\copyrightyear{2026}
+\copyrightclause{Copyright for this paper by its authors. Use permitted under Creative Commons License Attribution 4.0 International (CC BY 4.0).}
+\conference{FIRE 2026: Forum for Information Retrieval Evaluation, December 17--20, 2026, Kolkata, India}
+\author[1]{Nidhin Pattaniyil}[email=npatta01@gmail.com]
+\author[1]{Rakesh Malviya}[email=rakesh686111@gmail.com]
+\address[1]{Independent researchers}
+\input{combined-abstract}
+\begin{keywords}
+cross-lingual retrieval \sep agentic search \sep question answering \sep evidence provenance
+\end{keywords}
+\maketitle
+
+\section{Introduction}
+
+MAST asks systems to answer questions in multiple languages using a fixed
+English document corpus~\cite{mast2026}. The task builds on
+BrowseComp~\cite{wei2025browsecomp} and
+BrowseComp-Plus~\cite{chen2026browsecomp}. We participated as \textbf{team NP},
+submitting a one-shot reader and a research-agent system on the Multilingual
+set, and both systems plus an embedding variant on the Indic set.
+
+We examine two problems: finding a needed document and extracting the right
+facts from it. The recorded runs show what follow-up searches found and
+why reading a retrieved page sometimes still left the answer unresolved.
+
+Each set has 50 questions. Multilingual presents each question in
+15 languages, giving 750 versions. Indic uses nine Indian languages,
+giving 450 versions. We report the results for each set separately.
+
+\section{Systems and experimental setup}
+\label{sec:systems}
+
+All systems start with the original question in its original language,
+search the English BrowseComp-Plus corpus, and return an English answer.
+We used pretrained models and hosted LLMs without task-specific training or
+fine-tuning. Table~\ref{tab:models} gives the component versions.
+
+\subsection{Retrieving passages}
+
+We split the English documents into overlapping passages before building
+the search indexes. The base embedding model is
+Qwen3-Embedding-8B~\cite{qwen3embcard}; the reranker is
+Qwen3-Reranker-0.6B~\cite{qwen3rerankercard,zhang2025qwen3embedding}.
+Figure~\ref{fig:retrieval} shows the retrieval paths. Each system has its own
+index; the agentic system does not consume the one-shot system's results.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{retrieval-lanes.pdf}
+\caption{Corpus preparation and the two retrieval paths. The one-shot system
+uses dense retrieval; the research-agent search tool adds BM25 keyword
+retrieval. In the one-shot path, documents are ranked by their best passage;
+up to eight passages per document enter the pool, and the best 500 passages
+are reranked to 50. In the agentic path, dense and BM25 passages are merged
+and reranked before grouping them into document results.}
+\label{fig:retrieval}
+\end{figure}
+\FloatBarrier
+
+\subsection{One-shot: retrieve, read, and answer}
+
+The one-shot reader and answer stages both use
+\texttt{gpt-5.6-luna-20260709}.
+The Luna reader extracts facts and supporting excerpts from the 50 retrieved
+passages and notes unresolved clues. A separate answer stage uses those
+findings and cites the supplied sources (Figure~\ref{fig:reader}). If extraction
+produces no usable facts or invalid output, the answer stage receives the
+retrieved passages directly. It cannot search again for missing clues.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{one-shot-reader.pdf}
+\caption{One-shot pipeline: a reader extracts evidence for a separate answer stage.}
+\label{fig:reader}
+\end{figure}
+
+The Indic embedding variant changes only the one-shot embedding model and
+index. It uses the released
+\texttt{LingoIITGN/qwen-indic-v1} checkpoint~\cite{qwenindicv1}. Passage splitting,
+retrieval settings, reranker, reader and answer models, and prompts stay fixed.
+Both agentic submissions use the base Qwen3 embedding model.
+
+\subsection{Research agents: follow unresolved clues}
+
+We use LangChain Deep Agents on LangGraph~\cite{deepagents} to coordinate
+focused research assignments. The lead keeps findings and open questions in
+a research brief and assigns up to two researchers at a time. A researcher
+sees search snippets, chooses documents to read or dismiss, and reports its
+findings to the lead (Figure~\ref{fig:roles}). The isolated reader first selects
+exact excerpts; a separate writing step uses only excerpts that the code
+has matched to the document. The lead decides when to stop researching. Separate
+search, document-reading, and model-call limits also constrain each run.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{agents-tools-context.pdf}
+\caption{What each agent can read and pass to the next stage. Only the
+isolated reader sees full documents; it returns excerpts and findings to the
+researcher. The finalizer receives the lead's brief and collected researcher
+findings, without further searches or document reads.}
+\label{fig:roles}
+\end{figure}
+
+The search tool forces the first request to use the question word for word
+in its original language.
+Researchers choose follow-up queries from the clues and findings collected
+so far. Section~\ref{sec:query-language} describes their query languages.
+
+The lead and finalizer use \texttt{gpt-6-luna-pro} with high reasoning.
+Researchers use \texttt{gpt-6-luna} with high reasoning, and isolated readers
+use that model with medium reasoning.
+Researchers have separate conversations; Appendix~\ref{sec:implementation}
+describes how older context is shortened.
+
+\paragraph{Search limit.}
+We intended 20 searches per question, but a configuration error allowed up to
+120. Runs beyond 20 were unplanned. The later-search analysis below describes
+what happened in those runs; it is not a controlled search-budget experiment.
+
+\section{Results across all submitted runs}
+\label{sec:results}
+
+Table~\ref{tab:results} reports the official scores for all five team
+submissions~\cite{official2026}. The organizers report using Opus 5 as judge.
+Exact Match (EM) measures agreement with the reference answer after normalization, with
+the judge accepting equivalent answers. Recall measures retrieved evidence
+coverage. Searches are the average number of search calls per question.
+
+\begin{table}[!htbp]
+\caption{All five NP submissions, with their submission slots and official
+scores. Each Multilingual run covers 750 questions in 15 languages; each
+Indic run covers 450 in nine languages. $^{*}$The model name for Indic
+submission 2 differs between our files and the leaderboard;
+Section~\ref{sec:indic-embedding} explains the mismatch.}
+\label{tab:results}
+\centering\small
+\begin{tabular}{llrrr}
+\toprule
+Submission & Slot & EM (\%) & Recall (\%) & Searches/question\\
+\midrule
+\multicolumn{5}{l}{\textit{Multilingual: 750 questions}}\\
+One-shot (base) & 1 & 42.40 & 71.32 & 1.00\\
+Research agents & 2 & 94.27 & 94.76 & 20.70\\
+\midrule
+\multicolumn{5}{l}{\textit{Indic: 450 questions}}\\
+One-shot (base) & 1 & 27.56 & 69.71 & 1.00\\
+One-shot (Indic embedding)$^{*}$ & 2 & 26.00 & 70.20 & 1.00\\
+Research agents & 3 & 92.67 & 93.82 & 19.86\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The research-agent system scored higher than the one-shot systems on both
+sets. The systems also use different models and retrieval methods, and their
+readers see different amounts of text. The scores therefore do not show how
+much of the difference came from extra searches.
+
+\subsection{Did the Indic embedding help?}
+\label{sec:indic-embedding}
+
+Changing the embedding model did not clearly improve retrieval in our test.
+Across the 450 Indic questions, the two indexes returned almost the same
+top-100 documents: about 98\% overlap on average (Table~\ref{tab:embedding}).
+The run labeled Indic embedding also had a lower official answer score than
+the base one-shot run (Table~\ref{tab:results}).
+
+\begin{table}[!htbp]
+\caption{Paired Indic retrieval comparison. Recall@100 is the average fraction
+of labeled documents found in each query's top 100 results. Evidence labels
+mark supporting documents; gold labels mark documents that give the answer,
+explicitly or implicitly~\cite{chen2026browsecomp}. Deltas are
+percentage points. These retrieval measures differ from official submission
+recall and EM in Table~\ref{tab:results}.}
+\label{tab:embedding}
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Measure & Qwen3 & Qwen Indic & Delta & 95\% interval\\
+\midrule
+Evidence recall@100 (\%) & 35.46 & 35.68 & +0.22 & $[-0.27,+0.75]$\\
+Gold recall@100 (\%) & 49.65 & 49.86 & +0.21 & $[-0.62,+0.98]$\\
+\bottomrule
+\end{tabular}
+\par\smallskip
+\begin{minipage}{0.95\linewidth}\footnotesize
+Ranges were estimated by repeatedly sampling the 50 underlying questions,
+keeping each question's language versions together. Both ranges include
+no change. We did not estimate uncertainty for the official answer-score difference.
+\end{minipage}
+\end{table}
+
+The model name for Indic submission 2 differs between records: our saved
+files list \texttt{qwen-indic-v1}, but the leaderboard lists
+\texttt{Qwen3-Embedding-8B}. We have not resolved this discrepancy.
+The paired retrieval results in Table~\ref{tab:embedding} come from a separate
+local comparison of the two recorded indexes, whose model versions are listed
+in Appendix~\ref{sec:implementation}.
+
+\section{One question, different search and reading paths}
+\label{sec:example}
+
+The running example asks for an Oscar category and year from clues about five
+films and their directors. Film titles are not supplied. We selected this
+question to inspect both follow-up retrieval and document reading; it does
+not show how often these behaviors occur. We checked the category and year
+against the Academy record~\cite{academy2012}, but did not independently
+verify every clue in these examples.
+
+\subsection{English: a follow-up finds the nomination list}
+
+Figure~\ref{fig:english-case} follows the English version from the Multilingual
+submission through three research assignments. After two incomplete reports,
+the third reused a director clue from the first report. Its search returned
+the nomination list cited in the final answer.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{recorded-case.pdf}
+\caption{Recorded English awards run from the Multilingual submission.
+Labels paraphrase the question and recorded actions. Amber marks unresolved
+paths, blue the follow-up and evidence, and green the answer. Search 17 asked
+about an earlier ceremony but retrieved the later ceremony record used in
+the answer.}
+\label{fig:english-case}
+\end{figure}
+\FloatBarrier
+
+The final answer named Best Cinematography, 2012. The reader left one clue
+about a shared writer and director unchecked and did not clearly distinguish
+the winner from the other nominees.
+
+\subsection{Same question in Bengali: correcting the extracted category}
+
+The Bengali run uses the same awards question. Its first search was in
+Bengali; searches 2--15 used English keywords. Search 10 found the ceremony
+page, but the first read returned Best Director entries. Asking the reader
+for the cinematography entries returned the five films needed for the answer
+(Figure~\ref{fig:bengali-case}). Later reads checked the category, winner,
+and year. The English example shows how a search found the page. The Bengali
+example shows how a more specific reading request got the right facts from it.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{combined-indic-recorded-case.pdf}
+\caption{Recorded Bengali trajectory from the Indic submission. Counts show
+the searches completed when each event occurred; rereads are not new search
+queries. Labels paraphrase the reports and document-reading requests.}
+\label{fig:bengali-case}
+\end{figure}
+\FloatBarrier
+
+\subsection{Longer runs: late discovery and missed facts}
+
+Table~\ref{tab:cases} follows the same ceremony page through selected runs in
+both sets. Swahili found it earlier than English. Welsh checked directors'
+birthplaces and animation lineups before a later search found the
+cinematography list, which it read and cited.
+
+\begin{table}[!htbp]
+\caption{Selected language versions of the same awards question. ``Page found''
+is the first search returning the ceremony page. All listed runs read it.
+Counts and outputs describe these runs, not language-level accuracy or the
+minimum searches needed.}
+\label{tab:cases}
+\centering\small
+\begin{tabular}{llrrl}
+\toprule
+Set & Language & Page found & Searches & Final output\\
+\midrule
+Multilingual & English & 17 & 20 & Cinematography, 2012\\
+ & Swahili & 5 & 14 & Cinematography, 2012\\
+ & Welsh & 54 & 55 & 2011 films / 2012 ceremony\\
+ & Hindi & 27 & 79 & Unable to determine\\
+\midrule
+Indic & Bengali & 10 & 15 & Cinematography, 2012\\
+ & Hindi & 21 & 51 & Cinematography, 2012\\
+ & Kannada & 33 & 66 & Cinematography, 2012\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The Multilingual Hindi run found the page at search 27 but did not read it
+until search 51. The reader was asked about visual effects and returned
+visual-effects and film-editing findings. Later assignments pursued other
+categories. The finalizer still lacked a complete five-film lineup matching
+the clues and returned ``Unable to determine.''
+
+The separate Indic Hindi run returned the category and year. Its first read
+mixed art-direction and cinematography entries without identifying the
+cinematography heading; later reads also returned neighboring categories.
+Kannada likewise continued researching after finding the page. These runs
+continued searching while the reading reports still lacked needed facts.
+The two Hindi outcomes come from different executions.
+
+\section{What the wider search traces show}
+\label{sec:traces}
+
+\subsection{Follow-ups found sources absent from the first results}
+\label{sec:query-language}
+
+We check whether the first search retrieved any document later cited in a
+run's answer. Table~\ref{tab:discovery} includes runs with final citations and
+returned first-search results. In most of these runs, no cited document
+appeared initially; a follow-up found the first one. These citations were
+chosen by the system, rather than an independent relevance assessor.
+
+\begin{table}[!htbp]
+\caption{First discovery of at least one document cited in each run's final
+answer. Includes only runs with a returned first-search result and final
+citations. ``Follow-ups'' means no cited document appeared in the first results,
+but one appeared later. Denominators are separate for the two evaluation sets.}
+\label{tab:discovery}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Evaluation set & Eligible runs & First search & Follow-ups\\
+\midrule
+Multilingual & 662 & 199 & 463\\
+Indic & 383 & 55 & 328\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Follow-ups commonly used English, although some repeated the question word
+for word in its original language. We checked query languages after the runs
+using Lingua 2.2.0~\cite{lingua220}; names and short keywords can be ambiguous.
+The detector did not choose or translate queries during execution. Because
+follow-ups changed both the language and the search clues, we cannot tell
+how much switching to English helped.
+
+\subsection{What did searches beyond 14 and 40 find?}
+
+The median agentic run used 14 searches in each evaluation set. Ninety percent
+used at most 50 searches on Multilingual and 47 on Indic.
+
+Among runs that continued past search 14, about one in five found a new
+document later cited in the answer. Among those continuing past 40, about
+one in nine did so on Multilingual and one in seven on Indic
+(Figure~\ref{fig:late}). The groups overlap: runs past 40 also count among
+those past 14.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{late-evidence.pdf}
+\caption{Later source discovery in both agentic submissions, among runs
+continuing beyond each threshold. Teal: an additional document later cited in
+the answer first appeared after the threshold. Grey: all final-cited documents
+had appeared already. Amber: the final answer had no citations. Segment labels
+are run counts and percentages; extra calls are searches beyond the threshold.}
+\label{fig:late}
+\end{figure}
+
+Finding a document late does not show that the extra searches improved the
+answer. We have not scored answers stopped at 14, 20, or 40 searches, so we
+do not know how many searches could be cut without lowering accuracy.
+
+\section{Limitations and conclusion}
+
+Searches may confirm a clue or rule out a candidate without adding a
+citation. Final citations therefore do not capture every useful search,
+and an answer without citations is not necessarily wrong.
+
+Hosted model aliases do not expose fixed served-model versions, so exact
+reruns may differ.
+
+The research-agent system scored higher on both evaluation sets. Follow-ups
+often found documents absent from the first results, and the awards example
+shows how a focused reread can supply missing facts. The paired retrieval test
+showed no clear benefit from the Indic embedding change.
+
+\appendix
+\section{Comparing sources across language versions}
+\label{sec:language}
+
+For the Multilingual set, we also use the documents cited by each English run
+as a reference and check when its other-language versions found any of them.
+About a quarter found a reference document in the first search; follow-ups
+found one in nearly all remaining runs (Figure~\ref{fig:language}). Most of
+these recoveries occurred by search 14.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{language-recovery.pdf}
+\caption{Discovery of at least one document cited by the matched English run.
+Blue: present in the original native-language query's results; teal: first
+found in follow-ups; amber: never found. Numbers are run counts. The comparison
+covers 656 other-language runs from 47 questions with English citations.
+Non-English rows have 47 comparisons except Tamil (45); the English reference
+row has 47. These English-selected references are not gold relevance labels.}
+\label{fig:language}
+\end{figure}
+
+English citations select these reference documents, so the comparison measures
+shared sources rather than retrieval accuracy or the effect of query language.
+
+\section{Search effort by language}
+\label{sec:language-effort}
+
+Figure~\ref{fig:multilingual-effort} shows how search effort varied across
+questions in each Multilingual language. Each row is one language and each
+dot is one of its 50 runs. A dot's horizontal position gives the number of
+successful search calls; dots farther right used more searches. The dark
+vertical bar marks the median, or middle search count.
+
+The median bars sit well to the left of the largest counts: a few long runs
+used many more searches than a typical run. The circled English and Bengali
+runs ended without identifying the requested entity despite their high
+search counts. These are recorded outcomes, not organizer correctness
+judgments. The plot measures effort, not language-level answer accuracy;
+Section~\ref{sec:systems} explains the accidental overruns beyond 20 searches.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{language-effort.pdf}
+\caption{Search counts for 50 questions per language in the Multilingual
+submission. Blue dots show individual runs; dark bars show medians. The
+right-hand columns give the median, 90th percentile (P90), and maximum.
+P90 is the 45th sorted count among 50 runs. A and B mark the English and
+Bengali runs described below the chart; neither final output named the
+requested entity.}
+\label{fig:multilingual-effort}
+\end{figure}
+
+\section{Implementation and reproducibility details}
+\label{sec:implementation}
+
+Older researcher messages are summarized and older tool outputs removed
+as shown in Figure~\ref{fig:context}. The lead uses Deep Agents' context
+management.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{context-compaction.pdf}
+\caption{Researcher context management. Message summarization retains a
+summary and the most recent 16 messages. Tool-result clearing retains the
+four most recent results. These settings shorten the conversation history;
+they do not change the indexed passages.}
+\label{fig:context}
+\end{figure}
+
+\begin{table}[!htbp]
+\caption{Models, data, and software versions used in the submitted systems.}
+\label{tab:models}
+\centering\footnotesize
+\begin{tabular}{ll}
+\toprule
+Component & Version or setting\\
+\midrule
+Multilingual / Indic queries & \texttt{a03771f5} / \texttt{8136627a}\\
+Corpus snapshot & \texttt{b27b02bc}, 100,195 documents, 488,083 passages\\
+Embedding & \texttt{Qwen3-Embedding-8B@1d8ad4ca}\\
+Reranker & \texttt{Qwen3-Reranker-0.6B@e61197ed}\\
+Indic embedding & \texttt{qwen-indic-v1@df0f8b2c}\\
+One-shot reader and answer & \texttt{gpt-5.6-luna-20260709}\\
+Agent lead and finalizer & \texttt{openai/gpt-6-luna-pro}, high reasoning\\
+Agent researcher / reader & \texttt{openai/gpt-6-luna}, high / medium reasoning\\
+Document reading & \begin{tabular}[t]{@{}l@{}}Approx. 48,000-token windows (unintended); 2,048 overlap\\
+Longer documents use multiple windows\end{tabular}\\
+Framework & \texttt{deepagents==0.7.18}, LangChain/LangGraph\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{aideclaration}
+OpenAI Codex assisted with code, drafting, revision, evidence checks, figure
+scripts, and LaTeX.
+This combined draft awaits author review.
+\end{aideclaration}
+
+\bibliography{references}
+\end{document}
