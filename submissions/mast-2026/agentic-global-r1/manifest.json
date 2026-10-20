@@ -1,0 +1,5286 @@
+{
+  "count": 750,
+  "languages": {
+    "ar": 50,
+    "bn": 50,
+    "cy": 50,
+    "de": 50,
+    "en": 50,
+    "es": 50,
+    "fi": 50,
+    "fr": 50,
+    "hi": 50,
+    "ru": 50,
+    "sw": 50,
+    "ta": 50,
+    "th": 50,
+    "ur": 50,
+    "zh": 50
+  },
+  "support_status": {
+    "supported": 675,
+    "best_effort_hypothesis": 75
+  },
+  "semantic_abstentions": 30,
+  "selection_rule": "organizer-exportable; non-abstaining preferred; supported preferred; non-fallback preferred; later repair preferred",
+  "allowed_exact_indic_overlap": [
+    "bn-942",
+    "bn-968",
+    "hi-1212",
+    "hi-942",
+    "ta-186",
+    "ta-679"
+  ],
+  "selected": [
+    {
+      "case_id": "ar-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-00/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 57
+    },
+    {
+      "case_id": "ar-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-15/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 39
+    },
+    {
+      "case_id": "ar-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-30/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ar-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-45/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ar-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-12/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "ar-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-27/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "ar-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-42/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 69
+    },
+    {
+      "case_id": "ar-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-09/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ar-469",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-020/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "ar-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-39/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "ar-553",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-024/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "ar-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ar-262",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-014/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ar-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-015/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ar-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-18/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ar-362",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-016/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "ar-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-021/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ar-52",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/ar-52/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ar-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-023/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ar-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-025/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 1
+    },
+    {
+      "case_id": "ar-582",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-026/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ar-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-027/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 47
+    },
+    {
+      "case_id": "ar-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-003/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ar-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-004/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "ar-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-005/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ar-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-006/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "ar-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-007/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ar-1264",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-001/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ar-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-031/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "ar-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-032/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "ar-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-033/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ar-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-034/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ar-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-035/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ar-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-028/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 55
+    },
+    {
+      "case_id": "ar-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-029/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ar-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-030/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ar-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-013/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ar-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-000/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "ar-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-001/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ar-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-002/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ar-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-017/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ar-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-018/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ar-391",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/ar-391/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "ar-408",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-002/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ar-464",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-038/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ar-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-008/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "ar-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-009/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 78
+    },
+    {
+      "case_id": "ar-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-010/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ar-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-011/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 53
+    },
+    {
+      "case_id": "ar-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-012/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 54
+    },
+    {
+      "case_id": "bn-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-01/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 34
+    },
+    {
+      "case_id": "bn-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-16/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 98
+    },
+    {
+      "case_id": "bn-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "bn-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-46/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "bn-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-13/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "bn-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-28/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 77
+    },
+    {
+      "case_id": "bn-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-43/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "bn-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-10/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "bn-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-25/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "bn-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-40/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "bn-553",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-250/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "bn-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-22/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "bn-262",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-285/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "bn-320",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-320/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "bn-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "bn-362",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-355/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "bn-50",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-390/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "bn-52",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-425/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "bn-55",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "bn-58",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-460/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "bn-582",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-495/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "bn-618",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-530/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 63
+    },
+    {
+      "case_id": "bn-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-036/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 63
+    },
+    {
+      "case_id": "bn-1182",
+      "source": "artifacts/private/deep-research-full-20260926-r2/ramp/bn-1182/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "bn-1184",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-039/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "bn-1208",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-075/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "bn-1212",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-111/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "bn-1264",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-146/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "bn-894",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-181/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "bn-942",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "bn-943",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-251/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "bn-963",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-286/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "bn-968",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "bn-679",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-356/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "bn-684",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-391/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "bn-720",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-426/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "bn-186",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-461/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "bn-1105",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-496/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "bn-1110",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-531/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "bn-1135",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-004/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "bn-366",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-040/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "bn-371",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-076/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "bn-391",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-112/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "bn-408",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-147/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "bn-464",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-182/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "bn-149",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-217/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "bn-156",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-252/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 52
+    },
+    {
+      "case_id": "bn-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-287/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "bn-166",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-322/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "bn-174",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-357/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "cy-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-02/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 60
+    },
+    {
+      "case_id": "cy-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "cy-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "cy-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-47/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "cy-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "cy-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "cy-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-44/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "cy-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "cy-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-26/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 35
+    },
+    {
+      "case_id": "cy-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-41/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "cy-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-08/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "cy-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-23/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "cy-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-38/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "cy-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-051/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "cy-354",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-052/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "cy-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-053/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 59
+    },
+    {
+      "case_id": "cy-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-059/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "cy-52",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "cy-55",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "cy-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-060/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "cy-582",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-005/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "cy-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-061/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 47
+    },
+    {
+      "case_id": "cy-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-040/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 55
+    },
+    {
+      "case_id": "cy-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-041/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "cy-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-042/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "cy-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-043/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "cy-1212",
+      "source": "artifacts/private/deep-research-global-final-race-r10/cy-1212-race2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "cy-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-045/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "cy-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-065/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 42
+    },
+    {
+      "case_id": "cy-942",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-066/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 34
+    },
+    {
+      "case_id": "cy-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-067/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "cy-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-068/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "cy-968",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/cy-968/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "cy-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-062/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 45
+    },
+    {
+      "case_id": "cy-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-063/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "cy-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-064/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "cy-186",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-006/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "cy-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-037/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "cy-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-038/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 50
+    },
+    {
+      "case_id": "cy-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-039/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "cy-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-054/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "cy-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-055/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 90
+    },
+    {
+      "case_id": "cy-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-056/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "cy-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-057/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "cy-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-058/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "cy-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-046/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "cy-156",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/cy-156/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 73
+    },
+    {
+      "case_id": "cy-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-048/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "cy-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-049/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "cy-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-050/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 60
+    },
+    {
+      "case_id": "de-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-03/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "de-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-18/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "de-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-33/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "de-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-00/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "de-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-15/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "de-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-30/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 58
+    },
+    {
+      "case_id": "de-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-45/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "de-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-12/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "de-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-27/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 36
+    },
+    {
+      "case_id": "de-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-42/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "de-553",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-091/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "de-560",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-092/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "de-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-39/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "de-320",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-007/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "de-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "de-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-082/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 45
+    },
+    {
+      "case_id": "de-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-088/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "de-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-089/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "de-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-090/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "de-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-093/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "de-582",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/de-582/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "de-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-095/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 56
+    },
+    {
+      "case_id": "de-1174",
+      "source": "artifacts/private/deep-research-global-final-race-r10/de-1174-race1/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "de-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-073/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "de-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-074/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "de-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-075/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "de-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-076/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 50
+    },
+    {
+      "case_id": "de-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-077/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "de-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-099/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "de-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-100/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "de-943",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-008/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "de-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-101/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "de-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-102/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "de-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-096/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "de-684",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/de-684/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "de-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-098/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "de-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-081/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "de-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-070/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "de-1110",
+      "source": "artifacts/private/deep-research-full-20260926-r2/ramp/de-1110/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "de-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-071/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "de-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-083/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "de-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-084/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "de-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-085/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "de-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-086/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "de-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-087/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 1
+    },
+    {
+      "case_id": "de-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-078/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "de-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-079/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 79
+    },
+    {
+      "case_id": "de-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-009/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "de-166",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-045/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "de-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-080/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 31
+    },
+    {
+      "case_id": "en-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-04/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 49
+    },
+    {
+      "case_id": "en-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/ramp/en-865/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 61
+    },
+    {
+      "case_id": "en-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "en-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-34/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "en-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-01/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "en-1037",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-103/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "en-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "en-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-46/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "en-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-13/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 31
+    },
+    {
+      "case_id": "en-549",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-128/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "en-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-43/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "en-560",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-129/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "en-262",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-118/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "en-320",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-40/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "en-354",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/en-354/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "en-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-120/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "en-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-126/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "en-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-127/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "en-55",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "en-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-130/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "en-582",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-131/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "en-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-132/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 60
+    },
+    {
+      "case_id": "en-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-107/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "en-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-108/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "en-1184",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-010/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "en-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-109/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "en-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-110/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "en-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-111/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "en-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-136/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "en-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-137/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "en-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-138/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "en-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-139/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "en-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-140/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "en-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-133/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 42
+    },
+    {
+      "case_id": "en-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-134/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "en-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-135/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "en-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-117/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "en-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-104/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "en-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-105/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "en-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-106/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "en-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-121/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 40
+    },
+    {
+      "case_id": "en-371",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/en-371/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "en-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-123/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "en-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-124/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "en-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-125/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "en-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-112/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "en-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-113/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 100
+    },
+    {
+      "case_id": "en-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-114/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "en-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-115/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "en-174",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-116/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "es-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-05/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 65
+    },
+    {
+      "case_id": "es-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-20/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 78
+    },
+    {
+      "case_id": "es-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-35/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "es-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-02/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "es-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 31
+    },
+    {
+      "case_id": "es-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "es-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-47/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "es-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "es-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "es-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-44/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "es-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "es-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-26/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "es-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-41/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "es-320",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-08/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "es-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-23/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "es-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-155/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "es-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-161/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "es-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-162/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "es-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-163/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "es-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-164/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "es-582",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "es-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-165/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "es-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-143/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "es-1182",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/es-1182/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "es-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-145/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "es-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-146/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "es-1212",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/es-1212/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "es-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-148/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 40
+    },
+    {
+      "case_id": "es-894",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/es-894/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "es-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-170/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "es-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-171/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 35
+    },
+    {
+      "case_id": "es-963",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/es-963/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "es-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-173/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "es-679",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-166/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "es-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-167/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "es-720",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-168/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "es-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-154/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "es-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-141/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "es-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-142/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "es-1135",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-049/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "es-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-156/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "es-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-157/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "es-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-158/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "es-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-159/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "es-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-160/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "es-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-149/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "es-156",
+      "source": "artifacts/private/deep-research-global-abstention-improvement-r11/es-156/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "es-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-151/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "es-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-152/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "es-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-153/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "fi-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-06/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 64
+    },
+    {
+      "case_id": "fi-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "fi-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-36/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "fi-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-03/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "fi-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-18/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "fi-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-33/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 62
+    },
+    {
+      "case_id": "fi-1073",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-174/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "fi-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-15/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "fi-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-30/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "fi-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-45/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "fi-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-12/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 31
+    },
+    {
+      "case_id": "fi-560",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-199/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-262",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-189/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-190/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fi-354",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-014/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-362",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-191/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "fi-50",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/fi-50/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "fi-52",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "fi-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-198/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "fi-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-200/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 1
+    },
+    {
+      "case_id": "fi-582",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-201/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "fi-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-202/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 72
+    },
+    {
+      "case_id": "fi-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-178/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "fi-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-179/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "fi-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-180/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fi-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-181/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "fi-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-182/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fi-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-183/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "fi-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-206/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "fi-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-207/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "fi-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-208/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "fi-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-209/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "fi-968",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-051/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "fi-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-203/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 58
+    },
+    {
+      "case_id": "fi-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-204/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fi-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-205/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fi-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-188/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fi-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-175/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-176/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-177/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "fi-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-192/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 36
+    },
+    {
+      "case_id": "fi-371",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-193/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-391",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/fi-391/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fi-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-195/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "fi-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-196/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-184/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "fi-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-185/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 70
+    },
+    {
+      "case_id": "fi-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-016/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "fi-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-186/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fi-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-187/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "fr-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-07/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "fr-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-22/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "fr-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-37/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "fr-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-04/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "fr-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "fr-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-34/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "fr-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-01/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "fr-10",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-210/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "fr-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "fr-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-46/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "fr-553",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-236/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "fr-560",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-237/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "fr-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-43/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "fr-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-225/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fr-354",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-226/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "fr-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-227/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "fr-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-233/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "fr-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-234/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "fr-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-235/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "fr-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-238/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fr-582",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "fr-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-239/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "fr-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-214/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "fr-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-215/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "fr-1184",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-017/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "fr-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-216/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "fr-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-217/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 59
+    },
+    {
+      "case_id": "fr-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-218/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "fr-894",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-243/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "fr-942",
+      "source": "artifacts/private/deep-research-global-final-r7/case-244/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "fr-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-245/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "fr-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-246/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "fr-968",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/fr-968/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fr-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-240/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 69
+    },
+    {
+      "case_id": "fr-684",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-241/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fr-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-242/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "fr-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-224/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "fr-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-211/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fr-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-212/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "fr-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-213/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "fr-366",
+      "source": "artifacts/private/deep-research-global-final-r7/case-228/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "fr-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-229/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 50
+    },
+    {
+      "case_id": "fr-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-230/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "fr-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-231/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "fr-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-232/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "fr-149",
+      "source": "artifacts/private/deep-research-global-final-r7/case-219/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "fr-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-220/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 78
+    },
+    {
+      "case_id": "fr-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-221/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "fr-166",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/fr-166/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "fr-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-223/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "hi-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-08/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "hi-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-23/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 54
+    },
+    {
+      "case_id": "hi-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-38/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "hi-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-05/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "hi-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-20/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "hi-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-35/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 48
+    },
+    {
+      "case_id": "hi-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-02/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "hi-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "hi-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "hi-549",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-47/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "hi-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "hi-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "hi-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-44/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "hi-320",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "hi-354",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-371/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "hi-362",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-406/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "hi-50",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-441/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "hi-52",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-476/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "hi-55",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-511/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "hi-58",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-546/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "hi-582",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-019/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "hi-618",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-055/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 42
+    },
+    {
+      "case_id": "hi-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-249/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 79
+    },
+    {
+      "case_id": "hi-1182",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-127/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "hi-1184",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-162/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "hi-1208",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-197/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "hi-1212",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "hi-1264",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-267/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "hi-894",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-302/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "hi-942",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "hi-943",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-372/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "hi-963",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-407/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "hi-968",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-442/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "hi-679",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-477/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 50
+    },
+    {
+      "case_id": "hi-684",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-512/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 49
+    },
+    {
+      "case_id": "hi-720",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-547/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "hi-186",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-020/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "hi-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-248/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "hi-1110",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-092/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "hi-1135",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-128/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 72
+    },
+    {
+      "case_id": "hi-366",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-163/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "hi-371",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-198/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 65
+    },
+    {
+      "case_id": "hi-391",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-233/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "hi-408",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-268/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "hi-464",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-303/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "hi-149",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-338/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "hi-156",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-373/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 36
+    },
+    {
+      "case_id": "hi-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-408/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "hi-166",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-443/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "hi-174",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-478/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "ru-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-09/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 64
+    },
+    {
+      "case_id": "ru-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-24/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 76
+    },
+    {
+      "case_id": "ru-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-39/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "ru-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-06/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "ru-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ru-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-36/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 86
+    },
+    {
+      "case_id": "ru-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-03/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ru-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-18/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ru-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-33/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ru-549",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-275/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "ru-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-15/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ru-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-30/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ru-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-45/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ru-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-265/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ru-354",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-266/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ru-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-267/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 44
+    },
+    {
+      "case_id": "ru-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-273/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ru-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-274/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ru-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-276/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ru-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-277/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ru-582",
+      "source": "artifacts/private/deep-research-global-final-r7/case-278/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ru-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-279/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 69
+    },
+    {
+      "case_id": "ru-1174",
+      "source": "artifacts/private/deep-research-global-final-r7/case-253/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "ru-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-254/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ru-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-255/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ru-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-256/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ru-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-257/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ru-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-258/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ru-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-283/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "ru-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-284/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "ru-943",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-022-resume-1790422184/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ru-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-285/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ru-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-286/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ru-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-280/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "ru-684",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-281/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "ru-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-282/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ru-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-264/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "ru-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-250/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ru-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-251/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ru-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-252/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ru-366",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-268/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "ru-371",
+      "source": "artifacts/private/deep-research-global-final-r7/case-269/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ru-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-270/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "ru-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-271/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "ru-464",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/ru-464/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ru-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-259/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "ru-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-260/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 52
+    },
+    {
+      "case_id": "ru-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-261/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ru-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-262/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 77
+    },
+    {
+      "case_id": "ru-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-263/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 39
+    },
+    {
+      "case_id": "sw-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-10/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "sw-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-25/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 63
+    },
+    {
+      "case_id": "sw-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-40/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "sw-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-07/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "sw-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-22/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "sw-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-37/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 72
+    },
+    {
+      "case_id": "sw-1073",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-287/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "sw-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "sw-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-34/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 35
+    },
+    {
+      "case_id": "sw-549",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-312/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "sw-553",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-314/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 79
+    },
+    {
+      "case_id": "sw-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "sw-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-46/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-302/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "sw-354",
+      "source": "artifacts/private/deep-research-global-final-r7/case-303/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "sw-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-304/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 45
+    },
+    {
+      "case_id": "sw-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-310/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "sw-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-311/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "sw-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-313/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "sw-58",
+      "source": "artifacts/private/deep-research-global-final-r7/case-315/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-582",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-316/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "sw-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-317/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 73
+    },
+    {
+      "case_id": "sw-1174",
+      "source": "artifacts/private/deep-research-global-final-r7/case-290/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "sw-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-291/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "sw-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-292/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "sw-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-293/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-1212",
+      "source": "artifacts/private/deep-research-global-final-r7/case-294/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "sw-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-295/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 21
+    },
+    {
+      "case_id": "sw-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-321/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "sw-942",
+      "source": "artifacts/private/deep-research-global-final-r7/case-322/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "sw-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-323/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-324/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "sw-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-325/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-679",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-318/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 34
+    },
+    {
+      "case_id": "sw-684",
+      "source": "artifacts/private/deep-research-global-final-r7/case-319/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "sw-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-320/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "sw-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-301/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "sw-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-288/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "sw-1110",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-025/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "sw-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-289/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "sw-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-305/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "sw-371",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-306/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 52
+    },
+    {
+      "case_id": "sw-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-307/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "sw-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-308/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "sw-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-309/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "sw-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-296/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "sw-156",
+      "source": "artifacts/private/deep-research-global-final-race-r10/sw-156-race1/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 53
+    },
+    {
+      "case_id": "sw-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-298/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "sw-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-299/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "sw-174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-300/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 44
+    },
+    {
+      "case_id": "ta-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ta-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-26/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "ta-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-41/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ta-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-08/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ta-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-23/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "ta-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-38/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 28
+    },
+    {
+      "case_id": "ta-1073",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-448/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ta-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-20/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ta-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-35/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "ta-549",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-483/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 45
+    },
+    {
+      "case_id": "ta-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "ta-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ta-262",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-47/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ta-320",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ta-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ta-362",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-518/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ta-50",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "ta-52",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-553/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ta-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-327/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 19
+    },
+    {
+      "case_id": "ta-58",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-062/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ta-582",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-098/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 1
+    },
+    {
+      "case_id": "ta-618",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-134/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 52
+    },
+    {
+      "case_id": "ta-1174",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-169/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "ta-1182",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-204/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ta-1184",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-239/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ta-1208",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-274/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ta-1212",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-309/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "ta-1264",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-344/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "ta-894",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-379/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ta-942",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-414/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ta-943",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-449/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ta-963",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-484/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ta-968",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-519/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ta-679",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "ta-684",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-027/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ta-720",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-063/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ta-186",
+      "source": "artifacts/private/deep-research-indic-agentic-final-r2/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ta-1105",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-135/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ta-1110",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-170/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ta-1135",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-205/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ta-366",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-240/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ta-371",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-275/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 80
+    },
+    {
+      "case_id": "ta-391",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-310/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "ta-408",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-345/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "ta-464",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-380/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ta-149",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-415/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ta-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-326/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 75
+    },
+    {
+      "case_id": "ta-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-485/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ta-166",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-520/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ta-174",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-555/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 39
+    },
+    {
+      "case_id": "th-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-12/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "th-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-27/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 43
+    },
+    {
+      "case_id": "th-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-42/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "th-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-09/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    },
+    {
+      "case_id": "th-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-24/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 27
+    },
+    {
+      "case_id": "th-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-39/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 70
+    },
+    {
+      "case_id": "th-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-06/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "th-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-21/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "th-469",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-352/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "th-549",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-355/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "th-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-18/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "th-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-33/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "th-262",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-343/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "th-320",
+      "source": "artifacts/private/deep-research-global-final-r7/case-344/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "th-354",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-345/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "th-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-346/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 51
+    },
+    {
+      "case_id": "th-50",
+      "source": "artifacts/private/deep-research-global-final-r7/case-353/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "th-52",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-354/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "th-55",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-356/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "th-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-357/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 71
+    },
+    {
+      "case_id": "th-582",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-358/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "th-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-359/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 84
+    },
+    {
+      "case_id": "th-1174",
+      "source": "artifacts/private/deep-research-global-final-r7/case-331/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 30
+    },
+    {
+      "case_id": "th-1182",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-332/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "th-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-333/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "th-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-334/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "th-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-335/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "th-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-336/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "th-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-363/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "th-942",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-364/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "th-943",
+      "source": "artifacts/private/deep-research-global-final-r7/case-365/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "th-963",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-366/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "th-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-367/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "th-679",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-360/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 55
+    },
+    {
+      "case_id": "th-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-361/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "th-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-362/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "th-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-342/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "th-1105",
+      "source": "artifacts/private/deep-research-global-final-r7/case-328/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "th-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-329/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "th-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-330/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 49
+    },
+    {
+      "case_id": "th-366",
+      "source": "artifacts/private/deep-research-global-final-r7/case-347/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 94
+    },
+    {
+      "case_id": "th-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-348/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 59
+    },
+    {
+      "case_id": "th-391",
+      "source": "artifacts/private/deep-research-global-final-r7/case-349/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "th-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-350/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "th-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-351/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 1
+    },
+    {
+      "case_id": "th-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-337/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "th-156",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-338/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 65
+    },
+    {
+      "case_id": "th-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-339/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "th-166",
+      "source": "artifacts/private/deep-research-global-final-r7/case-340/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 64
+    },
+    {
+      "case_id": "th-174",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-341/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "ur-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-13/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 32
+    },
+    {
+      "case_id": "ur-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-28/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 35
+    },
+    {
+      "case_id": "ur-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-43/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ur-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-10/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 34
+    },
+    {
+      "case_id": "ur-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-25/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "ur-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-40/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "ur-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-07/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "ur-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-22/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ur-469",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-391/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "ur-549",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/ur-549/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ur-553",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-19/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 20
+    },
+    {
+      "case_id": "ur-560",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-396/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "ur-262",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-383/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ur-320",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-384/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ur-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-31/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "ur-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-385/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 60
+    },
+    {
+      "case_id": "ur-50",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-392/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ur-52",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-393/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "ur-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-395/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "ur-58",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-067/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "ur-582",
+      "source": "artifacts/private/deep-research-global-final-r7/case-397/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "ur-618",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-398/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 61
+    },
+    {
+      "case_id": "ur-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-371/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 35
+    },
+    {
+      "case_id": "ur-1182",
+      "source": "artifacts/private/deep-research-global-final-r7/case-372/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ur-1184",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-373/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ur-1208",
+      "source": "artifacts/private/deep-research-global-final-r7/case-374/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 41
+    },
+    {
+      "case_id": "ur-1212",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-375/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "ur-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-376/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "ur-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-402/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "ur-942",
+      "source": "artifacts/private/deep-research-global-final-r7/case-403/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 72
+    },
+    {
+      "case_id": "ur-943",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-404/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ur-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-405/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 18
+    },
+    {
+      "case_id": "ur-968",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-406/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ur-679",
+      "source": "artifacts/private/deep-research-global-final-r7/case-399/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 62
+    },
+    {
+      "case_id": "ur-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-400/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "ur-720",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-401/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "ur-186",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-382/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "ur-1105",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-368/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ur-1110",
+      "source": "artifacts/private/deep-research-global-final-race-r10/ur-1110-race1/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 37
+    },
+    {
+      "case_id": "ur-1135",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-370/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 74
+    },
+    {
+      "case_id": "ur-366",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-386/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 29
+    },
+    {
+      "case_id": "ur-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-387/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 84
+    },
+    {
+      "case_id": "ur-391",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-388/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "ur-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-389/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 25
+    },
+    {
+      "case_id": "ur-464",
+      "source": "artifacts/private/deep-research-global-final-r7/case-390/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "ur-149",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-377/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ur-156",
+      "source": "artifacts/private/deep-research-global-export-repair-r8/ur-156/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 60
+    },
+    {
+      "case_id": "ur-159",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-379/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "ur-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-380/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "ur-174",
+      "source": "artifacts/private/deep-research-global-final-r7/case-381/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 56
+    },
+    {
+      "case_id": "zh-798",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 42
+    },
+    {
+      "case_id": "zh-865",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 39
+    },
+    {
+      "case_id": "zh-235",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-44/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "zh-255",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-11/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 26
+    },
+    {
+      "case_id": "zh-1025",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-26/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 15
+    },
+    {
+      "case_id": "zh-1037",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-41/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 45
+    },
+    {
+      "case_id": "zh-1073",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-08/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 24
+    },
+    {
+      "case_id": "zh-10",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-23/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 2
+    },
+    {
+      "case_id": "zh-469",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-38/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 52
+    },
+    {
+      "case_id": "zh-549",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-033/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "zh-553",
+      "source": "artifacts/private/deep-research-global-final-r7/case-428/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 31
+    },
+    {
+      "case_id": "zh-560",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-35/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "zh-262",
+      "source": "artifacts/private/deep-research-global-final-r7/case-420/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "zh-320",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-17/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "zh-354",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-32/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "zh-362",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-421/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 64
+    },
+    {
+      "case_id": "zh-50",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-14/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "zh-52",
+      "source": "artifacts/private/deep-research-full-20260926-r2/shards/shard-29/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 11
+    },
+    {
+      "case_id": "zh-55",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-427/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 17
+    },
+    {
+      "case_id": "zh-58",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-429/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "zh-582",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-430/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "zh-618",
+      "source": "artifacts/private/deep-research-global-final-r7/case-431/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 56
+    },
+    {
+      "case_id": "zh-1174",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-410/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "zh-1182",
+      "source": "artifacts/private/deep-research-global-final-r7/case-411/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "zh-1184",
+      "source": "artifacts/private/deep-research-global-final-r7/case-412/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 16
+    },
+    {
+      "case_id": "zh-1208",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-413/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "zh-1212",
+      "source": "artifacts/private/deep-research-full-20260926-r2/ramp/zh-1212/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "zh-1264",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-414/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "zh-894",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-435/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "zh-942",
+      "source": "artifacts/private/deep-research-global-final-race-r10/zh-942-race1/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 22
+    },
+    {
+      "case_id": "zh-943",
+      "source": "artifacts/private/deep-research-global-final-r7/case-437/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "zh-963",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-438/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "zh-968",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-439/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 4
+    },
+    {
+      "case_id": "zh-679",
+      "source": "artifacts/private/deep-research-global-final-r7/case-432/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 46
+    },
+    {
+      "case_id": "zh-684",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-433/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 8
+    },
+    {
+      "case_id": "zh-720",
+      "source": "artifacts/private/deep-research-global-final-r7/case-434/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 3
+    },
+    {
+      "case_id": "zh-186",
+      "source": "artifacts/private/deep-research-global-final-r7/case-419/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "zh-1105",
+      "source": "artifacts/private/deep-research-global-final-r7/case-407/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 13
+    },
+    {
+      "case_id": "zh-1110",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-408/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 12
+    },
+    {
+      "case_id": "zh-1135",
+      "source": "artifacts/private/deep-research-global-final-r7/case-409/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 6
+    },
+    {
+      "case_id": "zh-366",
+      "source": "artifacts/private/deep-research-global-final-r7/case-422/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 33
+    },
+    {
+      "case_id": "zh-371",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-423/answers.jsonl",
+      "support_status": "supported",
+      "abstain": true,
+      "successful_searches": 81
+    },
+    {
+      "case_id": "zh-391",
+      "source": "artifacts/private/deep-research-global-final-r7/case-424/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 10
+    },
+    {
+      "case_id": "zh-408",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-425/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": false,
+      "successful_searches": 23
+    },
+    {
+      "case_id": "zh-464",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-426/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 5
+    },
+    {
+      "case_id": "zh-149",
+      "source": "artifacts/private/deep-research-global-final-r7/case-415/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 14
+    },
+    {
+      "case_id": "zh-156",
+      "source": "artifacts/private/deep-research-global-euro-r6-extra/case-416/answers.jsonl",
+      "support_status": "best_effort_hypothesis",
+      "abstain": true,
+      "successful_searches": 78
+    },
+    {
+      "case_id": "zh-159",
+      "source": "artifacts/private/deep-research-global-euro-r4/case-035/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 7
+    },
+    {
+      "case_id": "zh-166",
+      "source": "artifacts/private/deep-research-global-euro-r6/case-417/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 9
+    },
+    {
+      "case_id": "zh-174",
+      "source": "artifacts/private/deep-research-global-euro-r6-recovery2/case-418/answers.jsonl",
+      "support_status": "supported",
+      "abstain": false,
+      "successful_searches": 38
+    }
+  ]
+}

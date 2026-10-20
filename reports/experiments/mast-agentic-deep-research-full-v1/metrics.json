@@ -1,0 +1,49 @@
+{
+  "schema": "mast-agentic-deep-research-full-v1-metrics",
+  "global": {
+    "selected_rows": 750,
+    "resolved_selected_traces": 750,
+    "supported": 675,
+    "best_effort_hypothesis": 75,
+    "elapsed_seconds": {"mean": 702.210007, "median": 513.014506, "p95": 1899.262497, "max": 5433.775113},
+    "model_calls": {"total": 70107, "mean": 93.476, "median": 70.0, "p95": 262, "max": 468},
+    "searches": {"total": 15522, "mean": 20.696, "median": 14.0, "p95": 64, "max": 100},
+    "document_reads": {"total": 7125, "mean": 9.5, "median": 8.0, "p95": 25, "max": 53},
+    "input_tokens": {"total": 2571088938, "mean": 3428118.584, "median": 2160900.0, "p95": 11754456, "max": 22119102},
+    "cached_input_tokens": {"total": 1199154157, "mean": 1598872.209333, "median": 1162442.5, "p95": 4580509, "max": 7470672},
+    "output_tokens": {"total": 46595710, "mean": 62127.613333, "median": 43984.5, "p95": 167272, "max": 511434},
+    "reasoning_tokens": {"total": 26364345, "mean": 35152.46, "median": 24801.0, "p95": 97271, "max": 437268},
+    "reported_cost_usd": {"total": 205.180987, "mean": 0.273575, "median": 0.154906, "p95": 0.975142, "max": 2.39605}
+  },
+  "indic": {
+    "selected_rows": 450,
+    "resolved_selected_traces": 450,
+    "supported": 407,
+    "best_effort_hypothesis": 43,
+    "elapsed_seconds": {"mean": 799.972211, "median": 603.289172, "p95": 2201.459022, "max": 3425.488595},
+    "model_calls": {"total": 41035, "mean": 91.188889, "median": 67.0, "p95": 253, "max": 592},
+    "searches": {"total": 8935, "mean": 19.855556, "median": 14.0, "p95": 62, "max": 87},
+    "document_reads": {"total": 4149, "mean": 9.22, "median": 7.0, "p95": 23, "max": 50},
+    "input_tokens": {"total": 1518635124, "mean": 3374744.72, "median": 2175660.0, "p95": 10979060, "max": 28651464},
+    "cached_input_tokens": {"total": 717504804, "mean": 1594455.12, "median": 1283232.5, "p95": 4136457, "max": 6805506},
+    "output_tokens": {"total": 27192660, "mean": 60428.133333, "median": 42013.5, "p95": 167652, "max": 436893},
+    "reasoning_tokens": {"total": 15467092, "mean": 34371.315556, "median": 23758.0, "p95": 96490, "max": 269770},
+    "reported_cost_usd": {"total": 119.987222, "mean": 0.266638, "median": 0.143545, "p95": 0.975142, "max": 3.177124}
+  },
+  "deduplicated_selected": {
+    "unique_trajectories": 1104,
+    "duplicate_track_selections": 96,
+    "model_calls": 102960,
+    "searches": 22746,
+    "document_reads": 10440,
+    "reported_cost_usd": 302.04906793
+  },
+  "complete_private_release": {
+    "finalized_trajectories": 1895,
+    "partial_event_only_streams": 238,
+    "finalized_reported_cost_usd": 349.574701595,
+    "partial_stream_reported_cost_usd": 39.64932714,
+    "combined_reported_cost_usd": 389.224028735
+  },
+  "caveat": "Trace-derived provider-reported cost; not a provider invoice or an external accuracy evaluation."
+}

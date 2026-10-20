@@ -74,6 +74,9 @@ document_prefix = ""
 pooling = "model_card"
 normalize = true
 max_input_tokens = 40960
+dimension = 4096
+inference_dtype = "float16"
+batch_size = 4
 
 [rerankers.qwen3_0_6b]
 model_id = "Qwen/Qwen3-Reranker-0.6B"

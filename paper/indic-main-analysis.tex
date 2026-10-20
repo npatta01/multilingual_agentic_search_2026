@@ -1,0 +1,82 @@
+\input{indic-embedding-evaluation}
+
+\section{A running example from the Indic submission}
+
+The awards question asks for an Oscar category and year from five films'
+director-birthplace and title clues. Figure~\ref{fig:indic-case} follows the
+Bengali version from the Indic submission. Its first research assignment did
+not establish a matching category. The next found the ceremony page, but
+the first document read extracted a Best Director lineup. A more precise
+request for the cinematography entries returned the five films needed for
+the answer. Further reads checked the category, winner, and ceremony year.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{indic-recorded-case.pdf}
+\caption{Recorded Bengali trajectory from the Indic submission. Labels
+paraphrase the structured reports and document-reading requests. Counts show
+the searches completed when each event occurred; rereads are not new search
+queries. The first
+read returned a different category's lineup; a focused reread returned the
+cinematography entries. The final output names Best Cinematography, 2012,
+matching the Academy record~\cite{academy2012}; this does not verify every clue.}
+\label{fig:indic-case}
+\end{figure}
+\FloatBarrier
+
+\paragraph{The same question in Hindi and Kannada.}
+These Indic runs also found and read the ceremony page, then continued
+researching before returning the category and year. Table~\ref{tab:indic-cases}
+shows the different search counts. In the Hindi run, the first read mixed
+art-direction entries with the relevant cinematography pairs, without identifying
+the latter category's heading. Later reads also returned neighboring award
+categories despite requests naming cinematography. These outputs show a reading
+problem after retrieval, even though the final answer named the category and year.
+The separate Hindi execution in our Multilingual submission ended unresolved.
+
+\begin{table}[!htbp]
+\caption{Three language versions from the Indic submission. ``Page found''
+is the first search returning the ceremony page. All three read it and
+returned Best Cinematography, 2012. Counts describe these selected runs,
+not language-level accuracy or the minimum searches needed.}
+\label{tab:indic-cases}
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Language & Page found & Total searches\\
+\midrule
+Bengali & 10 & 15\\
+Hindi & 21 & 51\\
+Kannada & 33 & 66\\
+\bottomrule
+\end{tabular}
+\end{table}
+\FloatBarrier
+
+\section{Source discovery across the nine languages}
+\label{sec:language-recovery}
+
+The broader Indic traces also show sources first appearing in follow-ups.
+For each run, we locate the documents cited in its final answer and check
+whether any appeared in the first search. Most runs in this comparison first
+found a cited source in a later search (Figure~\ref{fig:indic-source-discovery}).
+This shows when sources appeared, but not whether query language made a difference. A post-run
+language check~\cite{lingua220} found many English follow-ups, but those queries
+also used new clues.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{indic-source-discovery.pdf}
+\caption{First discovery of a document later cited in the answer, by Indic
+language. Blue: at least one cited document appeared in the first search;
+teal: none appeared until a follow-up. The comparison includes 383 runs with
+final citations and a returned first search result. Each row's total is shown
+at the right. Final citations are not gold relevance labels.}
+\label{fig:indic-source-discovery}
+\end{figure}
+\FloatBarrier
+
+The median Indic run used 14 searches. Later searches sometimes found
+additional cited documents, including after 40 searches, but citations alone
+do not show how much those searches improved answers. Appendix~\ref{sec:trace-details}
+gives the Indic-only search-effort and later-source analyses.

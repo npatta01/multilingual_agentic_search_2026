@@ -1,0 +1,44 @@
+\section{Additional Indic trace analyses}
+\label{sec:trace-details}
+
+These analyses use only the 450 selected Indic trajectories. They describe
+search and citation behavior, not the accuracy of answers stopped early.
+
+\subsection{What did later searches find?}
+Among Indic runs that continued beyond 14 searches, about one in five first
+found an additional document later cited in the answer after that point.
+Among runs continuing beyond 40, about one in seven did so
+(Figure~\ref{fig:indic-late-evidence}). Runs beyond 40 are also counted in the
+group beyond 14, so the percentages do not show whether a larger search budget
+improved answers.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{indic-late-evidence.pdf}
+\caption{Later source discovery in the Indic submission, among runs continuing
+beyond each threshold. Teal: an additional source later cited in the answer
+first appeared after the threshold; grey: all final-cited sources had already
+appeared; amber: the final answer had no citations. Segment labels are run
+counts and percentages.}
+\label{fig:indic-late-evidence}
+\end{figure}
+
+Searches may also check or reject candidates without adding a citation.
+We have not evaluated answers stopped at 14 or 40 searches, so these counts
+do not show how far search could be reduced without lowering answer accuracy.
+
+\subsection{Search effort by language}
+\TrackEffortSummary
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{\TrackEffortFigure}
+\caption{Search effort in all nine Indic languages, with 50 questions per
+language. Each dot is one selected run; the dark bar marks the median.
+The columns show the median, 90th percentile, and maximum. These are search
+counts, not language-level accuracy scores.}
+\label{fig:language-effort}
+\end{figure}
+
+The three awards runs illustrate different paths through the same question;
+they are not representative estimates of search effort in those languages.

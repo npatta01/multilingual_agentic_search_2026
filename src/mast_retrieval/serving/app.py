@@ -407,6 +407,7 @@ def load_service_from_env() -> RetrievalService:
         config.reranker_model,
         registry_path=Path(config.model_registry),
         device=config.reranker_device,
+        batch_size=config.reranker_batch_size,
     )
     if (
         embedding.model_id != release.manifest.embedding_model_id
@@ -435,9 +436,9 @@ def load_service_from_env() -> RetrievalService:
     )
     encoder = CachedQueryEncoder(embedding, cache)
     retrievers: dict[str, Any] = {}
-    if config.embedding_device not in {"cpu", "cuda"}:
+    if config.semantic_device not in {"cpu", "cuda"}:
         raise RuntimeError("semantic serving device must be cpu or cuda")
-    semantic_device = cast(Literal["cpu", "cuda"], config.embedding_device)
+    semantic_device = cast(Literal["cpu", "cuda"], config.semantic_device)
     for name, retriever in config.retrievers.items():
         if retriever.kind == "semantic":
             retrievers[name] = ResidentExactRetriever(

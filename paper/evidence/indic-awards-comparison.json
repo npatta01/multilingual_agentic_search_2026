@@ -1,0 +1,142 @@
+{
+  "scope": "Selected awards question in all nine Indic exports. The ceremony page used in the existing published example defines the reference. Outputs are trace observations, not case-level organizer judgments.",
+  "cases": {
+    "bn": {
+      "searches": 15,
+      "first_reference_found": 10,
+      "reference_read_after_searches": [
+        10,
+        11,
+        12,
+        13,
+        15
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true,
+      "focused_reread_returned_matching_film_lineup": true
+    },
+    "gu": {
+      "searches": 46,
+      "first_reference_found": 20,
+      "reference_read_after_searches": [
+        20,
+        21,
+        36,
+        43
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    },
+    "hi": {
+      "searches": 51,
+      "first_reference_found": 21,
+      "reference_read_after_searches": [
+        21,
+        23,
+        28,
+        29
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true,
+      "first_read_mixed_categories_without_heading": true
+    },
+    "kn": {
+      "searches": 66,
+      "first_reference_found": 33,
+      "reference_read_after_searches": [
+        33,
+        43,
+        49
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    },
+    "ml": {
+      "searches": 24,
+      "first_reference_found": 15,
+      "reference_read_after_searches": [
+        15,
+        20,
+        22,
+        24
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    },
+    "or": {
+      "searches": 28,
+      "first_reference_found": 6,
+      "reference_read_after_searches": [
+        7,
+        8,
+        8,
+        8,
+        9,
+        12,
+        12,
+        13,
+        18,
+        20
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    },
+    "pa": {
+      "searches": 18,
+      "first_reference_found": 7,
+      "reference_read_after_searches": [
+        8,
+        11,
+        14
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    },
+    "ta": {
+      "searches": 16,
+      "first_reference_found": 10,
+      "reference_read_after_searches": [
+        10,
+        13,
+        15
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": true,
+      "export_matches": true
+    },
+    "te": {
+      "searches": 43,
+      "first_reference_found": 13,
+      "reference_read_after_searches": [
+        14,
+        14,
+        16,
+        19,
+        20,
+        23,
+        32,
+        37,
+        41
+      ],
+      "reference_cited": true,
+      "output_names_cinematography_2012": true,
+      "reused_multilingual_trajectory": false,
+      "export_matches": true
+    }
+  }
+}

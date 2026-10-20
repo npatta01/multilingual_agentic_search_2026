@@ -1,0 +1,139 @@
+{
+  "validator": {
+    "name": "mast-validate",
+    "version": "0.1.0",
+    "resources_built_at": "2026-09-07T16:24:01+00:00"
+  },
+  "generated_at": "2026-09-16T00:46:08+00:00",
+  "track": "indic",
+  "source": "artifacts/private/mast-luna-reader-baseline-submissions-v2/mast-luna-reader-baseline-indic-v2.tar.gz",
+  "strict": true,
+  "status": "ok",
+  "exit_code": 0,
+  "summary": {
+    "files": 9,
+    "records": 450,
+    "errors": 0,
+    "warnings": 0
+  },
+  "findings": [],
+  "files": [
+    {
+      "name": "bn.jsonl",
+      "track": "indic",
+      "language": "bn",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "gu.jsonl",
+      "track": "indic",
+      "language": "gu",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "hi.jsonl",
+      "track": "indic",
+      "language": "hi",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "kn.jsonl",
+      "track": "indic",
+      "language": "kn",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "ml.jsonl",
+      "track": "indic",
+      "language": "ml",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "or.jsonl",
+      "track": "indic",
+      "language": "or",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "pa.jsonl",
+      "track": "indic",
+      "language": "pa",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "ta.jsonl",
+      "track": "indic",
+      "language": "ta",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    },
+    {
+      "name": "te.jsonl",
+      "track": "indic",
+      "language": "te",
+      "inferred": true,
+      "llm": "openai/gpt-5.6-luna-20260709",
+      "retriever": "Qwen/Qwen3-Embedding-8B + Qwen/Qwen3-Reranker-0.6B",
+      "present": true,
+      "records": 50,
+      "errors": 0,
+      "warnings": 0,
+      "findings": []
+    }
+  ]
+}

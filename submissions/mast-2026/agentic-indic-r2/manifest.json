@@ -1,0 +1,3339 @@
+{
+  "input": "decrypted-queries/deep-research-indic-full-20260926-r1/all.jsonl",
+  "roots": [
+    "artifacts/private/deep-research-indic-full-20260926-r1",
+    "artifacts/private/deep-research-indic-sprint-r2",
+    "artifacts/private/deep-research-indic-sprint-r3",
+    "artifacts/private/deep-research-indic-final-retry-credit-r2",
+    "artifacts/private/deep-research-indic-final-race-r3",
+    "artifacts/private/deep-research-indic-submission-repair-r4",
+    "artifacts/private/deep-research-indic-submission-repair-r5"
+  ],
+  "selection_rule": "own-query terminal completed and organizer-exportable; supported preferred; non-fallback preferred; later run priority",
+  "count": 450,
+  "languages": {
+    "bn": 50,
+    "gu": 50,
+    "hi": 50,
+    "kn": 50,
+    "ml": 50,
+    "or": 50,
+    "pa": 50,
+    "ta": 50,
+    "te": 50
+  },
+  "rejected_candidates": [
+    {
+      "case_id": "te-235",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-026/te-235/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "hi-1212",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-110/hi-1212/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "pa-166",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-110/pa-166/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "kn-1037",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-139/kn-1037/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "ta-679",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-139/ta-679/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "kn-469",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-142/kn-469/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "ta-186",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-142/ta-186/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "gu-391",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-081/gu-391/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "pa-58",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-081/pa-58/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "gu-50",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-055/gu-50/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "or-1105",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-055/or-1105/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "kn-1105",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-168/kn-1105/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "te-50",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-168/te-50/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "hi-942",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-113/hi-942/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "ta-865",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-113/ta-865/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "bn-942",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-023/bn-942/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "or-798",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-023/or-798/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "gu-149",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-084/gu-149/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "pa-1174",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-084/pa-1174/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "gu-553",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-052/gu-553/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "or-684",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-052/or-684/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "kn-366",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-171/kn-366/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "te-58",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-171/te-58/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "bn-968",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-026/bn-968/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "or-255",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-026/or-255/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "ml-618",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-197/ml-618/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "te-149",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-197/te-149/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "ml-1184",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-200/ml-1184/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "te-166",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-200/te-166/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "or-156",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-023/or-156/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "pa-362",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-026/pa-362/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    },
+    {
+      "case_id": "te-50",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/te-50/te-50/trajectory.json",
+      "reason": "submission has no successful search rounds"
+    }
+  ],
+  "cases": {
+    "ta-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-115/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-115/ta-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 0
+    },
+    "ta-235": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-025/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-025/ta-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 0
+    },
+    "bn-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-099/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-099/bn-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "pa-235": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-024/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-024/pa-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 0
+    },
+    "ta-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-043/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-043/ta-1025/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 0
+    },
+    "gu-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-100/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-100/gu-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 0
+    },
+    "ml-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-040/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-040/ml-1025/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 0
+    },
+    "bn-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-117/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-117/bn-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "ml-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-121/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-121/ml-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "bn-235": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-018/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-018/bn-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 0
+    },
+    "te-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-071/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-071/te-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 0
+    },
+    "gu-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-109/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-109/gu-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 0
+    },
+    "ta-894": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-109/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-109/ta-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "hi-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-065/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-065/hi-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 0
+    },
+    "bn-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-063/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-063/bn-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 0
+    },
+    "or-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-068/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-068/or-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 0
+    },
+    "kn-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-102/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-102/kn-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "hi-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-119/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-119/hi-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "te-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-107/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-107/te-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "kn-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-111/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-111/kn-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 0
+    },
+    "pa-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-114/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-114/pa-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 0
+    },
+    "gu-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-064/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-064/gu-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 0
+    },
+    "pa-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-123/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-123/pa-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "bn-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-108/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-108/bn-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 0
+    },
+    "or-50": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-149/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-149/or-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 0
+    },
+    "ta-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-070/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-070/ta-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 0
+    },
+    "hi-235": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-020/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-020/hi-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 0
+    },
+    "gu-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-037/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-037/gu-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 15,
+      "priority": 0
+    },
+    "hi-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-101/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-101/hi-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "or-553": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-095/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-095/or-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 0
+    },
+    "ml-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-130/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-130/ml-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 0
+    },
+    "or-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-104/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-104/or-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "pa-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-132/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-132/pa-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 0
+    },
+    "gu-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-118/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-118/gu-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "kn-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-129/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-129/kn-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 0
+    },
+    "pa-10": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-069/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-069/pa-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 0
+    },
+    "ml-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-103/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-103/ml-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 0
+    },
+    "bn-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-126/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-126/bn-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 0
+    },
+    "te-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-125/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-125/te-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 0
+    },
+    "hi-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-128/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-128/hi-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 0
+    },
+    "or-354": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-131/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-131/or-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 0
+    },
+    "ml-262": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-112/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-112/ml-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "pa-560": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-105/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-105/pa-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 0
+    },
+    "ta-320": {
+      "source_answers": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-124/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-full-20260926-r1/shards/shard-124/ta-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 0
+    },
+    "gu-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-085/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-085/gu-156/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 80,
+      "priority": 1
+    },
+    "pa-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-085/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-085/pa-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "kn-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-143/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-143/kn-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "ta-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-143/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-143/ta-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "hi-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-115/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-115/hi-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "ta-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-115/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-115/ta-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "hi-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-089/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-089/hi-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 39,
+      "priority": 1
+    },
+    "pa-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-032/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-032/pa-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 2
+    },
+    "kn-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-155/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-155/kn-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "ta-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-155/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-155/ta-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 39,
+      "priority": 1
+    },
+    "bn-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-025/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-025/bn-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "or-235": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-025/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-025/or-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "bn-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-016/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-016/bn-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "ml-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-016/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-016/ml-408/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "kn-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-154/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-154/kn-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "ta-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-154/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-154/ta-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "ml-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-185/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-185/ml-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 62,
+      "priority": 1
+    },
+    "te-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-185/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-185/te-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 47,
+      "priority": 1
+    },
+    "hi-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-099/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-099/hi-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 26,
+      "priority": 1
+    },
+    "pa-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-099/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-099/pa-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "hi-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-122/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-122/hi-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "ta-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-122/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-122/ta-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "hi-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-091/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-091/hi-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 56,
+      "priority": 1
+    },
+    "pa-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-091/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-091/pa-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "kn-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-166/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-166/kn-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "te-354": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-166/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-166/te-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "bn-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-024/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-024/bn-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "or-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-009/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-009/or-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 42,
+      "priority": 2
+    },
+    "bn-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-022/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-022/bn-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "ml-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-022/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-022/ml-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 56,
+      "priority": 1
+    },
+    "kn-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-160/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-160/kn-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "te-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-160/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-160/te-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "bn-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-032/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-032/bn-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "or-262": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-032/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-032/or-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "or-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-042/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-042/or-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "kn-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-150/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-150/kn-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "ta-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-150/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-150/ta-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "bn-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-043/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-043/bn-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 41,
+      "priority": 1
+    },
+    "or-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-015/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-015/or-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 2
+    },
+    "ml-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-184/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-184/ml-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "te-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-184/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-184/te-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "kn-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-146/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-146/kn-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "ta-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-146/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-146/ta-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "hi-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-100/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-100/hi-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "pa-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-100/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-100/pa-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "gu-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-076/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-076/gu-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "pa-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-076/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-076/pa-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "hi-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-097/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-097/hi-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 1
+    },
+    "pa-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-097/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-097/pa-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "bn-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-040/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-040/bn-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 52,
+      "priority": 1
+    },
+    "or-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-014/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-014/or-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 2
+    },
+    "gu-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-078/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-078/gu-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "pa-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-078/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-078/pa-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "hi-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-117/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-117/hi-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 50,
+      "priority": 1
+    },
+    "ta-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-117/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-117/ta-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 23,
+      "priority": 1
+    },
+    "hi-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-121/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-121/hi-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "ta-354": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-121/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-121/ta-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "gu-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-079/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-079/gu-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "pa-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-079/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-079/pa-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "gu-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-048/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-048/gu-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 36,
+      "priority": 1
+    },
+    "or-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-017/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-017/or-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 2
+    },
+    "bn-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-018/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-018/bn-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "ml-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-018/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-018/ml-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "gu-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-050/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-050/gu-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 37,
+      "priority": 1
+    },
+    "or-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-050/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-050/or-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "kn-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-165/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-165/kn-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "te-262": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-165/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-165/te-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "kn-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-138/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-138/kn-1025/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 1
+    },
+    "ta-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-138/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-138/ta-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "kn-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-140/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-140/kn-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 1
+    },
+    "ta-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-140/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-140/ta-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "gu-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-071/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-071/gu-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "pa-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-071/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-071/pa-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 23,
+      "priority": 1
+    },
+    "gu-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-066/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-066/gu-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "or-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-066/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-066/or-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "bn-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-041/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-041/bn-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "or-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-041/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-041/or-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "bn-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-002/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-002/bn-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "ml-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-002/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-002/ml-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "hi-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-109/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-109/hi-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "pa-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-109/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-109/pa-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "gu-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-072/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-072/gu-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 42,
+      "priority": 1
+    },
+    "pa-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-025/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-025/pa-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 35,
+      "priority": 2
+    },
+    "gu-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-065/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-065/gu-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 1
+    },
+    "or-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-065/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-065/or-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "kn-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-151/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-151/kn-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "ta-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-151/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-151/ta-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "ml-235": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-183/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-183/ml-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 1
+    },
+    "te-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-183/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-183/te-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "kn-235": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-136/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-136/kn-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "ta-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-136/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-136/ta-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "kn-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-180/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-180/kn-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 27,
+      "priority": 1
+    },
+    "te-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-180/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-180/te-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "gu-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-063/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-063/gu-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "or-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-063/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-063/or-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "gu-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-068/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-068/gu-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "pa-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-068/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-068/pa-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 24,
+      "priority": 1
+    },
+    "kn-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-169/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-169/kn-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "te-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-169/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-169/te-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "ml-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-193/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-193/ml-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "te-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-193/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-193/te-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 58,
+      "priority": 1
+    },
+    "kn-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-172/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-172/kn-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "te-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-172/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-172/te-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "hi-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-127/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-127/hi-408/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "ta-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-127/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-127/ta-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 1,
+      "priority": 1
+    },
+    "gu-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-087/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-087/gu-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "pa-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-087/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-087/pa-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "bn-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-005/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-005/bn-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 46,
+      "priority": 2
+    },
+    "ml-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-006/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-006/ml-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 2
+    },
+    "gu-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-057/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-057/gu-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "or-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-057/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-057/or-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "hi-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-102/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-102/hi-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 21,
+      "priority": 1
+    },
+    "pa-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-102/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-102/pa-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 27,
+      "priority": 1
+    },
+    "ml-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-202/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-202/ml-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "gu-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-045/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-045/gu-865/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 42,
+      "priority": 1
+    },
+    "or-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-016/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-016/or-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 2
+    },
+    "ml-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-186/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-186/ml-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 26,
+      "priority": 1
+    },
+    "te-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-186/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-186/te-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "kn-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-175/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-175/kn-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "te-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-175/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-175/te-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "hi-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-119/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-119/hi-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "ta-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-119/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-119/ta-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 33,
+      "priority": 1
+    },
+    "gu-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-075/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-075/gu-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "pa-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-075/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-075/pa-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "ml-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-196/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-196/ml-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "te-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-196/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-196/te-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 1,
+      "priority": 1
+    },
+    "bn-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-021/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-021/bn-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "ml-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-021/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-021/ml-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "hi-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-107/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-107/hi-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "pa-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-107/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-107/pa-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "bn-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-013/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-013/bn-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "ml-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-013/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-013/ml-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "kn-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-156/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-156/kn-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "te-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-156/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-156/te-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 21,
+      "priority": 1
+    },
+    "ml-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-189/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-189/ml-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 57,
+      "priority": 1
+    },
+    "te-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-189/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-189/te-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "kn-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-170/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-170/kn-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "te-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-170/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-170/te-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "bn-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-008/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-008/bn-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 38,
+      "priority": 1
+    },
+    "ml-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-008/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-008/ml-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "ml-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-188/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-188/ml-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "te-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-188/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-188/te-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "hi-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-111/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-111/hi-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "pa-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-111/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-111/pa-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "hi-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-114/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-114/hi-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "ta-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-114/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-114/ta-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "gu-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-064/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-064/gu-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "or-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-064/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-064/or-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 87,
+      "priority": 1
+    },
+    "ml-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-194/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-194/ml-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "te-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-194/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-194/te-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "hi-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-094/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-094/hi-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "pa-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-094/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-094/pa-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "hi-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-123/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-123/hi-1135/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 72,
+      "priority": 1
+    },
+    "ta-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-123/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-123/ta-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 1
+    },
+    "bn-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-031/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-031/bn-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "or-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-031/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-031/or-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "bn-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-019/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-019/bn-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "ml-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-019/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-019/ml-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 56,
+      "priority": 1
+    },
+    "kn-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-147/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-147/kn-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 26,
+      "priority": 1
+    },
+    "ta-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-147/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-147/ta-371/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 80,
+      "priority": 1
+    },
+    "gu-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-051/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-051/gu-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "or-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-051/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-051/or-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 71,
+      "priority": 1
+    },
+    "ml-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-199/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-199/ml-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 29,
+      "priority": 1
+    },
+    "te-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-199/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-199/te-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "gu-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-074/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-074/gu-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "pa-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-074/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-074/pa-469/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "hi-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-108/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-108/hi-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "pa-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-039/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-039/pa-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 75,
+      "priority": 2
+    },
+    "bn-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-033/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-033/bn-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "or-320": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-033/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-033/or-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "kn-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-149/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-149/kn-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "ta-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-149/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-149/ta-408/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "bn-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-030/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-030/bn-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "or-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-030/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-030/or-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "gu-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-088/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-088/gu-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 41,
+      "priority": 1
+    },
+    "pa-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-088/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-088/pa-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "kn-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-167/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-167/kn-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "te-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-167/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-167/te-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 27,
+      "priority": 1
+    },
+    "kn-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-152/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-152/kn-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 69,
+      "priority": 1
+    },
+    "gu-354": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-053/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-053/gu-354/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "or-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-053/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-053/or-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "bn-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-017/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-017/bn-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "ml-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-017/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-017/ml-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "bn-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-034/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-034/bn-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "or-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-034/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-034/or-362/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 78,
+      "priority": 1
+    },
+    "hi-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-133/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-133/hi-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "ta-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-133/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-133/ta-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "gu-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-062/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-062/gu-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "or-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-062/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-062/or-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "bn-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-010/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-010/bn-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 41,
+      "priority": 1
+    },
+    "ml-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-010/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-010/ml-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "kn-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-134/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-134/kn-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "ta-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-134/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-134/ta-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "kn-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-135/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-135/kn-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 83,
+      "priority": 1
+    },
+    "ta-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-135/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-135/ta-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "gu-235": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-046/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-046/gu-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "or-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-046/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-046/or-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "gu-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-070/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-070/gu-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "pa-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-070/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-070/pa-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 24,
+      "priority": 1
+    },
+    "bn-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-005/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-005/bn-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "ml-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-005/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-005/ml-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "hi-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-092/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-092/hi-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "pa-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-092/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-092/pa-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 58,
+      "priority": 1
+    },
+    "bn-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-020/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-020/bn-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "ml-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-020/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-020/ml-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "kn-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-173/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-173/kn-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "te-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-173/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-173/te-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 63,
+      "priority": 1
+    },
+    "gu-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-080/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-080/gu-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 67,
+      "priority": 1
+    },
+    "pa-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-028/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-028/pa-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 2
+    },
+    "bn-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-037/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-037/bn-408/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 24,
+      "priority": 1
+    },
+    "or-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-037/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-037/or-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "kn-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-158/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-158/kn-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 43,
+      "priority": 1
+    },
+    "te-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-158/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-158/te-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "hi-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-101/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-101/hi-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 1
+    },
+    "pa-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-101/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-101/pa-1135/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 69,
+      "priority": 1
+    },
+    "bn-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-027/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-027/bn-679/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 43,
+      "priority": 1
+    },
+    "or-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-027/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-027/or-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "gu-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-049/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-049/gu-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 1
+    },
+    "or-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-049/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-049/or-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "hi-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-090/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-090/hi-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 60,
+      "priority": 1
+    },
+    "pa-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-033/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-033/pa-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 24,
+      "priority": 2
+    },
+    "bn-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-004/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-004/bn-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 81,
+      "priority": 1
+    },
+    "ml-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-001/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-001/ml-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 2
+    },
+    "gu-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-083/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-083/gu-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "pa-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-083/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-083/pa-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 49,
+      "priority": 1
+    },
+    "bn-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-028/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-028/bn-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "or-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-028/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-028/or-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "bn-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-003/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-003/bn-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "ml-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-003/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-003/ml-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "hi-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-095/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-095/hi-469/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "pa-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-095/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-095/pa-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 46,
+      "priority": 1
+    },
+    "kn-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-162/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-162/kn-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "te-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-162/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-162/te-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "ta-1182": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-047/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-047/ta-1182/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 2
+    },
+    "bn-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-009/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-009/bn-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 23,
+      "priority": 1
+    },
+    "ml-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-004/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-004/ml-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 44,
+      "priority": 2
+    },
+    "kn-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-159/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-159/kn-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "te-1025": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-159/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-159/te-1025/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 26,
+      "priority": 1
+    },
+    "hi-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-093/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-093/hi-1037/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "pa-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-093/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-093/pa-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "ml-10": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-187/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-187/ml-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "te-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-187/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-187/te-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "bn-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-001/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-001/bn-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "ml-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-001/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-001/ml-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "bn-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-011/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-011/bn-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "ml-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-011/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-011/ml-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "kn-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-148/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-148/kn-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "ta-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-148/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-148/ta-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 23,
+      "priority": 1
+    },
+    "bn-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-038/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-038/bn-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "or-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-038/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-038/or-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "bn-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-000/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-000/bn-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 25,
+      "priority": 1
+    },
+    "ml-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-000/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-000/ml-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "gu-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-056/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-056/gu-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "or-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-056/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-056/or-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "ml-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-181/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-181/ml-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "te-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-181/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-181/te-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "hi-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-104/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-104/hi-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "pa-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-104/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-104/pa-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "hi-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-132/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-132/hi-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "ta-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-132/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-132/ta-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 1
+    },
+    "bn-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-036/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-036/bn-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 29,
+      "priority": 1
+    },
+    "or-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-036/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-036/or-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "bn-469": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-006/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-006/bn-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 27,
+      "priority": 1
+    },
+    "ml-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-002/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-002/ml-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 65,
+      "priority": 2
+    },
+    "hi-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-118/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-118/hi-684/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 49,
+      "priority": 1
+    },
+    "ta-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-118/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-118/ta-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 45,
+      "priority": 1
+    },
+    "gu-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-059/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-059/gu-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "or-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-059/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-059/or-371/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 68,
+      "priority": 1
+    },
+    "hi-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-129/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-129/hi-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 29,
+      "priority": 1
+    },
+    "ta-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-129/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-129/ta-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "gu-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-069/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-069/gu-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 45,
+      "priority": 1
+    },
+    "pa-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-069/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-069/pa-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 81,
+      "priority": 1
+    },
+    "hi-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-103/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-103/hi-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "pa-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-103/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-103/pa-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 47,
+      "priority": 1
+    },
+    "kn-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-177/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-177/kn-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 60,
+      "priority": 1
+    },
+    "te-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-177/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-177/te-1208/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "ml-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-195/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-195/ml-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "te-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-195/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-195/te-408/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 1
+    },
+    "ml-1208": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-201/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-201/ml-1208/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 44,
+      "priority": 1
+    },
+    "te-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-201/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-201/te-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 36,
+      "priority": 1
+    },
+    "kn-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-137/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-137/kn-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 31,
+      "priority": 1
+    },
+    "ta-963": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-137/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-137/ta-963/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "hi-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-126/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-126/hi-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "ta-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-126/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-126/ta-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "hi-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-125/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-125/hi-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 65,
+      "priority": 1
+    },
+    "ta-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-044/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-044/ta-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 2
+    },
+    "bn-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-029/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-029/bn-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "or-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-011/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-011/or-1073/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 40,
+      "priority": 2
+    },
+    "ml-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-190/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-190/ml-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "te-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-190/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-190/te-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 28,
+      "priority": 1
+    },
+    "hi-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-128/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-128/hi-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "ta-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-128/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-128/ta-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 52,
+      "priority": 1
+    },
+    "kn-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-163/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-163/kn-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "te-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-163/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-163/te-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 1
+    },
+    "kn-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-161/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-161/kn-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 59,
+      "priority": 1
+    },
+    "te-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-161/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-161/te-1073/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "hi-968": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-116/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-116/hi-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "ta-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-116/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-116/ta-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "gu-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-077/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-077/gu-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "hi-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-096/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-096/hi-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "pa-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-096/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-096/pa-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "kn-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-179/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-179/kn-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 53,
+      "priority": 1
+    },
+    "te-1264": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-179/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-179/te-1264/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "ml-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-182/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-182/ml-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 47,
+      "priority": 1
+    },
+    "te-943": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-182/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-182/te-943/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 1
+    },
+    "kn-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-178/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-178/kn-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "te-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-178/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-178/te-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "hi-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-131/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-131/hi-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "ta-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-131/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-131/ta-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "bn-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-039/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-039/bn-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 33,
+      "priority": 1
+    },
+    "or-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-013/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-013/or-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 2
+    },
+    "kn-10": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-141/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-141/kn-10/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "ta-720": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-141/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-141/ta-720/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "bn-549": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-007/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-007/bn-549/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 22,
+      "priority": 1
+    },
+    "ml-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-003/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-003/ml-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 2
+    },
+    "kn-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-157/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-157/kn-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "te-865": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-157/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-157/te-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 74,
+      "priority": 1
+    },
+    "gu-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-082/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-082/gu-408/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 34,
+      "priority": 1
+    },
+    "pa-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-082/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-082/pa-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "hi-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-112/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-112/hi-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "ta-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-112/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-112/ta-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 48,
+      "priority": 1
+    },
+    "gu-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-044/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-044/gu-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 30,
+      "priority": 1
+    },
+    "or-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-044/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-044/or-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 1
+    },
+    "kn-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-174/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-174/kn-408/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 70,
+      "priority": 1
+    },
+    "hi-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-105/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-105/hi-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 42,
+      "priority": 1
+    },
+    "pa-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-105/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-105/pa-408/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "kn-149": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-176/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-176/kn-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "te-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-176/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-176/te-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 24,
+      "priority": 1
+    },
+    "bn-582": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-014/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-014/bn-582/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "ml-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-014/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-014/ml-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "hi-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-120/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-120/hi-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "ta-560": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-120/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-120/ta-560/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "ml-50": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-192/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-192/ml-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 26,
+      "priority": 1
+    },
+    "te-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-192/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-192/te-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 1
+    },
+    "kn-320": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-145/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-145/kn-320/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "ta-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-145/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-145/ta-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 1
+    },
+    "ml-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-191/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-191/ml-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 72,
+      "priority": 1
+    },
+    "te-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-191/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-191/te-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "kn-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-153/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-153/kn-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 66,
+      "priority": 1
+    },
+    "ta-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-153/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-153/ta-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 4,
+      "priority": 1
+    },
+    "gu-362": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-054/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-054/gu-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 73,
+      "priority": 1
+    },
+    "or-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-018/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-018/or-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 2
+    },
+    "kn-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-144/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-144/kn-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "ta-1110": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-144/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-144/ta-1110/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "gu-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-047/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-047/gu-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 16,
+      "priority": 1
+    },
+    "or-942": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-047/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-047/or-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 14,
+      "priority": 1
+    },
+    "bn-371": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-035/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-035/bn-371/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "or-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-035/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-035/or-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 1
+    },
+    "hi-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-124/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-124/hi-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 1
+    },
+    "ta-52": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-124/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-124/ta-52/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 1
+    },
+    "gu-618": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-060/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-060/gu-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 39,
+      "priority": 1
+    },
+    "or-391": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-060/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-060/or-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "bn-55": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-012/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-012/bn-55/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 23,
+      "priority": 1
+    },
+    "ml-1135": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-012/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-012/ml-1135/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "ml-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-198/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-198/ml-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 24,
+      "priority": 1
+    },
+    "te-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-198/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-198/te-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 52,
+      "priority": 1
+    },
+    "gu-894": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-067/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-067/gu-894/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 29,
+      "priority": 1
+    },
+    "or-174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-067/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-067/or-174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 50,
+      "priority": 1
+    },
+    "hi-262": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-098/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-098/hi-262/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "pa-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-098/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-098/pa-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 1
+    },
+    "gu-58": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-058/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-058/gu-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 1
+    },
+    "or-366": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-058/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-058/or-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 19,
+      "priority": 1
+    },
+    "gu-159": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-086/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-086/gu-159/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 1
+    },
+    "pa-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-086/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-086/pa-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 1
+    },
+    "kn-679": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-164/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-164/kn-679/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 35,
+      "priority": 1
+    },
+    "te-553": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-164/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-164/te-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 37,
+      "priority": 1
+    },
+    "gu-684": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-073/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-073/gu-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 27,
+      "priority": 1
+    },
+    "pa-1073": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-073/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r2/shards/shard-073/pa-1073/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 1
+    },
+    "or-255": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-010/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-010/or-255/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 15,
+      "priority": 2
+    },
+    "or-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-019/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-019/or-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 2
+    },
+    "bn-166": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/retry-bn-166-immediate/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/retry-bn-166-immediate/bn-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 2
+    },
+    "ta-186": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-051/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-051/ta-186/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 6,
+      "priority": 2
+    },
+    "pa-464": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-038/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-038/pa-464/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 2
+    },
+    "or-798": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-008/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-008/or-798/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 12,
+      "priority": 2
+    },
+    "or-408": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-022/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-022/or-408/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 28,
+      "priority": 2
+    },
+    "hi-156": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-046/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-046/hi-156/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 36,
+      "priority": 2
+    },
+    "pa-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-sprint-r3/case-030/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-sprint-r3/case-030/pa-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 18,
+      "priority": 2
+    },
+    "hi-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-final-retry-credit-r2/hi-1174/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-final-retry-credit-r2/hi-1174/hi-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 51,
+      "priority": 3
+    },
+    "te-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-final-retry-credit-r2/te-1174/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-final-retry-credit-r2/te-1174/te-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 43,
+      "priority": 3
+    },
+    "ta-156": {
+      "source_answers": "artifacts/private/deep-research-indic-final-retry-credit-r2/ta-156/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-final-retry-credit-r2/ta-156/ta-156/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 41,
+      "priority": 3
+    },
+    "gu-1174": {
+      "source_answers": "artifacts/private/deep-research-indic-final-race-r3/gu-1174/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-final-race-r3/gu-1174/gu-1174/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 46,
+      "priority": 4
+    },
+    "bn-942": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/bn-942/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/bn-942/bn-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 5
+    },
+    "te-235": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/te-235/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/te-235/te-235/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 11,
+      "priority": 5
+    },
+    "pa-58": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/pa-58/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/pa-58/pa-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 5
+    },
+    "ta-679": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/ta-679/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/ta-679/ta-679/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 23,
+      "priority": 5
+    },
+    "kn-366": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/kn-366/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/kn-366/kn-366/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 5
+    },
+    "gu-50": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/gu-50/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/gu-50/gu-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 61,
+      "priority": 5
+    },
+    "ml-1184": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/ml-1184/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/ml-1184/ml-1184/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 5,
+      "priority": 5
+    },
+    "kn-1037": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/kn-1037/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/kn-1037/kn-1037/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 38,
+      "priority": 5
+    },
+    "kn-469": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/kn-469/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/kn-469/kn-469/trajectory.json",
+      "support_status": "best_effort_hypothesis",
+      "successful_search_rounds": 24,
+      "priority": 5
+    },
+    "te-149": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/te-149/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/te-149/te-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 5
+    },
+    "gu-391": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/gu-391/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/gu-391/gu-391/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 13,
+      "priority": 5
+    },
+    "ml-618": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/ml-618/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/ml-618/ml-618/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 53,
+      "priority": 5
+    },
+    "pa-362": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/pa-362/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/pa-362/pa-362/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 39,
+      "priority": 5
+    },
+    "or-684": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/or-684/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/or-684/or-684/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 5
+    },
+    "bn-968": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/bn-968/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/bn-968/bn-968/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 2,
+      "priority": 5
+    },
+    "te-58": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r5/te-58/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r5/te-58/te-58/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 3,
+      "priority": 6
+    },
+    "gu-149": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/gu-149/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/gu-149/gu-149/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 17,
+      "priority": 5
+    },
+    "hi-1212": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/hi-1212/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/hi-1212/hi-1212/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 7,
+      "priority": 5
+    },
+    "te-166": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/te-166/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/te-166/te-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 8,
+      "priority": 5
+    },
+    "gu-553": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/gu-553/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/gu-553/gu-553/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 42,
+      "priority": 5
+    },
+    "ta-865": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/ta-865/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/ta-865/ta-865/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 45,
+      "priority": 5
+    },
+    "kn-1105": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/kn-1105/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/kn-1105/kn-1105/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 10,
+      "priority": 5
+    },
+    "hi-942": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/hi-942/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/hi-942/hi-942/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 21,
+      "priority": 5
+    },
+    "pa-166": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r4/pa-166/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r4/pa-166/pa-166/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 9,
+      "priority": 5
+    },
+    "te-50": {
+      "source_answers": "artifacts/private/deep-research-indic-submission-repair-r5/te-50/answers.jsonl",
+      "trace_path": "artifacts/private/deep-research-indic-submission-repair-r5/te-50/te-50/trajectory.json",
+      "support_status": "supported",
+      "successful_search_rounds": 20,
+      "priority": 6
+    }
+  }
+}

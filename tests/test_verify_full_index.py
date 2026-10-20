@@ -193,9 +193,43 @@ def test_preflight_freezes_clean_consumer_contract() -> None:
         "dimension": 4096,
         "expected_documents": 100195,
         "expected_shards": 7,
+        "model_id": "Qwen/Qwen3-Embedding-8B",
+        "model_key": "qwen3_8b",
         "model_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
         "passages_per_document": 4,
         "query_count": 1,
         "status": "ok",
         "streaming_exact_search": True,
+        "tokenizer_revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af",
+    }
+
+
+def test_preflight_derives_indic_contract_from_registry() -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "scripts/verify_full_index.py",
+            "--preflight",
+            "--model",
+            "qwen_indic_v1",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(completed.stdout) == {
+        "corpus_revision": "8c0eab1689410716fe699083b4ea5898e7cc3673",
+        "dimension": 4096,
+        "expected_documents": 100195,
+        "expected_shards": 7,
+        "model_id": "LingoIITGN/qwen-indic-v1",
+        "model_key": "qwen_indic_v1",
+        "model_revision": "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
+        "passages_per_document": 4,
+        "query_count": 1,
+        "status": "ok",
+        "streaming_exact_search": True,
+        "tokenizer_revision": "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d",
     }

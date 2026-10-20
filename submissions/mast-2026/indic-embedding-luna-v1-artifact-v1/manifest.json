@@ -1,0 +1,61 @@
+{
+  "artifact_version": "v1",
+  "schema": "mast-luna-reader-baseline-submissions-v1",
+  "tracks": {
+    "indic": {
+      "archive": "mast-luna-reader-indic-embedding-v1.tar.gz",
+      "archive_sha256": "d5c693ef72f8e62448bbe9c7c82ba3a1ca9a4d9e6eb60df3f9a58f4bd1efb1ad",
+      "language_count": 9,
+      "languages": [
+        "bn",
+        "gu",
+        "hi",
+        "kn",
+        "ml",
+        "or",
+        "pa",
+        "ta",
+        "te"
+      ],
+      "members": {
+        "bn.jsonl": {
+          "byte_count": 567105,
+          "sha256": "2db51fc53173ea66239cf9650e69329ec1a3d2a7f077847a7ef2630b387d96a7"
+        },
+        "gu.jsonl": {
+          "byte_count": 560052,
+          "sha256": "1ecbac5ec68a11f153536f52508ffaaf685f5c94afabd57db26cab0e62634a46"
+        },
+        "hi.jsonl": {
+          "byte_count": 560111,
+          "sha256": "2e12ccb40ed7ce47d6faacd961a547c39e6850e1630d0574a948e77694ffd874"
+        },
+        "kn.jsonl": {
+          "byte_count": 565923,
+          "sha256": "61138986cf52d05c8256583a8d22b55e4637dedf05017531e2995203df9d42ad"
+        },
+        "ml.jsonl": {
+          "byte_count": 569112,
+          "sha256": "63812946c77b98d9506304fb950b8c62e89ffb2c8226f6ee90f6d8aea36593cb"
+        },
+        "or.jsonl": {
+          "byte_count": 563571,
+          "sha256": "2ab9ea67f4d53021b5f0e76d1a4c639c231cf2ee8041e37935719b290315939f"
+        },
+        "pa.jsonl": {
+          "byte_count": 559520,
+          "sha256": "0ec2c013f09883970b7079be7d201980e4b7d560b115b5e2802256fe4460cd2f"
+        },
+        "ta.jsonl": {
+          "byte_count": 582317,
+          "sha256": "12e734042331d590567d1ea5bf6875a9a3319c0cc85c09e192b1b70a61a594e3"
+        },
+        "te.jsonl": {
+          "byte_count": 564057,
+          "sha256": "77098c99ad4c1d5ac461f3dcaefcc6e3243c3871d2fd371066b4093c1624cdde"
+        }
+      },
+      "row_count": 450
+    }
+  }
+}

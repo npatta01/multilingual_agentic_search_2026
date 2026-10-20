@@ -24,7 +24,9 @@ model_registry = "configs/models.toml"
 embedding_model = "qwen3_8b"
 reranker_model = "qwen3_0_6b"
 embedding_device = "cuda"
+semantic_device = "cpu"
 reranker_device = "cuda"
+reranker_batch_size = 1
 
 [retrievers.semantic_primary]
 kind = "semantic"
@@ -111,6 +113,8 @@ def test_interactive_defaults_and_request_override_are_resolved(
     assert resolved.result_documents == 5
     assert len(resolved.fingerprint()) == 64
     assert config.limits.max_request_bytes == 16384
+    assert config.embedding_device == "cuda"
+    assert config.semantic_device == "cpu"
 
 
 @pytest.mark.parametrize(

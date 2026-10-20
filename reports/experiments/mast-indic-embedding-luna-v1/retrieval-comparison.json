@@ -1,0 +1,156 @@
+{
+  "by_language": {
+    "bn": {
+      "evidence_recall_at_100_delta": 0.004500000000000004,
+      "gold_recall_at_100_delta": 0.0050000000000000044,
+      "mean_top_100_overlap": 0.9764,
+      "query_count": 50
+    },
+    "gu": {
+      "evidence_recall_at_100_delta": 0.007350427350427291,
+      "gold_recall_at_100_delta": 0.02999999999999997,
+      "mean_top_100_overlap": 0.981,
+      "query_count": 50
+    },
+    "hi": {
+      "evidence_recall_at_100_delta": 0.0,
+      "gold_recall_at_100_delta": -0.0071428571428571175,
+      "mean_top_100_overlap": 0.9822,
+      "query_count": 50
+    },
+    "kn": {
+      "evidence_recall_at_100_delta": 0.006666666666666654,
+      "gold_recall_at_100_delta": 0.006666666666666654,
+      "mean_top_100_overlap": 0.9814,
+      "query_count": 50
+    },
+    "ml": {
+      "evidence_recall_at_100_delta": 0.0050000000000000044,
+      "gold_recall_at_100_delta": 0.0033333333333332993,
+      "mean_top_100_overlap": 0.9762000000000001,
+      "query_count": 50
+    },
+    "or": {
+      "evidence_recall_at_100_delta": -0.004205128205128195,
+      "gold_recall_at_100_delta": 0.003333333333333355,
+      "mean_top_100_overlap": 0.9702,
+      "query_count": 50
+    },
+    "pa": {
+      "evidence_recall_at_100_delta": 0.0037777777777778243,
+      "gold_recall_at_100_delta": -0.015555555555555656,
+      "mean_top_100_overlap": 0.9786,
+      "query_count": 50
+    },
+    "ta": {
+      "evidence_recall_at_100_delta": -0.005604395604395518,
+      "gold_recall_at_100_delta": -0.010000000000000009,
+      "mean_top_100_overlap": 0.9773999999999999,
+      "query_count": 50
+    },
+    "te": {
+      "evidence_recall_at_100_delta": 0.002222222222222181,
+      "gold_recall_at_100_delta": 0.0028571428571427804,
+      "mean_top_100_overlap": 0.9814,
+      "query_count": 50
+    }
+  },
+  "candidate_depth": 500,
+  "inputs": {
+    "evidence_qrels_sha256": "a011184cbb8412378cbfbfbe9360324efd77bbb6450e0cf74e00cb81658d6ae6",
+    "gold_qrels_sha256": "12724e35428eb8cd866b878439b2c8a6adc22bce9bd267ad4ca29ad1981e31ff",
+    "indic_index_sha256": "18afda5574071649e671a3de612d957bdbad545bce8bc5de0e6b4ee3722da951",
+    "indic_model": {
+      "id": "LingoIITGN/qwen-indic-v1",
+      "revision": "df0f8b2c7565e6a630f50ae4e50a480f2fe9004d"
+    },
+    "indic_sha256": "43c38357974e0879b6b5edb822949fcef21116bc4049f244cc9dca8f7a3ccaab",
+    "qwen_index_sha256": "fbd974b5a6a8f327e565632d91917c977cda357731ced1f3caddc789998a3bb2",
+    "qwen_model": {
+      "id": "Qwen/Qwen3-Embedding-8B",
+      "revision": "1d8ad4ca9b3dd8059ad90a75d4983776a23d44af"
+    },
+    "qwen_sha256": "3f3bed6589c69da68b31f38773eee4d4d2f1153b2826bf5af49919a02f7c4071"
+  },
+  "metrics": {
+    "evidence": {
+      "recall_at_10": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.0022403659611992957,
+          0.0035371252204585636
+        ],
+        "delta": 0.0003800705467372073,
+        "indic": 0.10750983584316917,
+        "qwen": 0.10712976529643196
+      },
+      "recall_at_100": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.002692875797042497,
+          0.00748996913580245
+        ],
+        "delta": 0.0021897300230633854,
+        "indic": 0.35676604259937594,
+        "qwen": 0.35457631257631256
+      },
+      "recall_at_50": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.001984347442680769,
+          0.003534120200786807
+        ],
+        "delta": 0.0005094288427621718,
+        "indic": 0.2748755935422602,
+        "qwen": 0.27436616469949804
+      }
+    },
+    "gold": {
+      "recall_at_10": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.0026719576719576865,
+          0.004682539682539651
+        ],
+        "delta": 0.000608465608465586,
+        "indic": 0.1790299823633157,
+        "qwen": 0.1784215167548501
+      },
+      "recall_at_100": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.006172839506172811,
+          0.00980820105820103
+        ],
+        "delta": 0.0020546737213403277,
+        "indic": 0.4985996472663139,
+        "qwen": 0.49654497354497357
+      },
+      "recall_at_50": {
+        "cluster_count": 50,
+        "clustered_95pct_interval": [
+          -0.0025615520282186747,
+          0.013264550264550291
+        ],
+        "delta": 0.003188712522045889,
+        "indic": 0.3832116402116402,
+        "qwen": 0.38002292768959434
+      }
+    }
+  },
+  "missing_result_counts": {
+    "indic": 0,
+    "qwen": 0
+  },
+  "overlap": {
+    "changed_top_10_rate": 0.7866666666666666,
+    "changed_top_1_rate": 0.044444444444444446,
+    "mean_top_100": 0.9783111111111111
+  },
+  "query_count": 450,
+  "runtime_seconds": {
+    "indic": 950.5564061740879,
+    "qwen": 950.9472149959765
+  },
+  "schema": "mast-indic-retrieval-comparison-v1"
+}
